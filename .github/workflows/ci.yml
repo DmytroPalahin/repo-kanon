@@ -1,0 +1,148 @@
+name: CI
+
+# The checks of the repository: the hooks on every file, the commit messages, the tests of
+# the scripts on every Python they support, and a review of the dependencies a pull request
+# adds. They run on every pull request and on main.
+#
+# Made from the template of the skill (skills/repo-kanon/assets/github/workflows/ci.yml).
+# The actions are pinned by skills/repo-kanon/scripts/pin_actions.py.
+
+on:
+  push:
+    branches: [main]
+  # every pull request, without path filters: the ruleset of main requires the CI job
+  # below, which must report on each one
+  pull_request:
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions: {} # each job asks for what it needs
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: a command that fails inside a pipe fails its step
+
+env:
+  UV_LOCKED: "1" # uv uses the versions of uv.lock and fails if it is out of date
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: the commits of the branch are read below
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install the Python environment
+        run: uv sync
+
+      - name: Restore the environments of the hooks
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Pre-commit hooks, on every file
+        env:
+          # with a token, zizmor also asks GitHub about the actions: a known vulnerability,
+          # a commit hash that is not of the repository of the action
+          GH_TOKEN: ${{ github.token }}
+          # a guard for the commits of a person, which would fail every run on main
+          SKIP: no-commit-to-branch
+        run: make lint # the tests are not a hook of a commit: the Test job runs them
+
+      # The commit-msg hook only runs on the machine that commits, and not at all for a
+      # commit made with --no-verify or in the web editor. On a pull request, HEAD is the
+      # merge GitHub prepares: the range holds the commits of the branch. On main it is empty.
+      - name: Commit messages of the branch
+        run: make commits
+
+  test:
+    name: Test (Python ${{ matrix.python }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false # a failure on one Python does not hide the others
+      matrix:
+        os: [ubuntu-latest]
+        # every minor version `requires-python` allows (rule TST-03): the scripts run on
+        # the python3 of the person who uses the skill, from 3.9, which macOS ships
+        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          # the python3 of macOS, where most people run the skill
+          - os: macos-latest
+            python: "3.9"
+    env:
+      UV_PYTHON: ${{ matrix.python }} # uv installs this Python and builds the environment with it
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install the Python environment
+        run: uv sync
+
+      - name: Title of the coverage table in the summary of the run
+        run: echo "### Coverage with Python $UV_PYTHON on $RUNNER_OS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tests, with their coverage in the summary of the run
+        run: make coverage COVERAGE_ARGS="--cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY"
+
+  dependencies:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Only a pull request has dependencies to compare. The job still runs on main, its
+      # step skipped, so that the CI job below finds it successful in every run.
+      - name: No known vulnerability in the dependencies a pull request adds
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+
+  # One result for the whole run: the only check required to merge into main. The jobs
+  # above can be renamed or split without touching the ruleset.
+  ci:
+    name: CI # the one check a merge into main waits for
+    needs: [lint, test, dependencies]
+    if: always() # also when a job above failed or was cancelled
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job above passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::a job of this run did not pass: $result"
+              exit 1
+            fi
+          done
