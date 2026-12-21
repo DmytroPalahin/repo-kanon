@@ -7,6 +7,7 @@ placeholder SKILL.md does not explain, a copy of a tool that is no longer a copy
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 
@@ -17,6 +18,7 @@ import audit
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills" / "repo-kanon"
 REFERENCES = SKILL / "references"
+EVALS = ROOT / "evals"
 
 SKILL_MD_MAX_LINES = 500
 DESCRIPTION_MAX = 1024
@@ -146,7 +148,7 @@ def test_each_rule_explains_why_how_to_check_and_how_to_fix(part):
             assert f"- **{part}:**" in block, f"{block.split()[0]} has no {part}"
 
 
-# ---- tools ----
+# ---- tools and evals ----
 
 
 @pytest.mark.parametrize("name", ["commit_msg.py", "changelog.py"])
@@ -155,3 +157,33 @@ def test_tools_are_copies_of_the_templates(name):
     assert (ROOT / "tools" / name).read_bytes() == template.read_bytes(), (
         f"tools/{name} differs from {template.relative_to(ROOT)}: change the template, then copy it"
     )
+
+
+CASES = sorted(path for path in EVALS.iterdir() if (path / "case.yaml").is_file())
+
+
+def test_there_are_eval_cases():
+    assert CASES
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
+def test_each_eval_case_has_a_prompt_graders_and_a_project(case):
+    case_yaml = (case / "case.yaml").read_text(encoding="utf-8")
+    assert re.search(r'^schema_version: "1\.1"$', case_yaml, flags=re.MULTILINE)
+    assert re.search(rf"^name: {re.escape(case.name)}$", case_yaml, flags=re.MULTILINE)
+    assert re.search(r"^expected_outcome: \|$", case_yaml, flags=re.MULTILINE)
+    assert re.search(
+        r"scaffold_script: place-files\.sh$", case_yaml, flags=re.MULTILINE
+    )
+    prompt = (case / "prompt.md").read_text(encoding="utf-8")
+    assert prompt.startswith("---\n")
+    assert prompt.split("\n---\n", 1)[1].strip(), "the prompt is not empty"
+    graders = sorted((case / "graders").glob("*.md"))
+    assert graders
+    for grader in graders:
+        assert re.fullmatch(r"\d{2}-[a-z0-9-]+\.md", grader.name)
+        fields, statement = frontmatter(grader)
+        assert fields["type"] == "llm"
+        assert statement.strip()
+    assert any((case / "files").iterdir())
+    assert os.access(case / "place-files.sh", os.X_OK)
