@@ -26,5 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Three eval cases for `claude plugin eval`, with their graders.
 - The manifests of a Claude Code plugin and marketplace, and the skill packed as a release ships
   it.
+- Releases from a tag, with the packed skill and its attestation; the rulesets of main and of the
+  release tags; OpenSSF Scorecard, and a weekly check of the links.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
