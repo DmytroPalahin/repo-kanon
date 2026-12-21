@@ -30,9 +30,15 @@ AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*' --exclude 'evals/*/files/*'
 # validate: the problems of the JSON report, but the warning on CLAUDE.md. One line: GNU Make 4
 # keeps a backslash-newline inside quotes, where jq cannot read it, and Make 3.81 drops it
 VALIDATE_JQ := ([.. | objects | (.errors // empty)[]] + [.. | objects | select(.warnings) | (.file // "") as $$file | .warnings[] | select($$file | endswith("/CLAUDE.md") | not)]) as $$problems | ($$problems | length == 0) or ($$problems | debug | false)
+# the repository on GitHub: github-settings, rulesets and rulesets-check talk to it
+REPO   ?= DmytroPalahin/repo-kanon
+
+# what GitHub shows of the repository, set by `make github-settings`
+DESCRIPTION := An agent skill that audits a GitHub repository and sets it up to a high standard: CI/CD, security, rulesets, pre-commit, docs, and the issue and pull request workflow
+TOPICS      := agent-skills claude-code claude-plugin github github-actions ci-cd devsecops supply-chain-security rulesets pre-commit dependabot repository-setup
 
 .PHONY: help setup lint commits test coverage changelog check package validate links notes \
-	release-check update clean audit
+	release-check update clean audit github-settings immutable-releases rulesets rulesets-check
 
 help: ## Show this help
 	@printf "\033[1mrepo-kanon\033[0m: make <target>\n\n"
@@ -95,3 +101,72 @@ clean: ## Remove build outputs and caches
 
 audit: ## Check the repository against the rules of repo-kanon, with its own script (GitHub too with AUDIT_ARGS=--github)
 	python3 $(SKILL)/scripts/audit.py --profile $(PROFILE) --fail-on must $(AUDIT_EXCLUDE) $(AUDIT_ARGS)
+
+github-settings: ## Apply the settings kept on GitHub only: description, topics, merge methods, security (needs gh)
+	@# the labels the issue forms apply, which GitHub does not create by itself (GH-17)
+	gh label create tooling --repo $(REPO) --force --color 0e8a16 \
+		--description "Build tools, hooks, workflows or settings of the repository"
+	gh label create rule --repo $(REPO) --force --color 5319e7 \
+		--description "A rule of the catalogue: a new one, or a change"
+	@# what the repository is, in one line; the documents live in the repository, not in a wiki
+	gh repo edit $(REPO) --description "$(DESCRIPTION)" --enable-wiki=false --enable-projects=false
+	@# the topics are these ones and no other
+	gh api --method PUT repos/$(REPO)/topics --silent $(foreach topic,$(TOPICS),-f "names[]=$(topic)")
+	@# a merge commit or a squash: GitHub cannot sign the commits of "Rebase and merge"
+	gh api --method PATCH repos/$(REPO) --silent \
+		-F allow_merge_commit=true -F allow_squash_merge=true -F allow_rebase_merge=false \
+		-F delete_branch_on_merge=true -F allow_update_branch=true
+	@# secrets: an alert for each one in the history, and a push that carries one is refused
+	gh api --method PATCH repos/$(REPO) --silent \
+		-f "security_and_analysis[secret_scanning][status]=enabled" \
+		-f "security_and_analysis[secret_scanning_push_protection][status]=enabled"
+	@# Dependabot alerts, then its security updates, which need them
+	gh api --method PUT repos/$(REPO)/vulnerability-alerts
+	gh api --method PUT repos/$(REPO)/automated-security-fixes
+	@# the form SECURITY.md sends a reporter to
+	gh api --method PUT repos/$(REPO)/private-vulnerability-reporting
+	@# CodeQL on the code and on the workflows (language `actions`), with the languages it detects
+	gh api --method PATCH repos/$(REPO)/code-scanning/default-setup --silent -f state=configured
+	@# a run that calls an action by tag is refused; the token of a run only reads
+	gh api --method PUT repos/$(REPO)/actions/permissions \
+		-F enabled=true -f allowed_actions=all -F sha_pinning_required=true
+	gh api --method PUT repos/$(REPO)/actions/permissions/workflow \
+		-f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+	@# the workflows of every pull request from outside wait for an approval, not only the first one
+	gh api --method PUT repos/$(REPO)/actions/permissions/fork-pr-contributor-approval \
+		-f approval_policy=all_external_contributors
+
+# Apart from github-settings: it cannot be undone for the releases published meanwhile, and
+# the tag of an immutable release can never be used again, even once the release is deleted.
+immutable-releases: ## Make every future release immutable: its files and its tag are locked (needs gh)
+	gh api --method PUT repos/$(REPO)/immutable-releases
+
+rulesets: ## Send the rulesets of .github/rulesets to GitHub: update each one, or create it (needs gh and jq)
+	@set -eu; \
+	for file in .github/rulesets/*.json; do \
+		name=$$(jq -r .name "$$file"); \
+		id=$$(gh api repos/$(REPO)/rulesets --jq ".[] | select(.name == \"$$name\") | .id"); \
+		if [ -n "$$id" ]; then \
+			gh api --method PUT "repos/$(REPO)/rulesets/$$id" --input "$$file" --silent; \
+			echo "updated: $$name ($$id)"; \
+		else \
+			gh api --method POST repos/$(REPO)/rulesets --input "$$file" --silent; \
+			echo "created: $$name"; \
+		fi; \
+	done
+
+rulesets-check: ## Compare the rulesets GitHub holds with the files of .github/rulesets (needs gh and jq)
+	@set -eu; bad=0; \
+	for file in .github/rulesets/*.json; do \
+		name=$$(jq -r .name "$$file"); \
+		id=$$(gh api repos/$(REPO)/rulesets --jq ".[] | select(.name == \"$$name\") | .id"); \
+		if [ -z "$$id" ]; then echo "missing on GitHub: $$name ($$file)" >&2; bad=1; continue; fi; \
+		if gh api "repos/$(REPO)/rulesets/$$id" \
+				--jq '{name, target, enforcement, conditions, bypass_actors, rules}' | jq -S . | \
+				diff - <(jq -S . "$$file"); then \
+			echo "✓ $$name: GitHub holds the rules of $$file"; \
+		else \
+			echo "✗ $$name: GitHub (<) and $$file (>) differ" >&2; bad=1; \
+		fi; \
+	done; \
+	exit $$bad
