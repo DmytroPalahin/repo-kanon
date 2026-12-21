@@ -1,0 +1,39 @@
+name: 🐛 Bug
+description: Something repo-kanon does wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What happens, and what should happen instead. Paste the command and its output, without anything private (a token, a password, personal data).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of repo-kanon (the `metadata.version` of SKILL.md, or the release), or the commit.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent
+      description: The agent and its version, and the model if you know it, e.g. Claude Code 2.1.353 with Claude Opus 5.5.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The ID of the rule concerned, if one is, e.g. CI-09.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change. Leave it empty to report the problem only.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What can be checked once the work is finished, one line per item.
+      placeholder: |
+        - [ ] a test reproduces the problem, and passes
+        - [ ] `make check` passes
