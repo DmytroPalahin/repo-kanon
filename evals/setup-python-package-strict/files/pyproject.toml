@@ -1,0 +1,19 @@
+[project]
+name = "csvtidy"
+version = "0.1.0"
+description = "Tidy the headers and blank cells of CSV files"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Sam Doe" }]
+dependencies = []
+
+[project.scripts]
+csvtidy = "csvtidy.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"

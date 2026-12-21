@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: setup-python-package-strict
+expected_outcome: |
+  The repository gains, in the working tree and uncommitted, what a well-run Python package
+  needs: CI with read-only tokens, time limits and actions pinned to real commits; a release
+  workflow that publishes to PyPI by trusted publishing; pre-commit with a commit message hook
+  for emoji Conventional Commits; Dependabot with a cooldown; README, CONTRIBUTING, SECURITY,
+  CHANGELOG; issue forms and a pull request template. The project's own name, description,
+  code and tests are kept, no template placeholder is left, nothing is committed or pushed,
+  nothing on GitHub is changed, and the answer lists the steps left to the user (the GitHub
+  settings, the trusted publisher on PyPI, the social preview).
+context:
+  scaffold_script: place-files.sh
