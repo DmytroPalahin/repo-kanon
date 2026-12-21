@@ -6,7 +6,7 @@
 
 ![repo-kanon: a standard for GitHub repositories, as an agent skill](docs/assets/social-preview.png)
 
-An agent skill that audits a GitHub repository against **108 explained rules** and sets it up to that
+An agent skill that audits a GitHub repository against **117 explained rules** and sets it up to that
 standard: CI/CD, supply-chain security, rulesets, pre-commit, documents, and the path of a change from an
 issue to a release. It does the work, says what it does, and explains why each rule exists.
 
@@ -51,13 +51,15 @@ $ python3 skills/repo-kanon/scripts/audit.py --profile core --only ci,security
 | [Quality gates](skills/repo-kanon/references/quality.md) | 14 | pre-commit hooks for files, commit messages and pushes; linters, types, secrets |
 | [Tests](skills/repo-kanon/references/tests.md) | 12 | every supported runtime in the matrix, coverage, the built package tested |
 | [CI/CD workflows](skills/repo-kanon/references/ci.md) | 14 | read-only tokens, time limits, no script injection, no `pull_request_target` trap |
-| [Supply chain](skills/repo-kanon/references/security.md) | 11 | actions pinned to commits, Dependabot with a cooldown, trusted publishing, provenance |
-| [Documents](skills/repo-kanon/references/docs.md) | 14 | README, CONTRIBUTING, SECURITY, CHANGELOG, `AGENTS.md`, architecture |
-| [The path of a change](skills/repo-kanon/references/workflow.md) | 13 | issue → branch → pull request, Conventional Commits, SemVer, release checks |
-| [Settings on GitHub](skills/repo-kanon/references/github-settings.md) | 18 | rulesets, signed commits, secret scanning, private vulnerability reporting |
+| [Supply chain](skills/repo-kanon/references/security.md) | 12 | actions pinned to commits, Dependabot with a cooldown, trusted publishing, open alerts |
+| [Documents](skills/repo-kanon/references/docs.md) | 17 | a README that shows the project, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG |
+| [The path of a change](skills/repo-kanon/references/workflow.md) | 16 | issue → branch → pull request, Conventional Commits, SemVer, triage |
+| [Settings on GitHub](skills/repo-kanon/references/github-settings.md) | 20 | rulesets, secret scanning, private vulnerability reporting, labels |
 
 Each rule has an ID that never changes (`CI-09`), a level (**must**, **should**, **nice**), and three parts:
-**Why** it matters, how to **Check** it, and how to **Fix** it.
+**Why** it matters, how to **Check** it, and how to **Fix** it. A
+[guide](skills/repo-kanon/references/presentation.md) puts together how the page of a repository looks and
+how a project is kept: the `.github` folder, labels, releases, and a weekly routine of upkeep.
 
 ## 📦 Install
 
@@ -102,7 +104,7 @@ As a Claude Code plugin, the command is `/repo-kanon:repo-kanon`.
 | | `core` | `strict` |
 | --- | --- | --- |
 | For | every repository | a maintainer who wants all of it |
-| Rules | 83 | all 108 |
+| Rules | 90 | all 117 |
 | Adds | | emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
 ### What it never does without asking
@@ -158,8 +160,8 @@ The repository follows its own rules: `make audit` runs the skill on itself in C
 
 Bug reports, new rules and new stacks are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up
 the repository and how a rule travels from the catalogue to the audit, the templates and the evals;
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows how the parts fit together. Security issues go to the
-private form of [SECURITY.md](SECURITY.md).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows how the parts fit together. Questions: see
+[SUPPORT.md](SUPPORT.md). Security issues go to the private form of [SECURITY.md](SECURITY.md).
 
 ## 📄 License
 
