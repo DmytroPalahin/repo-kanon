@@ -1,0 +1,248 @@
+# useful commands:
+#   pre-commit install                  once per clone: git runs the hooks of
+#                                       `default_install_hook_types` from now on
+#   pre-commit run --all-files          every hook on every file, as CI does
+#   pre-commit run <id> --all-files     one hook on every file
+#   pre-commit run --hook-stage pre-push --all-files
+#                                       the hooks that run on `git push`
+#   pre-commit autoupdate               the latest `rev` of every repository
+#                                       (Dependabot does it too, ecosystem
+#                                       pre-commit)
+#   SKIP=<id> git commit                skip one hook for this commit
+#   git commit --no-verify              skip every hook (CI still runs them)
+# pre-commit itself: `uv tool install pre-commit` once per machine, or a dev
+# dependency of the project (then `uv run pre-commit ...`)
+#
+# A hook that repairs a file (ruff, end of file, trailing spaces, line
+# endings) stops the commit: look at the change, `git add` it, commit again.
+#
+# Two kinds of hooks:
+#   - a repository with `rev`: pre-commit installs the tool in an environment
+#     of its own, at that version, so the project needs nothing more
+#   - `repo: local` with `uv run`: the tools of uv.lock (ruff, ty, pytest),
+#     the same versions as the editor and CI (uv-template has them in its dev
+#     group); a project without them deletes these hooks
+#
+# YAML allows each key once: a project changes a hook where it stands, and
+# adds its own hooks in the `project` block at the end.
+
+# `language: unsupported` needs 4.4; 4.7 fixes node hooks during `commit -a`
+minimum_pre_commit_version: "4.7.0"
+
+# `pre-commit install` sets up the checks of the files, of the commit message
+# and of `git push`
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+
+# third-party code is left as it is (the same folders as in .editorconfig and
+# .gitattributes)
+exclude: ^(vendor|third_party|\.claude/skills)/
+
+repos:
+  # ---- general checks ----
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      # syntax of the data files
+      - id: check-yaml
+        # Kubernetes manifests and some CI files hold several documents
+        # (files with custom tags, such as !Ref in CloudFormation, need
+        # --unsafe instead: syntax only)
+        args: [--allow-multiple-documents]
+      - id: check-toml
+      - id: check-json
+        # these JSON files allow comments
+        exclude: (^|/)(\.vscode/|\.devcontainer|[jt]sconfig[^/]*\.json$)
+      - id: check-xml
+
+      # git and the file system
+      # <<<<<<< left in a file, while a merge or a rebase is in progress;
+      # `args: [--assume-in-merge]` makes it look on every run (CI too), but
+      # then a document that shows conflict markers fails
+      - id: check-merge-conflict
+      - id: check-case-conflict # README.md and readme.md
+      - id: check-illegal-windows-names # aux.txt, a:b on Windows
+      - id: check-symlinks # a link that leads nowhere
+      - id: destroyed-symlinks # a link that became a plain file
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: check-added-large-files
+        # --enforce-all: every file, not only those a commit adds, or the hook
+        # would read nothing in CI, where nothing is staged; large binaries
+        # belong in Git LFS (.gitattributes) or in a release
+        args: [--maxkb=1024, --enforce-all]
+
+      # secrets: a private key in a file (gitleaks below finds the rest)
+      - id: detect-private-key
+
+      # whitespace and line endings, the same rules as .editorconfig
+      - id: fix-byte-order-marker # UTF-8 without BOM
+      - id: end-of-file-fixer
+        # minified files and source maps are written by tools
+        exclude: \.(min\.js|min\.css|map)$
+      - id: trailing-whitespace
+        # two spaces at the end of a Markdown line are a line break
+        # (quoted: in a [ ] list a comma would start a new item)
+        args: ["--markdown-linebreak-ext=md,markdown,mdx"]
+        # whitespace that is data: rows of CSV and TSV, lines of a patch,
+        # snapshots of test output, files written by tools
+        exclude: \.(csv|tsv|diff|patch|snap|ambr|min\.js|min\.css|map)$
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        # Windows scripts keep CRLF (.gitattributes); a project that turns on
+        # the VBA lines of .gitattributes adds its modules here
+        exclude: \.(bat|cmd|ps1)$
+
+      # no commit on main by mistake: every change goes through a pull request
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  # ---- secrets ----
+  # passwords, tokens and keys in the staged changes. CI stages nothing, so there it
+  # finds nothing: secret scanning on GitHub (GH-06) covers what is pushed
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # ---- Markdown ----
+  # the rules of .markdownlint-cli2.yaml; pre-commit installs it with Node, and
+  # downloads Node when the machine has none
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: f9ea9a3fc0aa417e7aa0eef0d2477acbc75278c3  # frozen: v0.25.0
+    hooks:
+      - id: markdownlint-cli2
+
+  # ---- GitHub and other configuration files ----
+  # each file against its schema: a misspelled or misplaced key, which
+  # check-yaml accepts; a hook runs only when its file exists
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: d1da4c0f8c655437c971dd11256394e34b4dbedd  # frozen: 0.40.0
+    hooks:
+      - id: check-github-workflows
+      - id: check-github-actions # action.yml of a custom action
+      - id: check-dependabot
+      - id: check-github-issue-forms
+      - id: check-github-issue-config
+      - id: check-github-funding
+      - id: check-github-discussion
+      - id: check-compose-spec # compose.yaml, docker-compose.yml
+      - id: check-citation-file-format # CITATION.cff
+      - id: check-readthedocs
+      - id: check-codecov
+      - id: check-renovate
+      - id: check-taskfile
+
+      # every job sets timeout-minutes, or a stuck job runs for 6 hours (a
+      # job that calls a reusable workflow is exempt)
+      - id: check-github-workflows-require-timeout
+
+  # syntax, expressions and types of the workflows; the shell of their `run`
+  # steps too, when shellcheck is on PATH; pre-commit builds it with Go, and
+  # downloads Go when the machine has none
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  # security of the workflows: script injection, broad permissions, actions
+  # not pinned to a commit, credentials left in a checkout
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+
+  # ---- shell ----
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 8dc88d495a00d8777322d609d3bbeb32fe16bfda  # frozen: v0.12.0.1
+    hooks:
+      - id: shellcheck
+
+  # optional: shfmt formats the scripts with the indent of .editorconfig
+  # - repo: https://github.com/scop/pre-commit-shfmt
+  #   rev: v3.15.0-1
+  #   hooks:
+  #     - id: shfmt
+
+  # ---- python ----
+  # uv.lock follows pyproject.toml (the hook runs `uv lock`)
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 9c045ec19dc98040ec6b39dc18b1939e9640187a  # frozen: 0.14.0
+    hooks:
+      - id: uv-lock
+
+      # optional: known vulnerabilities of the locked dependencies (needs the
+      # network)
+      # - id: uv-audit
+
+  # ruff, ty and pytest with the versions of uv.lock, as the editor and CI run
+  # them
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check (fixes what is safe)
+        entry: uv run --quiet ruff check --fix
+        language: unsupported
+        types_or: [python, pyi, jupyter]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --quiet ruff format
+        language: unsupported
+        types_or: [python, pyi, jupyter]
+        require_serial: true
+      - id: ty
+        name: ty check (types)
+        entry: uv run --quiet ty check
+        language: unsupported
+        files: (\.pyi?$|^pyproject\.toml$|^uv\.lock$)
+        pass_filenames: false
+      # the whole test suite takes time: it runs on `git push`, not on every
+      # commit, and CI runs it again
+      - id: pytest
+        name: pytest
+        entry: uv run --quiet pytest -q
+        language: unsupported
+        files: (\.pyi?$|^pyproject\.toml$|^uv\.lock$|^tests/)
+        pass_filenames: false
+        stages: [pre-push]
+
+  # optional: notebooks without their outputs, so a diff shows only the code
+  # (the same as the nbstripout filter of .gitattributes, as a check)
+  # - repo: https://github.com/kynan/nbstripout
+  #   rev: 0.9.2
+  #   hooks:
+  #     - id: nbstripout
+
+  # ---- optional (depends on the project) ----
+  # spelling mistakes in code and English text; a word it gets wrong goes into
+  # _typos.toml
+  # - repo: https://github.com/crate-ci/typos
+  #   rev: v1.53.0
+  #   hooks:
+  #     - id: typos
+
+  # links of the files, with the rules of .lychee.toml; it needs the network,
+  # so it runs only when asked: pre-commit run --hook-stage manual lychee
+  # - repo: https://github.com/lycheeverse/lychee
+  #   rev: lychee-v0.24.2
+  #   hooks:
+  #     - id: lychee
+  #       args: [--config, .lychee.toml, --no-progress]
+  #       stages: [manual]
+
+  # ---- project ----
+  # the tools the skill copies into a repository, run here as they run there
+  - repo: local
+    hooks:
+      - id: commit-msg
+        name: commit message (Conventional Commits, with emoji)
+        entry: uv run --quiet python tools/commit_msg.py
+        language: unsupported
+        stages: [commit-msg]
+      - id: changelog
+        name: CHANGELOG.md (Keep a Changelog)
+        entry: uv run --quiet python tools/changelog.py check
+        language: unsupported
+        files: ^CHANGELOG\.md$
+        pass_filenames: false
