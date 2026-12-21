@@ -133,3 +133,17 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 - **Why:** A setting applied by hand is forgotten in the next repository. A command can be read, reviewed and run again.
 - **Check:** `make github-settings` exists, sets every value of GH-01 to GH-13 that applies, can be run twice with the same result, and `CONTRIBUTING.md` lists the same values in its table of security settings.
 - **Fix:** Start from the target in `assets/Makefile`. Immutable releases (GH-14) have a target of their own, `make immutable-releases`, run once the release workflow is known to work: a published release can then never be fixed.
+
+## GH-19 · Every label says what it is for
+
+- **Level:** nice · **Profile:** core
+- **Why:** A label without a description leaves each person to guess when to use it. `good first issue` and `help wanted` are where newcomers look first: the page `/contribute` of a repository lists the first, and people search for both.
+- **Check:** Every label of `gh label list --repo $REPO --json name,description` has a description, and `good first issue` and `help wanted` exist.
+- **Fix:** `gh label edit <name> --description "…"`, and `gh label create "good first issue" --color 7057ff --description "Good for newcomers"` for a missing one. `references/presentation.md` gives a set of labels.
+
+## GH-20 · The owner gives defaults to every repository
+
+- **Level:** nice · **Profile:** strict · **Applies:** public repositories
+- **Why:** The public repository `OWNER/.github` lends its community files, issue forms and `FUNDING.yml` to every repository of the owner that has none of its own, so a new repository is never bare.
+- **Check:** `gh api repos/OWNER/.github` answers with a public repository, and its root lists at least one community file (`CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`) or a `.github` folder.
+- **Fix:** Create the public repository `OWNER/.github` with the community files that hold for every project of the owner, from `assets/docs/`, and the issue forms. A repository's own file always wins over the default. For an organisation, `profile/README.md` of that repository is also the front page of the organisation.
