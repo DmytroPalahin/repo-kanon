@@ -1,0 +1,62 @@
+name: Links
+
+# Every link of the Markdown files is requested: on a pull request that changes one of
+# them, and once a week, because external pages move and disappear. A link that no longer
+# opens fails the run, and GitHub sends an email.
+# GitHub pauses a scheduled workflow after 60 days without activity in the repository; a
+# commit starts the 60 days again. Once paused, switch it on from the Actions tab, or with:
+#   gh workflow enable links.yml
+#
+# repo-kanon template. Pin the actions before the first commit:
+#   python3 <skill>/scripts/pin_actions.py .github/workflows/
+
+on:
+  pull_request:
+    paths:
+      - "**/*.md"
+      - ".lychee.toml"
+      - ".github/workflows/links.yml"
+  schedule:
+    - cron: "0 6 * * 1" # every Monday, 06:00 UTC
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions: {} # each job asks for what it needs
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: a command that fails inside a pipe fails its step
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lychee:
+    name: Check links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      # a link that opened during an earlier run is not requested again for a day
+      # (max_cache_age of .lychee.toml)
+      - name: Restore the answers of earlier runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.sha }}
+          restore-keys: lychee-
+
+      # `.`: every Markdown, HTML and text file that .gitignore does not ignore
+      - name: Check the links of every document
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --config .lychee.toml --no-progress .
+          fail: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # links to github.com: a higher rate limit

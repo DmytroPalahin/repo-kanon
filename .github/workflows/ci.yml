@@ -2,7 +2,8 @@ name: CI
 
 # The checks of the repository: the hooks on every file, the commit messages, the tests of
 # the scripts on every Python they support, the skill packed as a release ships it, and a
-# review of the dependencies a pull request adds. They run on every pull request and on main.
+# review of the dependencies a pull request adds. They run on every pull request and on
+# main, and on the tagged commit of a release, called by release.yml.
 #
 # Made from the template of the skill (skills/repo-kanon/assets/github/workflows/ci.yml).
 # The actions are pinned by skills/repo-kanon/scripts/pin_actions.py.
@@ -14,6 +15,7 @@ on:
   # below, which must report on each one
   pull_request:
   workflow_dispatch: # manual run from the Actions tab
+  workflow_call: # release.yml: no release when a check fails
 
 permissions: {} # each job asks for what it needs
 
@@ -25,6 +27,8 @@ env:
   UV_LOCKED: "1" # uv uses the versions of uv.lock and fails if it is out of date
 
 concurrency:
+  # called by release.yml, this group reads "Release-<ref>": the group of release.yml
+  # must have another name, in any case of letters, or the two runs wait for each other
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -166,7 +170,7 @@ jobs:
   # One result for the whole run: the only check required to merge into main. The jobs
   # above can be renamed or split without touching the ruleset.
   ci:
-    name: CI # the one check a merge into main waits for
+    name: CI # named in .github/rulesets/main.json: both change together
     needs: [lint, test, package, dependencies]
     if: always() # also when a job above failed or was cancelled
     runs-on: ubuntu-latest

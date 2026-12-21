@@ -1,0 +1,94 @@
+name: Release
+
+# A tag vX.Y.Z publishes a release: the skill packed from the tagged commit
+# (repo-kanon.zip, which claude.ai and other agents accept as an upload), with the section
+# of CHANGELOG.md as notes. The checks of CI run on that commit first, and nothing is
+# published when one of them fails. A release tag is never moved or deleted
+# (.github/rulesets/release-tags.json): a release that failed is fixed by the next version.
+#
+# Claude Code and `npx skills` install from the repository itself, at a tag or at main:
+# the release is what people download by hand.
+#
+# Made from the template of the skill (skills/repo-kanon/assets/github/workflows/release.yml).
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {} # each job asks for what it needs
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: a command that fails inside a pipe fails its step
+
+concurrency:
+  # not "release-…": ci.yml, called below, takes the group "Release-<ref>"
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false # a release that started is never interrupted
+
+jobs:
+  checks:
+    name: Checks
+    # `$/`: ci.yml of this repository at the commit that is running, without a checkout
+    # (needs runner 2.336.0; .github/actionlint.yaml explains the exception it needs)
+    uses: $/.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  release:
+    name: Publish the release
+    needs: checks # no release when a check of CI failed
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the provenance attestation
+      attestations: write # store the provenance attestation
+      artifact-metadata: write # record the attested files
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: the tag must be on a commit of main
+          persist-credentials: false # the token of the run does not stay on disk
+
+      # A job that can write runs nothing it does not need: no environment of the project
+      # and no development tool. tools/changelog.py needs Python 3.9 and git only, and
+      # the python3 of the runner is enough.
+
+      # A tag cannot be moved or deleted: one that names another version than
+      # .claude-plugin/plugin.json, has no notes or is not on main must publish nothing.
+      - name: The tag is the version of the plugin, has its notes and is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: make release-check VERSION="${TAG#v}" PYTHON=python3
+
+      - name: Release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: make notes VERSION="${TAG#v}" PYTHON=python3 > "$RUNNER_TEMP/notes.md"
+
+      - name: Pack the skill
+        run: make package
+
+      # A signed statement that this file was built by this workflow from this commit:
+      # `gh attestation verify repo-kanon.zip --repo DmytroPalahin/repo-kanon` checks a
+      # downloaded copy.
+      - name: Attest the provenance of the archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/repo-kanon.zip
+
+      # With files, gh creates a draft, uploads them, then publishes it: a failed upload
+      # leaves no release, and an immutable release gets every file before it is locked.
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # --verify-tag: gh stops when the tag is not on GitHub, and never creates one
+          gh release create "$TAG" dist/repo-kanon.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "repo-kanon $TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --verify-tag
