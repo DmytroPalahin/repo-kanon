@@ -101,3 +101,24 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 - **Why:** A translated README that describes last year's commands is worse than none.
 - **Check:** Every `README.<lang>.md` has the same headings in the same order as `README.md`, and each one links to the others in its first lines.
 - **Fix:** Change the translations in the pull request that changes the original.
+
+## DOC-15 · The README shows the project before it explains it
+
+- **Level:** nice · **Profile:** core
+- **Why:** A visitor looks before they read. A picture and the badges of its state say in a second what the project is and whether it is alive; a wall of text first sends most of them away.
+- **Check:** Before the first `##` heading, `README.md` has an image with alt text (a logo, a banner, a screenshot or a recording of a terminal), and, when the repository has a CI workflow, its badge (`actions/workflows/<file>/badge.svg` of a workflow that exists).
+- **Fix:** Follow `assets/docs/README.md`: the title, the badges (CI, the latest release, the license), one sentence on what the project does, then the picture. Save images under `docs/assets/`; record a terminal session with [asciinema](https://asciinema.org) or [VHS](https://github.com/charmbracelet/vhs) when the project is a command line. `references/presentation.md` shows the whole front page.
+
+## DOC-16 · SUPPORT.md says where to ask for help
+
+- **Level:** nice · **Profile:** core
+- **Why:** Without it, questions arrive as issues and bury the bugs, or never arrive. GitHub links the file from the page of every new issue.
+- **Check:** `SUPPORT.md` exists in `.github/`, at the root or in `docs/`, and says where a question goes (Discussions, a chat, a forum, a form for questions) and what is not supported.
+- **Fix:** Write it from `assets/docs/SUPPORT.md`.
+
+## DOC-17 · Each community file exists once
+
+- **Level:** should · **Profile:** core
+- **Why:** GitHub reads `.github/` first, then the root, then `docs/`, and shows only the first copy it finds. A second copy is never shown, and drifts from the one that is.
+- **Check:** `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `CODEOWNERS` and the pull request template each exist in one of `.github/`, the root and `docs/` at most, in any case of letters.
+- **Fix:** Keep the copy the other documents link to, move it where the project keeps its community files, and delete the others.
