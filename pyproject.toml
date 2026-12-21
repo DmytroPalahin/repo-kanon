@@ -1,0 +1,276 @@
+# repo-kanon is a skill, not a package: nothing is built from this file. It holds the
+# tools that develop the skill and the settings of those tools.
+[project]
+name = "repo-kanon"
+# the version lives in .claude-plugin/plugin.json and the tag of a release; a project
+# that builds no package keeps 0.0.0 here (tools/changelog.py, rule FLOW-10)
+version = "0.0.0"
+description = "An agent skill that audits a GitHub repository and sets it up to a high standard"
+readme = "README.md"
+# the scripts of the skill run on the python3 of the person who uses it: 3.9 is the one
+# macOS ships. ty reads its target version here, ruff's target-version below must match
+requires-python = ">=3.9"
+dependencies = []
+
+[dependency-groups]
+# the editor uses these same locked versions of ruff and ty
+# (VS Code extensions: importStrategy = "fromEnvironment", the default)
+# JupyterLab in a browser, without adding it to the project:
+#   uv run --with jupyter jupyter lab
+dev = [
+    # pytest 9 needs Python 3.10: Python 3.9 keeps the last 8.x
+    "pytest>=9.0; python_version >= '3.10'",
+    "pytest>=8.4,<9; python_version < '3.10'",
+    "pytest-cov>=7.0",
+    "ruff>=0.17",
+    "ty>=1.1",
+    # the hooks of .pre-commit-config.yaml (make setup, make lint)
+    "pre-commit>=4.7; python_version >= '3.11'",
+]
+
+
+# The same ruff rules live in three places; change all three together:
+#   - this file, [tool.ruff]               -> terminal and CI
+#   - VS Code settings.json, ruff.configuration (editorOnly) -> the editor
+#   - ~/.config/ruff/ruff.toml              -> terminal outside a project
+
+# -----------------------------------------------------------------------------
+# ruff general configuration
+# -----------------------------------------------------------------------------
+[tool.ruff]
+# the same as requires-python; written out so that all three configs agree
+target-version = "py39"
+line-length = 88
+
+# skip excluded files even when a tool passes them by name (editor, pre-commit)
+force-exclude = true
+
+# roots of first-party code, for import sorting (relative to the project root)
+src = [
+    "tools",
+    "tests",
+]
+
+# ruff already excludes .git, .venv, caches, dist and .ipynb_checkpoints
+extend-exclude = [
+    ".conda",
+    "build",
+    "*.egg-info",
+]
+
+
+# -----------------------------------------------------------------------------
+# ruff formatter
+# -----------------------------------------------------------------------------
+[tool.ruff.format]
+# format python examples contained inside docstrings
+docstring-code-format = true
+
+
+# -----------------------------------------------------------------------------
+# ruff linter
+# -----------------------------------------------------------------------------
+[tool.ruff.lint]
+select = [
+    "F",      # pyflakes: undefined names, unused imports
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "B",      # flake8-bugbear: likely bugs
+    "ISC",    # flake8-implicit-str-concat: a missing comma between strings
+    "PL",     # pylint rules
+    "RUF",    # ruff-specific rules (RUF100: unused noqa)
+    "BLE",    # flake8-blind-except: no silent `except Exception`
+    "TRY",    # tryceratops: raise and log exceptions properly
+    "DTZ",    # flake8-datetimez: no naive datetimes
+    "LOG",    # flake8-logging: logging misuse
+    "G",      # flake8-logging-format: no f-strings in logging calls
+    "PGH",    # pygrep-hooks: no blanket `# noqa` / `# type: ignore`
+    "T10",    # flake8-debugger: no leftover breakpoint() / pdb
+    "I",      # isort: import sorting
+    "UP",     # pyupgrade: modern python syntax
+    "N",      # pep8-naming
+    "A",      # flake8-builtins: no shadowing of builtins
+    "SIM",    # flake8-simplify
+    "C4",     # flake8-comprehensions
+    "RET",    # flake8-return
+    "PIE",    # flake8-pie: unnecessary code
+    "FLY",    # flynt: f-strings instead of static joins
+    "FURB",   # refurb: modern idioms
+    "PERF",   # perflint performance rules
+    "C90",    # mccabe complexity
+    "ARG",    # flake8-unused-arguments
+    "T20",    # flake8-print
+    "ANN",    # flake8-annotations: every function signature is typed
+    "TC",     # flake8-type-checking
+    "TID",    # flake8-tidy-imports
+    "ICN",    # flake8-import-conventions: np, pd, plt
+    "S",      # flake8-bandit: common security issues
+    "ASYNC",  # flake8-async: blocking calls in async code
+    "PT",     # flake8-pytest-style
+    "PTH",    # flake8-use-pathlib
+    "NPY",    # numpy-specific rules
+]
+
+ignore = [
+    "E501",     # line length is the formatter's job; long strings and URLs stay
+    "TRY003",   # a message built where the exception is raised is fine
+    "ANN401",   # Any is sometimes the honest annotation
+    "S603",     # fires on every subprocess call (false positives, per ruff docs)
+    "S607",     # "git" or "ffmpeg" by name; absolute paths are not portable
+]
+
+# keep unused imports on save and on `ruff check --fix`;
+# useful in __init__.py files, notebooks, and files under development
+unfixable = [
+    "F401",
+]
+
+
+# -----------------------------------------------------------------------------
+# ruff rule settings
+# -----------------------------------------------------------------------------
+[tool.ruff.lint.flake8-tidy-imports]
+# src layout: always `from package.module import x`
+ban-relative-imports = "all"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 18
+
+[tool.ruff.lint.pylint]
+max-args = 8
+max-branches = 15
+max-returns = 8
+max-statements = 60
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+force-sort-within-sections = true
+
+
+# -----------------------------------------------------------------------------
+# ruff per-file ignores
+# -----------------------------------------------------------------------------
+[tool.ruff.lint.per-file-ignores]
+# patterns start with **/ so they match in all three configs,
+# whatever folder ruff treats as the root
+"**/tests/**/*.py" = [
+    "T201",     # print can help while debugging
+    "S101",     # assert is how tests check
+    "S108",     # temporary paths are acceptable in tests
+    "PLR2004",  # magic values are normal in assertions
+    "PLR0913",  # tests can take many fixtures
+    "ARG001",   # fixtures used only for their side effects
+    "ANN",      # test functions need no annotations
+]
+
+# every LeetCode solution file carries its own tests
+"**/leet_code/**/*.py" = [
+    "T201",     # print is acceptable while working on a solution
+    "S101",     # assert is expected in tests
+    "S108",     # temporary paths are acceptable in tests
+    "PLR2004",  # magic values are normal in puzzles and assertions
+    "PLR0913",  # some problems define functions with many arguments
+    "ARG001",   # a signature given by the problem may leave arguments unused
+    "ARG002",   # the same for methods of class Solution
+    "N802",     # method names given by LeetCode: isValidSudoku
+    "N803",     # argument names given by LeetCode: numCourses
+    "A002",     # argument names given by LeetCode can shadow builtins
+    "ANN",      # helper and test functions need no annotations
+]
+
+"**/scripts/**/*.py" = [
+    "T201",   # command-line scripts print their output
+]
+
+"**/docs/**/*.py" = [
+    "T201",
+    "S101",
+    "S108",
+    "PLR2004",
+    "PLR0913",
+    "ANN",
+]
+
+"**/notebooks/**/*.py" = [
+    "T201",     # print is normal in notebooks
+    "S101",     # assert can be useful during exploration
+    "E402",     # imports do not always appear in the first cell
+    "PLR2004",  # exploratory code frequently uses literal values
+    "N806",     # X, X_train: math and ML naming
+    "N816",     # X_train at the top level of a notebook
+    "ANN",      # exploratory functions need no annotations
+]
+
+"*.ipynb" = [
+    "T201",
+    "S101",
+    "E402",
+    "PLR2004",
+    "N806",
+    "N816",
+    "A004",     # `from IPython.display import display`, which ty needs
+    "ANN",
+]
+
+"**/__init__.py" = [
+    "F401",   # re-exported imports are allowed
+]
+
+
+# -----------------------------------------------------------------------------
+# ty: type checking, the same rules in the editor and in CI
+# -----------------------------------------------------------------------------
+[tool.ty.environment]
+# the tests import the scripts from their folders, as pytest does (pythonpath above)
+extra-paths = ["tools"]
+
+[tool.ty.terminal]
+# a warning in the editor also fails `ty check` in the terminal and CI
+error-on-warning = true
+
+# rules that ty leaves off by default; the editor reads this table too
+[tool.ty.rules]
+# a name that is assigned only in some branches (NameError at runtime)
+possibly-unresolved-reference = "error"
+# bare `list`, `dict`, `Callable` in annotations: write list[str], dict[str, int]
+missing-type-argument = "error"
+# `# ty: ignore` must name the rule, as PGH requires for noqa and type: ignore
+blanket-ignore-comment = "error"
+
+
+# -----------------------------------------------------------------------------
+# pytest: the ini_options table, which pytest 8 reads too (Python 3.9 keeps
+# pytest 8.4); the native [tool.pytest] table needs pytest 9
+# -----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.4"
+testpaths = ["tests"]
+# importlib mode is pytest's recommendation for new projects
+addopts = ["-ra", "--import-mode=importlib", "--strict-config", "--strict-markers"]
+# the scripts are files, not a package: the tests import them from their folders
+pythonpath = ["tools"]
+xfail_strict = true
+# every warning is an error; silence third-party ones one by one, e.g.
+#   "ignore::DeprecationWarning:some_package.*"
+filterwarnings = ["error"]
+
+
+# -----------------------------------------------------------------------------
+# coverage: `pytest --cov` (CI, or "Run Tests with Coverage" in VS Code);
+# not in addopts, so that debugging tests in the editor stops at breakpoints
+# -----------------------------------------------------------------------------
+[tool.coverage.run]
+branch = true
+source = ["tools"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+precision = 2
+
+# added to coverage's defaults (such as "pragma: no cover")
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]
