@@ -47,6 +47,7 @@ force-exclude = true
 
 # roots of first-party code, for import sorting (relative to the project root)
 src = [
+    "skills/repo-kanon/scripts",
     "tools",
     "tests",
 ]
@@ -222,7 +223,7 @@ force-sort-within-sections = true
 # -----------------------------------------------------------------------------
 [tool.ty.environment]
 # the tests import the scripts from their folders, as pytest does (pythonpath above)
-extra-paths = ["tools"]
+extra-paths = ["skills/repo-kanon/scripts", "tools"]
 
 [tool.ty.terminal]
 # a warning in the editor also fails `ty check` in the terminal and CI
@@ -248,7 +249,7 @@ testpaths = ["tests"]
 # importlib mode is pytest's recommendation for new projects
 addopts = ["-ra", "--import-mode=importlib", "--strict-config", "--strict-markers"]
 # the scripts are files, not a package: the tests import them from their folders
-pythonpath = ["tools"]
+pythonpath = ["skills/repo-kanon/scripts", "tools"]
 xfail_strict = true
 # every warning is an error; silence third-party ones one by one, e.g.
 #   "ignore::DeprecationWarning:some_package.*"
@@ -261,7 +262,7 @@ filterwarnings = ["error"]
 # -----------------------------------------------------------------------------
 [tool.coverage.run]
 branch = true
-source = ["tools"]
+source = ["skills/repo-kanon/scripts", "tools"]
 
 [tool.coverage.report]
 show_missing = true
