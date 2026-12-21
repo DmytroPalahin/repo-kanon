@@ -1,0 +1,24 @@
+name: 🧰 Tooling, workflows or repository
+description: A problem or an improvement in the build tools, the hooks, the workflows or the settings of the repository.
+labels: [tooling]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing today, and what it costs. For a failure, paste the command and its output.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should change. Leave it empty to report the problem only.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What can be checked once the work is finished, one line per item.
+      placeholder: |
+        - [ ] `make check` passes
+        - [ ] `CONTRIBUTING.md` describes the change

@@ -1,0 +1,192 @@
+name: CI
+
+# The checks of the repository: the hooks on every file, the commit messages, the tests on
+# every Python the package supports, a build of the package, and a review of the
+# dependencies a pull request adds. They run on every pull request and on main, and on the
+# tagged commit of a release, called by release.yml.
+#
+# repo-kanon template (Python with uv). Before the first commit:
+#   - replace every {{…}} placeholder;
+#   - pin the actions: python3 <skill>/scripts/pin_actions.py .github/workflows/
+#     (a tag below is a starting point, never what runs: rules SEC-01 and CI-*).
+
+on:
+  push:
+    branches: [main]
+  # every pull request, without path filters: the ruleset of main requires the CI job
+  # below, which must report on each one
+  pull_request:
+  workflow_dispatch: # manual run from the Actions tab
+  workflow_call: # release.yml: no release when a check fails
+
+permissions: {} # each job asks for what it needs
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: a command that fails inside a pipe fails its step
+
+env:
+  UV_LOCKED: "1" # uv uses the versions of uv.lock and fails if it is out of date
+
+concurrency:
+  # called by release.yml, this group reads "Release-<ref>": the group of release.yml
+  # must have another name, in any case of letters, or the two runs wait for each other
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history: the commits of the branch are read below
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Install the Python environment
+        run: uv sync
+
+      - name: Restore the environments of the hooks
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Pre-commit hooks, on every file
+        env:
+          # with a token, zizmor also asks GitHub about the actions: a known vulnerability,
+          # a commit hash that is not of the repository of the action
+          GH_TOKEN: ${{ github.token }}
+          # the optional guard of .pre-commit-config.yaml against a commit on main would
+          # fail every run on main: it is for the commits of a person
+          SKIP: no-commit-to-branch
+        run: make lint # the tests are not a hook of a commit: the Test job runs them
+
+      # The commit-msg hook only runs on the machine that commits, and not at all for a
+      # commit made with --no-verify or in the web editor. On a pull request, HEAD is the
+      # merge GitHub prepares: the range holds the commits of the branch. On main it is empty.
+      - name: Commit messages of the branch
+        run: make commits
+
+      # What no run checks by itself: the rulesets name jobs that exist, every job has a
+      # time limit, the release keeps its promises, the links between documents resolve.
+      # It reads files, and the history after origin/main only: a pull request cannot
+      # change what main already holds. GitHub is read by hand: make audit AUDIT_ARGS=--github.
+      - name: The rules of repo-kanon
+        run: make audit AUDIT_ARGS="--commits-since origin/main"
+
+  test:
+    name: Test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false # a failure on one Python does not hide the others
+      matrix:
+        # every minor version `requires-python` allows: the classifiers of pyproject.toml
+        # name the same ones, and .python-version is one of them (rule TST-03)
+        python: ["3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }} # uv installs this Python and builds the environment with it
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Install the Python environment
+        run: uv sync
+
+      - name: Title of the coverage table in the summary of the run
+        run: echo "### Coverage with Python $UV_PYTHON" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tests, with their coverage in the summary of the run
+        run: make coverage COVERAGE_ARGS="--cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build the package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+
+      - name: Build the wheel and the source archive
+        run: make build
+
+      # The tests import the package from the folder: a file the wheel leaves out would
+      # break an installed package only. The wheel is installed alone, in an environment
+      # of its own. For a library without a command, import it instead:
+      #   uv run --isolated --no-project --with dist/*.whl python -c "import {{MODULE}}"
+      - name: The wheel installs and its command runs
+        run: uvx --from dist/*.whl {{COMMAND}} --version
+
+      - name: Upload the wheel and the source archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 14
+          if-no-files-found: error
+
+  dependencies:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Only a pull request has dependencies to compare. The job still runs on main, its
+      # step skipped, so that the CI job below finds it successful in every run.
+      - name: No known vulnerability in the dependencies a pull request adds
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+
+  # One result for the whole run: the only check required to merge into main. The jobs
+  # above can be renamed or split without touching the ruleset.
+  ci:
+    name: CI # named in .github/rulesets/main.json: both change together
+    needs: [lint, test, build, dependencies]
+    if: always() # also when a job above failed or was cancelled
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job above passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::a job of this run did not pass: $result"
+              exit 1
+            fi
+          done

@@ -32,9 +32,9 @@ exclude_path = [
     '(^|/)\.claude/skills/',
 
     # ---- project ----
-    # folders of this project whose links are not real links, for example
-    # page templates with placeholders
-    # '(^|/)theme/',
+    # the templates: their links name the files of the repository they are
+    # copied into
+    '(^|/)skills/repo-kanon/assets/',
 ]
 
 # ---- requests ----

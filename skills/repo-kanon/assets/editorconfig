@@ -1,0 +1,182 @@
+# useful commands:
+#   uvx editorconfig "$PWD/<file>"
+#       rules that apply to a file (the path must be absolute)
+#   uvx --from editorconfig-checker ec -disable-indent-size
+#       check the tracked files against these rules; without the flag it also
+#       reports lines aligned to something (a wrapped call, text under `1. `)
+
+# a comment needs a line of its own: in `indent_size = 2  # note` the text
+# after the 2 becomes part of the value, and the rule is then ignored
+
+# editors stop looking for .editorconfig files in parent directories here
+root = true
+
+# ---- all files ----
+# UTF-8 without BOM, LF line endings, a newline at the end of the file, no
+# whitespace at the end of lines, indentation with four spaces; when several
+# sections match a file, a later one wins, so the exceptions stay below
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# ---- line endings ----
+# the same files as in .gitattributes, so that the editor and git agree
+
+# Windows scripts expect CRLF
+[*.{bat,cmd,ps1}]
+end_of_line = crlf
+
+# shell and build files break with CRLF, so they keep LF even if the default
+# above is changed
+[*.{sh,bash,zsh,mk,dockerfile}]
+end_of_line = lf
+
+[{gradlew,mvnw,Makefile,GNUmakefile,makefile,Dockerfile*,Containerfile*}]
+end_of_line = lf
+
+# ---- tabs ----
+# make reads a recipe line only if it starts with a tab
+[{Makefile,GNUmakefile,makefile,*.mk}]
+indent_style = tab
+
+# gofmt and the go command write tabs
+[{*.go,go.mod,go.work}]
+indent_style = tab
+
+# git writes these files with tabs
+[{.gitmodules,.gitconfig}]
+indent_style = tab
+
+# the tab is the column separator, so the tab key must insert a real tab
+[*.tsv]
+indent_style = tab
+
+# ---- four spaces ----
+# the indent comes from the language or from the tool that writes the file:
+# PEP 8, rustfmt, PSR-12, the Kotlin and C# conventions, uv (pyproject.toml);
+# a block in Pine Script needs four spaces or a tab. They are listed so that
+# they stay at four spaces even if the default above is changed
+[*.{py,pyi,pyw,pyx,pxd,rs,php,kt,kts,cs,toml,pine}]
+indent_style = space
+indent_size = 4
+
+# ---- two spaces ----
+# web: the default of prettier and of the tools that create these projects
+[*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,vue,svelte,html,htm,css,scss,sass,less}]
+indent_size = 2
+
+# YAML does not allow tabs for indentation; npm writes JSON with two spaces
+[*.{yml,yaml,cff,json,jsonc,json5}]
+indent_style = space
+indent_size = 2
+
+# documents: Markdown (a nested list item starts under the text of its
+# parent, two columns after `- `) and LaTeX
+[*.{md,markdown,mdx,Rmd,rmd,qmd,tex,sty,cls,bib}]
+indent_size = 2
+
+# the indent of the language's own formatter or style guide: ruby, elixir
+# (mix format), r (tidyverse), terraform (terraform fmt), protobuf
+[{*.rb,*.rake,*.gemspec,Gemfile,Rakefile}]
+indent_size = 2
+
+[*.{ex,exs,R,r,tf,tfvars,hcl,proto}]
+indent_size = 2
+
+# project files of .NET (MSBuild)
+[*.{csproj,vbproj,fsproj,props,targets}]
+indent_size = 2
+
+# shell: the indent of the Google style guide and of most projects that set
+# one; shfmt takes it from this file
+[*.{sh,bash,zsh}]
+indent_size = 2
+
+# ---- whitespace that must stay ----
+# two spaces at the end of a line are a line break in Markdown
+[*.{md,markdown,mdx,Rmd,rmd,qmd}]
+trim_trailing_whitespace = false
+
+# a patch must keep the whitespace of the lines it changes, or it no longer
+# applies
+[*.{diff,patch}]
+trim_trailing_whitespace = false
+
+# whitespace at the end of a row is data (in TSV an empty last column), and
+# the encoding is the one of the tool that wrote the file
+[*.{csv,tsv}]
+charset = unset
+trim_trailing_whitespace = false
+
+# snapshots of test output (jest, vitest, insta, syrupy)
+[*.{snap,ambr}]
+trim_trailing_whitespace = false
+
+# ---- project ----
+# sections that only this project needs go here: below the general ones,
+# because a later section wins, and above the next block, so that
+# third-party code is still left alone; for example LaTeX sources written
+# with four spaces
+# [*.tex]
+# indent_size = 4
+
+# ---- files that keep their own style ----
+# `unset` leaves a property to the editor, as if this file did not set it
+
+# third-party code: saving a file must not reformat it (its line endings
+# stay LF, because git converts them anyway)
+[{.claude/skills,vendor,third_party}/**]
+charset = unset
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+
+# minified files and source maps are written by tools
+[{*.min.js,*.min.css,*.map}]
+indent_style = unset
+indent_size = unset
+trim_trailing_whitespace = unset
+insert_final_newline = unset
+
+# notebooks are JSON that jupyter indents by one space, and their code cells
+# need the indent of the code: the size is left to the editor
+[*.ipynb]
+indent_size = unset
+
+# ---- optional (depends on the project) ----
+# line length of python code: the same value as line-length of the formatter
+# (ruff, black); used by the editors that support it, the VS Code extension
+# does not
+# [*.{py,pyi}]
+# max_line_length = 88
+
+# commit messages: the body is wrapped at 72 columns
+# [COMMIT_EDITMSG]
+# max_line_length = 72
+
+# golden files and fixtures that must stay byte for byte as they are (such
+# files also get `-text` in .gitattributes)
+# [tests/data/**]
+# charset = unset
+# end_of_line = unset
+# indent_style = unset
+# indent_size = unset
+# trim_trailing_whitespace = unset
+# insert_final_newline = unset
+
+# VBA projects: the VBA editor needs CRLF (the same files as in
+# .gitattributes); this section must stay below the documents section,
+# because .cls is also a LaTeX class file
+# [*.{bas,cls,frm}]
+# end_of_line = crlf
+
+# files kept in UTF-16 (the same pattern as the working-tree-encoding line in
+# .gitattributes); without this section VS Code reopens them as UTF-8
+# [db/generated/*.sql]
+# charset = utf-16le
+# end_of_line = crlf
