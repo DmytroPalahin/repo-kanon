@@ -13,5 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   checks of commit messages and of the changelog, and the commands of `make`.
 - CI: the hooks on every file, the commit messages and the tests on Python 3.9 to 3.15, on every
   pull request and on main; Dependabot for the actions, the hooks and the Python packages.
+- Forms for a bug, a feature, the tooling and a rule, and a template for pull requests.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
