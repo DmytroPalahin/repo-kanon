@@ -24,5 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The skill `repo-kanon`: audit, set up, a section or a rule, in a `core` or a `strict` profile, for
   Python (uv, ruff, ty, pytest) and TypeScript (pnpm, `tsc`, ESLint or Biome, Vitest).
 - Three eval cases for `claude plugin eval`, with their graders.
+- The manifests of a Claude Code plugin and marketplace, and the skill packed as a release ships
+  it.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main

@@ -7,6 +7,7 @@ placeholder SKILL.md does not explain, a copy of a tool that is no longer a copy
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
@@ -70,6 +71,12 @@ def rules_in_references() -> dict[str, tuple[str, str, str, str]]:
                 path.name,
             )
     return found
+
+
+def load_json(path: Path) -> dict[str, object]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    return data
 
 
 # ---- SKILL.md ----
@@ -146,6 +153,28 @@ def test_each_rule_explains_why_how_to_check_and_how_to_fix(part):
         )
         for block in blocks[1:]:
             assert f"- **{part}:**" in block, f"{block.split()[0]} has no {part}"
+
+
+# ---- the plugin ----
+
+
+def test_the_version_is_the_same_in_the_plugin_skill_md_and_the_audit():
+    plugin = load_json(ROOT / ".claude-plugin" / "plugin.json")
+    fields, _ = frontmatter(SKILL / "SKILL.md")
+    assert re.fullmatch(r"\d+\.\d+\.\d+", str(plugin["version"]))
+    assert fields["metadata.version"] == plugin["version"]
+    assert plugin["version"] == audit.VERSION
+
+
+def test_the_marketplace_lists_this_plugin():
+    plugin = load_json(ROOT / ".claude-plugin" / "plugin.json")
+    marketplace = load_json(ROOT / ".claude-plugin" / "marketplace.json")
+    entries = marketplace["plugins"]
+    assert isinstance(entries, list)
+    assert [entry["name"] for entry in entries] == [plugin["name"]]
+    assert entries[0]["source"] == "./"
+    assert entries[0].get("version", plugin["version"]) == plugin["version"]
+    assert plugin["name"] == SKILL.name
 
 
 # ---- tools and evals ----
