@@ -1,0 +1,18 @@
+{
+  "name": "repo-kanon",
+  "owner": {
+    "name": "Dmytro Palahin",
+    "url": "https://github.com/DmytroPalahin"
+  },
+  "metadata": {
+    "description": "repo-kanon: an agent skill that audits a GitHub repository and sets it up to a high standard."
+  },
+  "plugins": [
+    {
+      "name": "repo-kanon",
+      "source": "./",
+      "description": "Audit a GitHub repository and set it up to a high standard.",
+      "category": "development"
+    }
+  ]
+}
