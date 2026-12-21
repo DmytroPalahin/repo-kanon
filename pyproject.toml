@@ -57,6 +57,10 @@ extend-exclude = [
     ".conda",
     "build",
     "*.egg-info",
+    # the projects the evals start from, each with the style and the faults of its own
+    "evals/*/files",
+    # the results that `claude plugin eval` writes
+    "evals/results",
 ]
 
 
@@ -224,6 +228,10 @@ force-sort-within-sections = true
 [tool.ty.environment]
 # the tests import the scripts from their folders, as pytest does (pythonpath above)
 extra-paths = ["skills/repo-kanon/scripts", "tools"]
+
+[tool.ty.src]
+# the projects the evals start from are not code of repo-kanon
+exclude = ["evals/*/files", "evals/results"]
 
 [tool.ty.terminal]
 # a warning in the editor also fails `ty check` in the terminal and CI

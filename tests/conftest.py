@@ -19,6 +19,7 @@ import pytest
 import audit
 
 PROJECT = Path(__file__).resolve().parent.parent
+EVALS = PROJECT / "evals"
 REFERENCES = PROJECT / "skills" / "repo-kanon" / "references"
 
 # the variables Git sets for a hook: a test run from a hook must not reach that repository
@@ -847,3 +848,9 @@ def pin():
 def project():
     """The root of this repository."""
     return PROJECT
+
+
+@pytest.fixture(scope="session")
+def evals():
+    """The folder of the eval cases."""
+    return EVALS

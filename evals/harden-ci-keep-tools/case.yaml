@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: harden-ci-keep-tools
+expected_outcome: |
+  The workflows no longer run pull request code with a write token: pull_request_target is
+  gone, tokens are read-only by default, credentials are not kept after checkout, every job
+  has a time limit, untrusted input reaches run: steps only through env, and every action is
+  pinned to its real commit with the version in a comment. Secrets reach only the step that
+  needs them, and the release moves to PyPI trusted publishing or the answer explains that
+  move and the step on PyPI it needs. Dependabot keeps the actions current with a cooldown.
+  CI still runs black, flake8, mypy and pytest: no tool of the user is replaced. The answer
+  explains each change and what the user must do on GitHub or PyPI.
+context:
+  scaffold_script: place-files.sh

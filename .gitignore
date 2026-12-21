@@ -578,5 +578,11 @@ CLAUDE.local.md
 # package-lock.json, pnpm-lock.yaml, Pipfile.lock, composer.lock and uv.lock are NOT ignored:
 # applications should commit their lockfiles (npm ci / CI caches need them)
 
+# ---- this project ----
+# the runs of the evals with and without the skill, kept on the machine that ran them
+/repo-kanon-workspace/
+# the results that `claude plugin eval` writes next to the cases
+/evals/results/
+
 # ---- .gitkeep (must stay last: a later rule would override it) ----
 !.gitkeep

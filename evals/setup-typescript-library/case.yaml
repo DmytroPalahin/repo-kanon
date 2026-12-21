@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: setup-typescript-library
+expected_outcome: |
+  The repository gains, uncommitted, a setup for a TypeScript library on pnpm: CI that installs
+  from the lock file, typechecks, tests on the supported Node versions and checks the packed
+  package; actions pinned to real commits with read-only tokens and time limits; a release
+  that publishes to npm by trusted publishing with no stored token; Dependabot for npm and the
+  actions with a cooldown; README, CONTRIBUTING, SECURITY and CHANGELOG. Nothing for Python
+  (pyproject.toml, uv, ruff) is added, no template placeholder is left, nothing is committed,
+  and the answer lists the manual steps (the trusted publisher on npmjs.com, the GitHub settings).
+context:
+  scaffold_script: place-files.sh

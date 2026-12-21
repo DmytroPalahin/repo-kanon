@@ -23,5 +23,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `pin_actions.py`: the actions of the workflows pinned to the commits of their tags.
 - The skill `repo-kanon`: audit, set up, a section or a rule, in a `core` or a `strict` profile, for
   Python (uv, ruff, ty, pytest) and TypeScript (pnpm, `tsc`, ESLint or Biome, Vitest).
+- Three eval cases for `claude plugin eval`, with their graders.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
