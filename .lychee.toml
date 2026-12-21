@@ -80,10 +80,12 @@ exclude = [
     '^https://github\.com/[^/]+/[^/]+/security/advisories/new',
 
     # ---- project ----
-    # links of this project that cannot be checked yet, for example the files
-    # of the release being prepared and the compare link of its changelog
-    # '^https://github\.com/OWNER/REPO/releases/latest/download/',
-    # '^https://github\.com/OWNER/REPO/compare/',
+    # links of this project that cannot be checked yet: the links of
+    # CHANGELOG.md name the tag of the release being prepared, which exists
+    # only once the release pull request is merged and tagged;
+    # tools/changelog.py checks their form without the network
+    '^https://github\.com/DmytroPalahin/repo-kanon/compare/',
+    '^https://github\.com/DmytroPalahin/repo-kanon/releases/tag/',
 ]
 
 # ---- optional (depends on the project) ----
