@@ -27,6 +27,9 @@ SKILL  := skills/repo-kanon
 # audit: what is not this repository's own: the templates name files of the projects they
 # are copied into, and the evals start from projects that have faults on purpose
 AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*' --exclude 'evals/*/files/*'
+# audit: SEC-11 (an SBOM in each release) is left out: the skill has no dependency, and a
+# release is the archive of its own files, so the list would hold nothing the archive does not
+AUDIT_SKIP := --skip SEC-11
 # validate: the problems of the JSON report, but the warning on CLAUDE.md. One line: GNU Make 4
 # keeps a backslash-newline inside quotes, where jq cannot read it, and Make 3.81 drops it
 VALIDATE_JQ := ([.. | objects | (.errors // empty)[]] + [.. | objects | select(.warnings) | (.file // "") as $$file | .warnings[] | select($$file | endswith("/CLAUDE.md") | not)]) as $$problems | ($$problems | length == 0) or ($$problems | debug | false)
@@ -100,7 +103,7 @@ clean: ## Remove build outputs and caches
 	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache evals/results
 
 audit: ## Check the repository against the rules of repo-kanon, with its own script (GitHub too with AUDIT_ARGS=--github)
-	python3 $(SKILL)/scripts/audit.py --profile $(PROFILE) --fail-on must $(AUDIT_EXCLUDE) $(AUDIT_ARGS)
+	python3 $(SKILL)/scripts/audit.py --profile $(PROFILE) --fail-on must $(AUDIT_EXCLUDE) $(AUDIT_SKIP) $(AUDIT_ARGS)
 
 github-settings: ## Apply the settings kept on GitHub only: description, topics, merge methods, security (needs gh)
 	@# the labels the issue forms apply, which GitHub does not create by itself (GH-17)
