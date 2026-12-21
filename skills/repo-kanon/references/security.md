@@ -1,0 +1,83 @@
+# Supply chain
+
+What the repository depends on, how those dependencies are pinned and updated, and how the files it publishes can be verified. Read this file when an audit reaches `dependabot.yml`, the pins of the workflows, or the release and publishing jobs. The settings of GitHub that belong to security are in `github-settings.md`.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## SEC-01 · Every action is pinned to a full commit hash
+
+- **Level:** must · **Profile:** core · **Applies:** the repository has workflows
+- **Why:** A tag can be moved by whoever controls the action's repository. A commit hash cannot be repointed without a SHA-1 collision.
+- **Check:** Every `uses:` outside the repository ends with `@` and 40 hexadecimal characters, followed by the version as a comment (`# v7.0.1`): `git grep -nE 'uses:\s*[^.$][^@]*@' .github | grep -vE '@[0-9a-f]{40}( |$)'` prints nothing (zizmor: `unpinned-uses`).
+- **Fix:** Write the workflow with version tags (`@v7`), then run `python3 scripts/pin_actions.py` in the repository: it reads the tags of each action from github.com and writes `@<commit> # vX.Y.Z`, with the newest tag of the major asked for. Never copy a commit hash from a template or from memory. By hand: `gh api repos/OWNER/ACTION/commits/vX.Y.Z --jq .sha`, and check that the commit belongs to the action's repository, not to a fork. Dependabot keeps the pins current afterwards.
+
+## SEC-02 · The workflows are locked with `gh actions-lock`
+
+- **Level:** should · **Profile:** core · **Applies:** the repository has workflows
+- **Why:** A lock file also pins the actions that your actions call, and records the numeric identity of each source repository, so a renamed or recreated repository cannot take the name over. GitHub ranks it above SHA pinning since lock files became generally available (28 October 2026).
+- **Check:** `.github/workflows/actions.lock` exists and `gh actions-lock --verify-local` passes (offline: every dependency of every onboarded workflow is listed). In CI, `gh actions-lock --verify` also checks where each commit came from.
+- **Fix:** `gh extension install github/gh-actions-lock`, then `gh actions-lock` at the root, review and commit the file; never edit it by hand. Dependabot updates the matching entry in the pull request that bumps an action. Limits: reusable workflows of other repositories and `./` local actions are not locked (use `$/`), and container images are not covered (CI-14).
+- **Open:** whether the SHA pins of SEC-01 stay once the lock file exists. GitHub says they are no longer needed; zizmor and Scorecard still read the workflow files. To settle on a pilot repository before the first release of this skill.
+
+## SEC-03 · Dependabot updates every ecosystem, after a cooldown
+
+- **Level:** must · **Profile:** core
+- **Why:** A dependency that is never updated collects known vulnerabilities; one updated the hour it is published installs a compromised release before anyone notices.
+- **Check:** `.github/dependabot.yml` has one entry per ecosystem the repository uses (`github-actions`, `uv` or `npm`, `pre-commit`, `docker`, `docker-compose`), each with a schedule, a group for minor and patch updates, and `cooldown.default-days: 7`. The keys `semver-major-days`, `semver-minor-days` and `semver-patch-days` appear only for ecosystems that support them (`uv`, `pip`, `npm`; not `github-actions`, `pre-commit` or `docker`).
+- **Fix:** Start from `assets/github/dependabot.yml`. Without a `cooldown` block GitHub waits 3 days; zizmor (`dependabot-cooldown`) asks for 7. Security updates ignore the cooldown. With the strict profile the commit prefix follows the commit convention (`👷 build(deps)`).
+
+## SEC-04 · A pull request that adds a known vulnerability fails
+
+- **Level:** should · **Profile:** core · **Applies:** public repositories, or private ones with GitHub Advanced Security
+- **Why:** Dependabot reports a vulnerability after it is merged; dependency review stops it in the pull request that brings it in.
+- **Check:** A job of CI runs `actions/dependency-review-action` on `pull_request` with `fail-on-severity` set, and it is one of the jobs the `CI` job waits for.
+- **Fix:** Add the job. A list of licences goes in `allow-licenses` (`deny-licenses` is deprecated, and the two cannot be combined).
+
+## SEC-05 · Every published file carries its build provenance
+
+- **Level:** should · **Profile:** core · **Applies:** the project publishes files; private repositories need GitHub Enterprise Cloud
+- **Why:** A user can prove that a file was built by this workflow, from this commit, and was not replaced afterwards.
+- **Check:** The release job runs `actions/attest` on every file it publishes, with `id-token: write`, `attestations: write` and `artifact-metadata: write`. `SECURITY.md` shows the command that verifies a file: `gh attestation verify <file> --repo OWNER/REPO`.
+- **Fix:** Use `actions/attest`. `actions/attest-build-provenance` is now only a wrapper of it, kept for existing workflows.
+
+## SEC-06 · Packages are published without a stored token
+
+- **Level:** must · **Profile:** core · **Applies:** the project publishes to PyPI or npm
+- **Why:** A registry token stored as a secret is valid until someone revokes it, wherever it leaks. Trusted publishing exchanges a short-lived OIDC token from one named workflow instead.
+- **Check:** No secret named like a registry token exists (`gh secret list`), and the publishing job has `id-token: write`. PyPI: `pypa/gh-action-pypi-publish`, which also uploads attestations by default. npm: `npm publish` with npm 11.5.1 or newer on Node 22.14.0 or newer.
+- **Fix:** Register the trusted publisher on the registry (owner, repository, workflow file, environment), then delete the old token there and in GitHub. The registration is done on the registry's website: it goes on the list of manual steps.
+
+## SEC-07 · The publishing environment accepts release tags only
+
+- **Level:** should · **Profile:** core · **Applies:** a job publishes to a registry or deploys
+- **Why:** The trusted publisher names the environment. If any branch can use it, any branch can publish.
+- **Check:** `gh api repos/$REPO/environments/<name>` shows a deployment policy limited to tags `v*`. With the strict profile it also requires the maintainer's review.
+- **Fix:** Create the environment with `gh api --method PUT repos/$REPO/environments/<name>`, then add the tag policy.
+
+## SEC-08 · Scorecard measures the repository
+
+- **Level:** nice · **Profile:** core · **Applies:** public repositories
+- **Why:** An outside, repeatable score shows the state of the repository at a glance, and its findings appear among the code scanning alerts.
+- **Check:** A workflow runs `ossf/scorecard-action` on a weekly schedule and on pushes to the default branch, with `publish_results: true`, uploads its SARIF to code scanning, and the README shows the badge.
+- **Fix:** Add the workflow from `assets/github/workflows/scorecard.yml`. Rulesets can be read with the default token. A bypass actor in the ruleset (the admin who merges their own pull requests) lowers the Branch-Protection check: that is a deliberate trade-off of a solo project, written in `SECURITY.md`.
+
+## SEC-09 · Secrets reach only the step that needs them
+
+- **Level:** must · **Profile:** core · **Applies:** a workflow uses a secret
+- **Why:** A secret set for the whole workflow is readable by every action of every job.
+- **Check:** Secrets are passed through `env:` of the step that uses them, no reusable workflow is called with `secrets: inherit`, and no credential is written in a workflow file (zizmor: `secrets-inherit`, `overprovisioned-secrets`, `hardcoded-container-credentials`).
+- **Fix:** Move each secret to its step; put the secrets of a deployment in its environment.
+
+## SEC-10 · Hook revisions are frozen to commits
+
+- **Level:** nice · **Profile:** strict
+- **Why:** The `rev:` of a hook is a tag like the version of an action, and the hook runs on every developer machine.
+- **Check:** Every `rev:` of `.pre-commit-config.yaml` is a 40-character hash with the tag in a comment (zizmor reads these too).
+- **Fix:** `pre-commit autoupdate --freeze`; Dependabot (`pre-commit`) keeps them current.
+
+## SEC-11 · Each release has a list of what it contains
+
+- **Level:** nice · **Profile:** strict · **Applies:** the project publishes files
+- **Why:** When a vulnerability is announced in a library, a user can tell from the bill of materials whether this release contains it.
+- **Check:** The release has an SPDX or CycloneDX file among its assets, attested with `actions/attest` in SBOM mode (`sbom-path`).
+- **Fix:** Generate the SBOM from the lock file in the release job, before the release is published.
