@@ -79,9 +79,12 @@ exclude = [
 
     # ---- project ----
     # links of this project that cannot be checked yet, for example the files
-    # of the release being prepared and the compare link of its changelog
+    # of the release being prepared and the links of its changelog, which name
+    # a tag that exists only once the release is tagged (the first release
+    # links to its tag, the next ones compare two tags)
     # '^https://github\.com/OWNER/REPO/releases/latest/download/',
     # '^https://github\.com/OWNER/REPO/compare/',
+    # '^https://github\.com/OWNER/REPO/releases/tag/',
 ]
 
 # ---- optional (depends on the project) ----
