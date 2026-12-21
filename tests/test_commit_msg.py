@@ -6,6 +6,7 @@ import shutil
 
 import pytest
 
+import audit
 import commit_msg
 
 NOT_CONVENTIONAL = "does not follow Conventional Commits."
@@ -89,6 +90,10 @@ def test_messages_that_break_the_convention(message):
 )
 def test_other_errors(message, error):
     assert commit_msg.validate(message) == error
+
+
+def test_the_types_are_those_of_the_audit():
+    assert set(commit_msg.TYPES) | {"release"} == set(audit.EMOJI)
 
 
 # --------------------------------------------------------------------------- the hook

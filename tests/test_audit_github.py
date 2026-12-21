@@ -1,0 +1,625 @@
+"""Rules of audit.py that read GitHub, answered by a fake GitHub: no gh, no network."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+
+import pytest
+
+import audit
+
+GOOD_REPOSITORY = {
+    "private": False,
+    "default_branch": "main",
+    "description": "A demo project",
+    "topics": ["demo", "tests", "kanon"],
+    "homepage": "https://example.com",
+    "has_wiki": False,
+    "has_projects": False,
+    "has_discussions": False,
+    "allow_merge_commit": True,
+    "allow_squash_merge": True,
+    "allow_rebase_merge": False,
+    "delete_branch_on_merge": True,
+    "allow_update_branch": True,
+    "security_and_analysis": {
+        "secret_scanning": {"status": "enabled"},
+        "secret_scanning_push_protection": {"status": "enabled"},
+    },
+}
+
+GOOD_ANSWERS: dict[str, tuple[int, object]] = {
+    "": (200, GOOD_REPOSITORY),
+    "license": (200, {"license": {"spdx_id": "MIT"}}),
+    "codeowners/errors": (200, {"errors": []}),
+    "rules/branches/main": (200, [{"type": "pull_request"}, {"type": "deletion"}]),
+    "vulnerability-alerts": (204, None),
+    "automated-security-fixes": (200, {"enabled": True, "paused": False}),
+    "private-vulnerability-reporting": (200, {"enabled": True}),
+    "code-scanning/default-setup": (
+        200,
+        {
+            "state": "configured",
+            "languages": ["actions", "python"],
+            "query_suite": "default",
+        },
+    ),
+    "actions/permissions/workflow": (
+        200,
+        {
+            "default_workflow_permissions": "read",
+            "can_approve_pull_request_reviews": False,
+        },
+    ),
+    "actions/permissions": (200, {"enabled": True, "sha_pinning_required": True}),
+    "actions/permissions/fork-pr-contributor-approval": (
+        200,
+        {"approval_policy": "all_external_contributors"},
+    ),
+    "actions/policies": (
+        200,
+        {
+            "policies": [
+                {
+                    "enforcement": "active",
+                    "rules": [
+                        {
+                            "type": "restrict_action_events",
+                            "parameters": {
+                                "allowed_events": [
+                                    "pull_request",
+                                    "push",
+                                    "schedule",
+                                    "workflow_dispatch",
+                                ]
+                            },
+                        }
+                    ],
+                }
+            ]
+        },
+    ),
+    "community/profile": (200, {"health_percentage": 100, "files": {}}),
+    "labels?per_page=100": (200, [{"name": "enhancement"}, {"name": "bug"}]),
+    "actions/secrets": (200, {"secrets": []}),
+    "api graphql": (200, {"data": {"repository": {"usesCustomOpenGraphImage": True}}}),
+    "pr list": (
+        200,
+        [
+            {
+                "number": 2,
+                "author": {"login": "sam"},
+                "headRefName": "feat/x",
+                "closingIssuesReferences": [{"number": 1}],
+            },
+            {
+                "number": 3,
+                "author": {"login": "app/dependabot"},
+                "headRefName": "dependabot/x",
+                "closingIssuesReferences": [],
+            },
+        ],
+    ),
+}
+
+GITHUB_RULES = [
+    "DOC-02",
+    "DOC-11",
+    "FLOW-01",
+    "FLOW-02",
+    "FLOW-03",
+    "FLOW-09",
+    "GH-01",
+    "GH-02",
+    "GH-03",
+    "GH-06",
+    "GH-07",
+    "GH-08",
+    "GH-09",
+    "GH-10",
+    "GH-11",
+    "GH-12",
+    "GH-13",
+    "GH-15",
+    "GH-16",
+    "GH-17",
+]
+
+
+def ruleset_answers(model_ruleset: dict[str, object]) -> dict[str, tuple[int, object]]:
+    """GitHub holding the ruleset of the file, with ids and extra keys of its own."""
+    live = {**model_ruleset, "id": 7, "source": "owner/demo"}
+    return {
+        "rulesets?per_page=100": (200, [{"id": 7, "name": model_ruleset["name"]}]),
+        "rulesets/7": (200, live),
+    }
+
+
+@pytest.fixture
+def main_ruleset(model):
+    return json.loads(model[".github/rulesets/main.json"])
+
+
+@pytest.mark.parametrize("rule", GITHUB_RULES)
+def test_a_well_set_repository_passes(outcome, model_root, fake_github, rule):
+    github = fake_github(GOOD_ANSWERS)
+    status, detail = outcome(model_root, rule, profile="strict", github=github)
+    assert status == "pass", detail
+
+
+def test_gh_04_compares_the_ruleset_with_github(
+    outcome, model_root, fake_github, main_ruleset
+):
+    github = fake_github({**GOOD_ANSWERS, **ruleset_answers(main_ruleset)})
+    assert outcome(model_root, "GH-04", github=github) == ("pass", "")
+    changed = {
+        **main_ruleset,
+        "enforcement": "evaluate",
+        "rules": main_ruleset["rules"][:2],
+    }
+    github = fake_github({**GOOD_ANSWERS, **ruleset_answers(changed)})
+    status, detail = outcome(model_root, "GH-04", github=github)
+    assert status == "fail"
+    assert detail == (
+        ".github/rulesets/main.json differs from GitHub in enforcement: make rulesets; "
+        ".github/rulesets/main.json differs from GitHub in rules: make rulesets"
+    )
+
+
+def test_gh_04_a_ruleset_missing_on_github(outcome, model_root, fake_github):
+    github = fake_github({**GOOD_ANSWERS, "rulesets?per_page=100": (200, [])})
+    assert outcome(model_root, "GH-04", github=github) == (
+        "fail",
+        ".github/rulesets/main.json is not on GitHub: make rulesets",
+    )
+
+
+def test_gh_04_github_does_not_list_the_rulesets(outcome, model_root, fake_github):
+    assert outcome(model_root, "GH-04", github=fake_github(GOOD_ANSWERS)) == (
+        "pass",
+        "the file; GitHub did not list the rulesets",
+    )
+
+
+BAD_ANSWERS = [
+    pytest.param(
+        "GH-01",
+        {"": (200, {**GOOD_REPOSITORY, "description": "", "topics": ["one"]})},
+        "no description; 1 topics, 3 to 20 expected",
+        id="GH-01",
+    ),
+    pytest.param(
+        "GH-01",
+        {"": (200, {**GOOD_REPOSITORY, "description": "x" * 400})},
+        "the description is longer than a sentence",
+        id="GH-01 long",
+    ),
+    pytest.param(
+        "GH-03",
+        {"": (200, {**GOOD_REPOSITORY, "allow_update_branch": False})},
+        "allow_update_branch is not true",
+        id="GH-03 update branch",
+    ),
+    pytest.param(
+        "GH-03",
+        {
+            "": (
+                200,
+                {
+                    **GOOD_REPOSITORY,
+                    "allow_merge_commit": False,
+                    "allow_squash_merge": False,
+                    "allow_rebase_merge": True,
+                },
+            )
+        },
+        "neither merge commits nor squashes are allowed; the strict profile allows both merge commits and squashes; allow_rebase_merge is not false",
+        id="GH-03 methods",
+    ),
+    pytest.param(
+        "GH-06",
+        {
+            "": (
+                200,
+                {
+                    **GOOD_REPOSITORY,
+                    "security_and_analysis": {"secret_scanning": {"status": "enabled"}},
+                },
+            )
+        },
+        "off: secret_scanning_push_protection",
+        id="GH-06",
+    ),
+    pytest.param(
+        "GH-07",
+        {
+            "vulnerability-alerts": (404, "Not Found"),
+            "automated-security-fixes": (200, {"enabled": False}),
+        },
+        "Dependabot alerts are off; Dependabot security updates are off",
+        id="GH-07",
+    ),
+    pytest.param(
+        "GH-08",
+        {"private-vulnerability-reporting": (200, {"enabled": False})},
+        "private vulnerability reporting: enabled is false",
+        id="GH-08",
+    ),
+    pytest.param(
+        "GH-09",
+        {
+            "code-scanning/default-setup": (
+                200,
+                {"state": "configured", "languages": ["python"]},
+            )
+        },
+        "it does not analyse actions",
+        id="GH-09 languages",
+    ),
+    pytest.param(
+        "GH-09",
+        {"code-scanning/default-setup": (200, {"state": "not-configured"})},
+        "the default setup is not configured",
+        id="GH-09 setup",
+    ),
+    pytest.param(
+        "GH-10",
+        {
+            "actions/permissions/workflow": (
+                200,
+                {"default_workflow_permissions": "write"},
+            )
+        },
+        "the default token can write; workflows can approve pull requests",
+        id="GH-10",
+    ),
+    pytest.param(
+        "GH-11",
+        {"actions/permissions": (200, {"enabled": True})},
+        "actions pinned to a commit: sha_pinning_required is unset",
+        id="GH-11",
+    ),
+    pytest.param(
+        "GH-12",
+        {
+            "actions/permissions/fork-pr-contributor-approval": (
+                200,
+                {"approval_policy": "first_time_contributors"},
+            )
+        },
+        "approval_policy is first_time_contributors",
+        id="GH-12",
+    ),
+    pytest.param(
+        "GH-13",
+        {
+            "actions/policies": (
+                200,
+                [
+                    {
+                        "enforcement": "active",
+                        "rules": [
+                            {
+                                "type": "restrict_action_events",
+                                "parameters": {"allowed_events": ["push"]},
+                            }
+                        ],
+                    }
+                ],
+            )
+        },
+        "the policy allows push; the workflows use pull_request, push, schedule, workflow_dispatch",
+        id="GH-13 events",
+    ),
+    pytest.param(
+        "GH-13",
+        {"actions/policies": (200, {"policies": []})},
+        "no active policy restricts the events",
+        id="GH-13 none",
+    ),
+    pytest.param(
+        "GH-15",
+        {
+            "community/profile": (
+                200,
+                {
+                    "health_percentage": 85,
+                    "files": {"code_of_conduct": None, "license": {}},
+                },
+            )
+        },
+        "85%; missing: code_of_conduct",
+        id="GH-15",
+    ),
+    pytest.param(
+        "GH-16",
+        {
+            "api graphql": (
+                200,
+                {"data": {"repository": {"usesCustomOpenGraphImage": False}}},
+            )
+        },
+        "no social preview",
+        id="GH-16",
+    ),
+    pytest.param(
+        "GH-17",
+        {"labels?per_page=100": (200, [{"name": "bug"}])},
+        "missing labels: enhancement",
+        id="GH-17",
+    ),
+    pytest.param(
+        "DOC-02",
+        {"license": (200, {"license": {"spdx_id": "NOASSERTION"}})},
+        "GitHub does not recognise LICENSE",
+        id="DOC-02",
+    ),
+    pytest.param(
+        "DOC-11",
+        {"codeowners/errors": (200, {"errors": [{"line": 1}]})},
+        "GitHub finds 1 error(s) in .github/CODEOWNERS",
+        id="DOC-11",
+    ),
+    pytest.param(
+        "FLOW-01",
+        {"rules/branches/main": (200, [{"type": "deletion"}])},
+        "no rule of GitHub requires a pull request on main",
+        id="FLOW-01",
+    ),
+    pytest.param(
+        "FLOW-02",
+        {
+            "pr list": (
+                200,
+                [
+                    {
+                        "number": 4,
+                        "author": {"login": "sam"},
+                        "closingIssuesReferences": [],
+                    }
+                ],
+            )
+        },
+        "pull requests that close no issue: #4",
+        id="FLOW-02",
+    ),
+    pytest.param(
+        "FLOW-03",
+        {
+            "pr list": (
+                200,
+                [{"number": 4, "author": {"login": "sam"}, "headRefName": "my-branch"}],
+            )
+        },
+        "branches not named <type>/<what>: my-branch",
+        id="FLOW-03",
+    ),
+    pytest.param(
+        "FLOW-09",
+        {"": (200, {**GOOD_REPOSITORY, "delete_branch_on_merge": False})},
+        "merged branches are not deleted (delete_branch_on_merge)",
+        id="FLOW-09",
+    ),
+    pytest.param(
+        "SEC-06",
+        {"actions/secrets": (200, {"secrets": [{"name": "PYPI_API_TOKEN"}]})},
+        "a stored secret PYPI_API_TOKEN",
+        id="SEC-06",
+    ),
+]
+
+
+@pytest.mark.parametrize(("rule", "answers", "detail"), BAD_ANSWERS)
+def test_a_setting_of_github_that_breaks_the_rule(
+    model_with, outcome, fake_github, rule, answers, detail
+):
+    changes: dict[str, object] = {}
+    if rule == "SEC-06":
+        changes[".github/workflows/npm.yml"] = (
+            "on: workflow_dispatch\njobs:\n  publish:\n    environment: npm\n"
+            "    permissions:\n      id-token: write\n    steps:\n      - run: npm publish\n"
+        )
+    github = fake_github({**GOOD_ANSWERS, **answers})
+    status, found = outcome(model_with(changes), rule, profile="strict", github=github)
+    assert status == "fail"
+    assert detail in found
+
+
+@pytest.mark.parametrize(
+    ("rule", "suffix"),
+    [
+        ("GH-08", "private-vulnerability-reporting"),
+        ("GH-10", "actions/permissions/workflow"),
+        ("GH-15", "community/profile"),
+        ("GH-16", "api graphql"),
+        ("GH-17", "labels?per_page=100"),
+        ("DOC-02", "license"),
+        ("DOC-11", "codeowners/errors"),
+        ("FLOW-01", "rules/branches/main"),
+    ],
+)
+def test_an_unanswered_request_is_manual(
+    outcome, model_root, fake_github, rule, suffix
+):
+    answers = {
+        **GOOD_ANSWERS,
+        suffix: (403, "gh: Must have admin rights (HTTP 403)\nmore"),
+    }
+    status, detail = outcome(model_root, rule, github=fake_github(answers))
+    assert status == "manual"
+    assert detail.startswith("GitHub answered 403 to ")
+    assert detail.endswith("Must have admin rights (HTTP 403)")
+
+
+def test_gh_07_reads_only_404_as_alerts_off(outcome, model_root, fake_github):
+    answers = {
+        **GOOD_ANSWERS,
+        "vulnerability-alerts": (403, "gh: Forbidden (HTTP 403)"),
+    }
+    assert outcome(model_root, "GH-07", github=fake_github(answers)) == (
+        "manual",
+        "GitHub answered 403 to vulnerability-alerts: gh: Forbidden (HTTP 403)",
+    )
+
+
+def test_gh_02_features_on_are_manual(outcome, model_root, fake_github):
+    answers = {**GOOD_ANSWERS, "": (200, {**GOOD_REPOSITORY, "has_wiki": True})}
+    assert outcome(model_root, "GH-02", github=fake_github(answers)) == (
+        "manual",
+        "on: wiki; keep only what the project uses",
+    )
+
+
+def test_gh_06_without_security_and_analysis(outcome, model_root, fake_github):
+    repository = {
+        key: value
+        for key, value in GOOD_REPOSITORY.items()
+        if key != "security_and_analysis"
+    }
+    status, _ = outcome(
+        model_root, "GH-06", github=fake_github({**GOOD_ANSWERS, "": (200, repository)})
+    )
+    assert status == "manual"
+
+
+def test_gh_09_private_repository_without_code_security(
+    outcome, model_root, fake_github
+):
+    answers = {
+        **GOOD_ANSWERS,
+        "": (200, {**GOOD_REPOSITORY, "private": True}),
+        "code-scanning/default-setup": (403, "forbidden"),
+    }
+    assert outcome(model_root, "GH-09", github=fake_github(answers)) == (
+        "skip",
+        "a private repository without GitHub Code Security",
+    )
+
+
+@pytest.mark.parametrize(
+    "rule", ["DOC-05", "SEC-04", "SEC-08", "GH-08", "GH-12", "GH-15", "GH-16"]
+)
+def test_rules_of_public_repositories_skip_a_private_one(
+    outcome, model_root, fake_github, rule
+):
+    answers = {**GOOD_ANSWERS, "": (200, {**GOOD_REPOSITORY, "private": True})}
+    status, detail = outcome(model_root, rule, github=fake_github(answers))
+    assert status == "skip"
+    assert detail.startswith("a private repository")
+
+
+def test_gh_14_immutable_releases(model_with, outcome, fake_github):
+    root = model_with(
+        {".github/workflows/release.yml": "on:\n  push:\n    tags: [v*]\njobs: {}\n"}
+    )
+    answers = {**GOOD_ANSWERS, "immutable-releases": (200, {"enabled": True})}
+    assert outcome(root, "GH-14", github=fake_github(answers)) == (
+        "pass",
+        "immutable releases",
+    )
+
+
+def test_sec_07_the_environment_accepts_version_tags_only(
+    model_with, outcome, fake_github
+):
+    workflow = "on: workflow_dispatch\njobs:\n  publish:\n    environment:\n      name: npm\n    steps:\n      - run: npm publish\n"
+    root = model_with({".github/workflows/npm.yml": workflow})
+    good = {
+        "environments/npm/deployment-branch-policies": (
+            200,
+            {"branch_policies": [{"name": "v*", "type": "tag"}]},
+        )
+    }
+    assert outcome(root, "SEC-07", github=fake_github(good)) == ("pass", "")
+    assert outcome(root, "SEC-07", github=fake_github({})) == (
+        "fail",
+        "the environment npm does not limit itself to tags v*",
+    )
+
+
+def test_the_branch_comes_from_github(repo_of, model_root, fake_github):
+    answers = {"": (200, {**GOOD_REPOSITORY, "default_branch": "trunk"})}
+    repo = repo_of(model_root, github=fake_github(answers))
+    assert repo.branch == "trunk"
+    assert repo.public is True
+
+
+def test_github_requests_are_get_requests_of_the_repository(
+    model_root, fake_github, outcome
+):
+    github = fake_github(GOOD_ANSWERS)
+    outcome(model_root, "GH-10", github=github)
+    assert github.calls == [
+        ("api", "--method", "GET", "repos/owner/demo/actions/permissions/workflow")
+    ]
+
+
+# --------------------------------------------------------------------------- the gh command
+
+
+class Completed:
+    """What subprocess.run gives back."""
+
+    def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+@pytest.mark.parametrize(
+    ("result", "answer"),
+    [
+        (Completed(0, '{"a": 1}'), (200, {"a": 1})),
+        (Completed(0, ""), (204, None)),
+        (Completed(0, "not json"), (200, "not json")),
+        (
+            Completed(1, "", "gh: Not Found (HTTP 404)"),
+            (404, "gh: Not Found (HTTP 404)"),
+        ),
+        (Completed(4, "", "gh auth login first"), (0, "gh auth login first")),
+    ],
+)
+def test_github_run_reads_the_answer_of_gh(monkeypatch, tmp_path, result, answer):
+    calls = []
+
+    def run(args, **options):
+        calls.append(args)
+        return result
+
+    monkeypatch.setattr(audit.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(subprocess, "run", run)
+    github = audit.GitHub(name="owner/demo", root=tmp_path)
+    assert github.get("license") == answer
+    assert github.get("license") == answer  # from the cache
+    assert calls == [["/bin/gh", "api", "--method", "GET", "repos/owner/demo/license"]]
+
+
+def test_github_run_without_gh_or_in_time(monkeypatch, tmp_path):
+    github = audit.GitHub(name="owner/demo", root=tmp_path)
+    assert github.get() == (0, "gh is not installed")
+
+    def run(args, **options):
+        raise subprocess.TimeoutExpired(cmd=args, timeout=1)
+
+    monkeypatch.setattr(audit.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(subprocess, "run", run)
+    assert github.get() == (0, "gh did not answer in time")
+
+
+@pytest.mark.parametrize(
+    ("result", "name"),
+    [
+        (Completed(0, "owner/demo\n"), "owner/demo"),
+        (Completed(0, "nothing\n"), None),
+        (Completed(1, "", "not a repository"), None),
+    ],
+)
+def test_detect_repository_asks_gh(monkeypatch, tmp_path, result, name):
+    monkeypatch.setattr(audit.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: result)
+    assert audit.detect_repository(tmp_path) == name
+
+
+def test_detect_repository_without_gh(tmp_path):
+    assert audit.detect_repository(tmp_path) is None

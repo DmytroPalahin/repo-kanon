@@ -18,5 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   documents, the path of a change, settings on GitHub), each with **Why**, **Check** and **Fix**.
 - The templates the skill copies: dotfiles, `pyproject.toml`, `Makefile`, hooks, workflows,
   rulesets, issue forms, documents, and the tools for commit messages and the changelog.
+- `audit.py`: every rule checked from the files, git and, with `--github`, the API of GitHub, with
+  nothing but Python 3.9.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main

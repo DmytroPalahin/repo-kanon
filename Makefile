@@ -1,5 +1,8 @@
 # Developer commands. Run `make` or `make help` to list them.
 # Works with the GNU Make 3.81 shipped with macOS.
+#
+# Made from the template of the skill itself (skills/repo-kanon/assets/Makefile): the
+# repository follows its own rules, in the strict profile.
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -13,9 +16,18 @@ VERSION ?=
 RANGE  ?= origin/main..HEAD
 # coverage: more options for pytest-cov, as CI gives for the summary of a run
 COVERAGE_ARGS ?=
+# audit: the profile of repo-kanon the repository follows, core or strict
+PROFILE ?= strict
+# audit: more options, e.g. --github, or --skip GH-13 with the reason in a comment above
+AUDIT_ARGS ?=
+# the skill, as a release ships it
+SKILL  := skills/repo-kanon
+# audit: what is not this repository's own: the templates name files of the projects they
+# are copied into
+AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*'
 
 .PHONY: help setup lint commits test coverage changelog check links notes release-check update \
-	clean
+	clean audit
 
 help: ## Show this help
 	@printf "\033[1mrepo-kanon\033[0m: make <target>\n\n"
@@ -60,3 +72,6 @@ update: ## Update the rev of the pre-commit hooks and the versions of uv.lock, a
 
 clean: ## Remove build outputs and caches
 	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache
+
+audit: ## Check the repository against the rules of repo-kanon, with its own script (GitHub too with AUDIT_ARGS=--github)
+	python3 $(SKILL)/scripts/audit.py --profile $(PROFILE) --fail-on must $(AUDIT_EXCLUDE) $(AUDIT_ARGS)
