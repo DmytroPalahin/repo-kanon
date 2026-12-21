@@ -837,6 +837,12 @@ def release_tags_ruleset():
     return json.dumps(RELEASE_TAGS_RULESET, indent=2) + "\n"
 
 
+@pytest.fixture
+def pin():
+    """A commit hash to pin actions to."""
+    return PIN
+
+
 @pytest.fixture(scope="session")
 def project():
     """The root of this repository."""
