@@ -1,0 +1,85 @@
+# Dependabot: twice a month (on the 1st and the 15th), one pull request per group when
+# new versions exist. Merge it once its checks are green.
+# `interval` has no value for "every two weeks" (daily, weekly, monthly): hence the cron
+# expression. A change of this file merged into main also starts a run at once.
+# `cooldown`: a version is proposed once it is a week old (3 days without the option): a
+# compromised release is usually withdrawn sooner. Security updates do not wait.
+# `commit-message`: the commits follow the convention of CONTRIBUTING.md; Dependabot adds
+# the colon after the prefix. Without emoji in the history: prefix "build(deps)".
+#
+# repo-kanon template: keep one entry per ecosystem the repository has (rule SEC-03).
+version: 2
+updates:
+  # the GitHub Actions used by the workflows, pinned by commit hash (and in
+  # .github/workflows/actions.lock once it exists: Dependabot updates both)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *" # 06:00 UTC on the 1st and the 15th of each month
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "👷 build(deps)"
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # the `rev` of the hooks of .pre-commit-config.yaml; its local hooks take their versions
+  # from the lock file of the project
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "👷 build(deps)"
+    groups:
+      pre-commit:
+        patterns: ["*"]
+
+  # Python: the packages of pyproject.toml, pinned in uv.lock
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+    cooldown:
+      default-days: 7
+      semver-major-days: 14 # a new major version waits two weeks
+    commit-message:
+      prefix: "👷 build(deps)"
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch] # a major version comes alone, with its own pull request
+
+  # TypeScript: the packages of package.json, pinned in the lock file (npm, pnpm or yarn)
+  # - package-ecosystem: npm
+  #   directory: /
+  #   schedule:
+  #     interval: cron
+  #     cronjob: "0 6 1,15 * *"
+  #   cooldown:
+  #     default-days: 7
+  #     semver-major-days: 14
+  #   commit-message:
+  #     prefix: "👷 build(deps)"
+  #   groups:
+  #     npm:
+  #       patterns: ["*"]
+  #       update-types: [minor, patch]
+
+  # images of a Dockerfile, or of compose.yaml (ecosystem docker-compose); the
+  # semver-*-days keys do not exist for these ecosystems
+  # - package-ecosystem: docker
+  #   directory: /
+  #   schedule:
+  #     interval: cron
+  #     cronjob: "0 6 1,15 * *"
+  #   cooldown:
+  #     default-days: 7
+  #   commit-message:
+  #     prefix: "👷 build(deps)"

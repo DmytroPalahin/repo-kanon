@@ -11,5 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The tooling of the repository: a Python environment locked with uv, the pre-commit hooks, the
   checks of commit messages and of the changelog, and the commands of `make`.
+- CI: the hooks on every file, the commit messages and the tests on Python 3.9 to 3.15, on every
+  pull request and on main; Dependabot for the actions, the hooks and the Python packages.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
