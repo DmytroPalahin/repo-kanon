@@ -81,3 +81,10 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 - **Why:** When a vulnerability is announced in a library, a user can tell from the bill of materials whether this release contains it.
 - **Check:** The release has an SPDX or CycloneDX file among its assets, attested with `actions/attest` in SBOM mode (`sbom-path`).
 - **Fix:** Generate the SBOM from the lock file in the release job, before the release is published.
+
+## SEC-12 · No security alert stays open
+
+- **Level:** should · **Profile:** core
+- **Why:** An alert is a known way in, and a week is enough to update, fix or dismiss it with a reason. Old open alerts teach everyone to ignore the next one.
+- **Check:** `gh api repos/$REPO/dependabot/alerts?state=open`, `gh api repos/$REPO/code-scanning/alerts?state=open` and `gh api repos/$REPO/secret-scanning/alerts?state=open` list no alert older than 7 days. A list that GitHub does not keep, because its feature is off, is the business of GH-06, GH-07 and GH-09.
+- **Fix:** Merge the update Dependabot proposes, or update by hand; fix the code CodeQL points to; revoke a leaked secret first, then close its alert. Dismiss an alert only with its reason: a false positive, or code that never runs.
