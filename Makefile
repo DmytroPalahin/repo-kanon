@@ -20,14 +20,19 @@ COVERAGE_ARGS ?=
 PROFILE ?= strict
 # audit: more options, e.g. --github, or --skip GH-13 with the reason in a comment above
 AUDIT_ARGS ?=
+# validate: the Claude Code command line; CI runs it with npx at a fixed version
+CLAUDE ?= claude
 # the skill, as a release ships it
 SKILL  := skills/repo-kanon
 # audit: what is not this repository's own: the templates name files of the projects they
 # are copied into, and the evals start from projects that have faults on purpose
 AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*' --exclude 'evals/*/files/*'
+# validate: the problems of the JSON report, but the warning on CLAUDE.md. One line: GNU Make 4
+# keeps a backslash-newline inside quotes, where jq cannot read it, and Make 3.81 drops it
+VALIDATE_JQ := ([.. | objects | (.errors // empty)[]] + [.. | objects | select(.warnings) | (.file // "") as $$file | .warnings[] | select($$file | endswith("/CLAUDE.md") | not)]) as $$problems | ($$problems | length == 0) or ($$problems | debug | false)
 
-.PHONY: help setup lint commits test coverage changelog check links notes release-check update \
-	clean audit
+.PHONY: help setup lint commits test coverage changelog check package validate links notes \
+	release-check update clean audit
 
 help: ## Show this help
 	@printf "\033[1mrepo-kanon\033[0m: make <target>\n\n"
@@ -55,6 +60,17 @@ changelog: ## Check the format of CHANGELOG.md
 
 check: lint commits test ## The Lint and Test jobs of CI: the hooks on every file, the commit messages, the tests
 
+package: ## Pack the skill as a release ships it, into dist/repo-kanon.zip: the committed files of HEAD
+	@mkdir -p dist
+	git archive --format=zip --prefix=repo-kanon/ --output=dist/repo-kanon.zip HEAD:$(SKILL)
+	@echo "dist/repo-kanon.zip: $$(unzip -Z1 dist/repo-kanon.zip | grep -vc '/$$') files"
+
+validate: ## Check the manifests of the plugin and of the marketplace, as Claude Code reads them (needs jq)
+	$(CLAUDE) plugin validate --strict .claude-plugin/marketplace.json
+	@# --strict fails on a warning, and one is expected: CLAUDE.md at the root is for the people
+	@# who work on this repository, not context the plugin ships. Every other warning fails.
+	$(CLAUDE) plugin validate --strict --json .claude-plugin/plugin.json | jq -e '$(VALIDATE_JQ)'
+
 links: ## Check the links of every Markdown file (needs lychee)
 	lychee --config .lychee.toml --no-progress .
 
@@ -65,6 +81,10 @@ notes: ## Print the release notes of VERSION, e.g. make notes VERSION=0.1.0
 release-check: ## Check that HEAD can be tagged, e.g. make release-check VERSION=0.1.0
 	@test -n "$(VERSION)" || { echo "usage: make release-check VERSION=X.Y.Z" >&2; exit 2; }
 	@$(PYTHON) tools/changelog.py release-check "$(VERSION)"
+	@# the version lives in plugin.json; the tests keep SKILL.md and audit.py in step
+	@test "$$(jq -r .version .claude-plugin/plugin.json)" = "$(VERSION)" || \
+		{ echo "✗ .claude-plugin/plugin.json is not at version $(VERSION)" >&2; exit 1; }
+	@echo "✓ .claude-plugin/plugin.json is at version $(VERSION)"
 
 update: ## Update the rev of the pre-commit hooks and the versions of uv.lock, as Dependabot does
 	$(UV) run pre-commit autoupdate
