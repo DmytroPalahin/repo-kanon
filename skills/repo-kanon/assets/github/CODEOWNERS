@@ -1,0 +1,4 @@
+# Review requests are sent automatically to the owners of the changed paths.
+# With several maintainers, give the workflows and the settings an owner of their own:
+#   /.github/ @{{OWNER}}/maintainers
+* @{{OWNER}}
