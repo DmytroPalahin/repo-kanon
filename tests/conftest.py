@@ -194,7 +194,8 @@ class FakeGitHub(audit.GitHub):
     """GitHub answering from a table: {suffix of repos/OWNER/REPO: (status, data)}.
 
     "" is the repository itself; a command that is not `gh api GET` is looked up by
-    its first two words ("pr list", "api graphql").
+    its first two words ("pr list", "api graphql"), with its --state when the table
+    has it ("issue list open").
     """
 
     def __init__(
@@ -210,6 +211,9 @@ class FakeGitHub(audit.GitHub):
             key: str = args[3].removeprefix(f"repos/{self.name}").lstrip("/")
         else:
             key = " ".join(args[:2])
+            if "--state" in args:
+                state: str = args[args.index("--state") + 1]
+                key = f"{key} {state}" if f"{key} {state}" in self.answers else key
         return self.answers.get(key, (404, "gh: Not Found (HTTP 404)"))
 
 
@@ -573,7 +577,11 @@ branch = true
     "README.md": """\
 # demo
 
+[![CI](https://github.com/owner/demo/actions/workflows/ci.yml/badge.svg)](https://github.com/owner/demo/actions/workflows/ci.yml)
+
 A demo project.
+
+![The demo at work](docs/assets/demo.svg)
 
 ## Quick start
 
@@ -591,6 +599,8 @@ make setup
 MIT, see [LICENSE](LICENSE).
 """,
     "LICENSE": "MIT License\n",
+    "docs/assets/demo.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>\n',
+    "SUPPORT.md": "# Support\n\nAsk a question in the Discussions of the repository.\n",
     "CONTRIBUTING.md": """\
 # Contributing
 

@@ -14,8 +14,8 @@ import audit
 
 def test_the_catalogue_holds_108_rules_with_unique_ids():
     ids = [rule.rule_id for rule in audit.RULES]
-    assert len(ids) == 108
-    assert len(set(ids)) == 108
+    assert len(ids) == 117
+    assert len(set(ids)) == 117
 
 
 def test_every_rule_has_a_known_level_profile_and_section():

@@ -109,3 +109,24 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 - **Why:** An agent that pushes to the default branch or tags a release on its own removes the one review a solo project has: its owner.
 - **Check:** `AGENTS.md` says it: an agent opens the issue, works on a branch, opens the pull request and waits for CI. It merges only where the maintainer allowed it in that file. It never makes a release, moves a tag, changes a setting or a ruleset on GitHub, or bypasses a check without being asked in the conversation.
 - **Fix:** Write these lines into `AGENTS.md` from `assets/AGENTS.md`.
+
+## FLOW-14 · Every open issue has a label
+
+- **Level:** should · **Profile:** core · **Applies:** the repository has open issues
+- **Why:** Labels sort the work, and an issue without one is an issue nobody has read yet. Triage is the habit of giving each new issue a type, an answer or a reason to close it within days.
+- **Check:** `gh issue list --repo $REPO --state open --json number,labels` has no issue without a label.
+- **Fix:** Read each one: label it, ask for what is missing, or close it with its reason (`gh issue close N --reason "not planned" --comment "…"`). `references/presentation.md` gives a weekly routine.
+
+## FLOW-15 · An issue closes with every item of Done when ticked
+
+- **Level:** nice · **Profile:** strict · **Applies:** the issues use task lists
+- **Why:** The list says what done means. Ticked, it records that each item was checked; a box left empty after the merge is a promise nobody kept, or forgot to record.
+- **Check:** `gh issue list --repo $REPO --state closed --json number,body,stateReason` has no issue closed as completed with a `- [ ]` left in its body (the last 100).
+- **Fix:** Tick each item the merge did, with `gh issue edit N --body-file …`, or by hand. Open a new issue for an item that was not done, and link it.
+
+## FLOW-16 · No pull request waits more than a month
+
+- **Level:** should · **Profile:** core · **Applies:** the repository has open pull requests
+- **Why:** A pull request left open falls behind the default branch, and its author leaves for good. An update of Dependabot left open keeps a known hole open.
+- **Check:** `gh pr list --repo $REPO --state open --json number,updatedAt` has none untouched for more than 30 days.
+- **Fix:** Review it, then merge it or close it with a word on why. For Dependabot, merge it, or comment `@dependabot ignore this major version` with the reason.

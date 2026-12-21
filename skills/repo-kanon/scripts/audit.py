@@ -99,6 +99,9 @@ DOC-11 should core CODEOWNERS names an owner for every path
 DOC-12 should core Every link of the documents opens
 DOC-13 nice strict A heading has no invisible character
 DOC-14 nice strict Translations of the README stay in step
+DOC-15 nice core The README shows the project before it explains it
+DOC-16 nice core SUPPORT.md says where to ask for help
+DOC-17 should core Each community file exists once
 FLOW-01 must core The default branch changes through pull requests only
 FLOW-02 should strict Every change starts with an issue
 FLOW-03 should strict A branch is named `<type>/<what>`
@@ -112,6 +115,9 @@ FLOW-10 should core Versions follow Semantic Versioning, from one place
 FLOW-11 should core A release is a pull request, then a tag on its merge commit
 FLOW-12 must core A release tag is never moved or deleted
 FLOW-13 must core An agent follows the same path, and asks before what cannot be undone
+FLOW-14 should core Every open issue has a label
+FLOW-15 nice strict An issue closes with every item of Done when ticked
+FLOW-16 should core No pull request waits more than a month
 CI-01 must core CI runs on every pull request and every push to the default branch
 CI-02 must core The token can do nothing unless a job asks
 CI-03 must core Every job has a time limit
@@ -137,6 +143,7 @@ SEC-08 nice core Scorecard measures the repository
 SEC-09 must core Secrets reach only the step that needs them
 SEC-10 nice strict Hook revisions are frozen to commits
 SEC-11 nice strict Each release has a list of what it contains
+SEC-12 should core No security alert stays open
 GH-01 should core Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
 GH-03 should core The merge methods give the history the project wants
@@ -155,6 +162,8 @@ GH-15 should core The community profile is complete
 GH-16 nice core The repository has its own social preview
 GH-17 nice core The labels the forms apply exist
 GH-18 should strict One command applies every setting of this file
+GH-19 nice core Every label says what it is for
+GH-20 nice strict The owner gives defaults to every repository
 """
 
 # what no script can see: the detail of a rule left to a person
@@ -191,6 +200,9 @@ COOLDOWN_DAYS = 7
 MIN_TOPICS, MAX_TOPICS = 3, 20
 MAX_DESCRIPTION = 350
 FULL_HEALTH = 100
+STALE_DAYS = 30
+ALERT_DAYS = 7
+LISTED = 100
 GH_TIMEOUT = 60
 GITLEAKS_TIMEOUT = 300
 OK, NO_CONTENT, FORBIDDEN, NOT_FOUND = 200, 204, 403, 404
@@ -415,6 +427,19 @@ def publishes_files(repo: Repo) -> bool:
         return False
     text: str = repo.read(repo.release_workflow)
     return bool(RELEASE_STEP.search(text) or PUBLISH_STEP.search(text))
+
+
+def days_since(value: object) -> float | None:
+    """Days since a time GitHub gives (ISO 8601), or None when it is not one."""
+    try:
+        moment: dt.datetime = dt.datetime.fromisoformat(
+            text_of(value).replace("Z", "+00:00")
+        )
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=dt.timezone.utc)
+    return (dt.datetime.now(tz=dt.timezone.utc) - moment).total_seconds() / 86400
 
 
 def needs_github(repo: Repo) -> Outcome:
@@ -3194,6 +3219,99 @@ def check_doc_14(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
+IMAGE = re.compile(
+    r"!\[(?P<alt>[^\]]*)\]\((?P<src>[^)\s]+)[^)]*\)|<img\b(?P<attrs>[^>]*)>",
+    flags=re.IGNORECASE,
+)
+BADGE_SOURCE = re.compile(r"badge|shields\.io", flags=re.IGNORECASE)
+CI_BADGE = re.compile(r"actions/workflows/(?P<file>[\w.-]+\.ya?ml)/badge\.svg")
+COMMUNITY_FILES = (
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "SUPPORT.md",
+    "CODE_OF_CONDUCT.md",
+    "GOVERNANCE.md",
+    "CODEOWNERS",
+    "PULL_REQUEST_TEMPLATE.md",
+)
+
+
+def pictures(text: str) -> list[tuple[str, str]]:
+    """(alt text, source) of the images of a Markdown text that are not badges."""
+    found: list[tuple[str, str]] = []
+    for match in IMAGE.finditer(text):
+        if match["attrs"] is not None:
+            source: re.Match[str] | None = re.search(
+                r"\bsrc=[\"']([^\"']+)", match["attrs"]
+            )
+            alt: re.Match[str] | None = re.search(
+                r"\balt=[\"']([^\"']*)", match["attrs"]
+            )
+            found.append((alt[1] if alt else "", source[1] if source else ""))
+        else:
+            found.append((match["alt"], match["src"]))
+    return [(alt, source) for alt, source in found if not BADGE_SOURCE.search(source)]
+
+
+@check("DOC-15")
+def check_doc_15(repo: Repo) -> Outcome:
+    """Before the first ## heading, the README has a picture and the badge of CI."""
+    text: str = repo.read(repo.has("README.md", "readme.md", "README"))
+    if not text:
+        return failed("README.md is missing")
+    sections: list[int] = [line for line, level, _ in headings(text=text) if level > 1]
+    top: str = "\n".join(text.splitlines()[: sections[0] - 1]) if sections else text
+    top = without_comments(top)
+    problems: list[str] = []
+    images: list[tuple[str, str]] = pictures(text=top)
+    if not images:
+        problems.append(
+            "no picture before the first ## heading: a logo, a banner, a screenshot or a demo"
+        )
+    problems += [
+        f"a picture without alt text: {source}"
+        for alt, source in images
+        if not alt.strip()
+    ]
+    if repo.ci_workflow and not any(
+        f".github/workflows/{name}" in repo.workflow_files
+        for name in CI_BADGE.findall(top)
+    ):
+        problems.append(
+            "no badge of a workflow before the first ## heading "
+            "(actions/workflows/<file>/badge.svg)"
+        )
+    return verdict(problems)
+
+
+@check("DOC-16")
+def check_doc_16(repo: Repo) -> Outcome:
+    """SUPPORT.md says where a question goes."""
+    name: str | None = repo.document("SUPPORT.md")
+    if name is None:
+        return failed("no SUPPORT.md in .github/, at the root or in docs/")
+    if not re.search(
+        r"question|discussion|\bask\b|\bhelp\b", repo.read(name), flags=re.IGNORECASE
+    ):
+        return failed(f"{name} does not say where a question goes")
+    return passed(name)
+
+
+@check("DOC-17")
+def check_doc_17(repo: Repo) -> Outcome:
+    """Each community file exists in one of .github/, the root and docs/."""
+    wanted: set[str] = {name.upper() for name in COMMUNITY_FILES}
+    places: dict[str, list[str]] = {}
+    for path in repo.files:
+        folder, _, name = path.rpartition("/")
+        if folder in {"", "docs", ".github"} and name.upper() in wanted:
+            places.setdefault(name.upper(), []).append(path)
+    twice: list[str] = [
+        " and ".join(sorted(paths)) for paths in places.values() if len(paths) > 1
+    ]
+    return verdict([f"more than one copy: {listing(twice)}"] if twice else [])
+
+
 # --------------------------------------------------------------------------- workflow
 
 
@@ -3606,6 +3724,99 @@ def check_flow_13(repo: Repo) -> Outcome:
     ]
     return verdict(
         [f"AGENTS.md says nothing of {', '.join(missing)}"] if missing else []
+    )
+
+
+def listed(repo: Repo, kind: str, state: str, fields: str) -> tuple[int, object]:
+    """gh issue list or gh pr list: the latest ones in a state, as JSON."""
+    if repo.github is None:
+        return 0, None
+    return repo.github.run(
+        kind, "list", "--repo", repo.github.name, "--state", state,
+        "--limit", str(LISTED), "--json", fields,
+    )  # fmt: skip
+
+
+UNTICKED = re.compile(r"^\s*[-*+] \[ \]", flags=re.MULTILINE)
+TASK = re.compile(r"^\s*[-*+] \[[ xX]\]", flags=re.MULTILINE)
+
+
+@check("FLOW-14")
+def check_flow_14(repo: Repo) -> Outcome:
+    """Every open issue has a label."""
+    if repo.github is None:
+        return needs_github(repo)
+    status, data = listed(repo=repo, kind="issue", state="open", fields="number,labels")
+    if status != OK:
+        return unanswered("issue list", status, data)
+    issues: list[dict[str, object]] = [as_dict(item) for item in as_list(data)]
+    if not issues:
+        return skipped("no open issue")
+    bare: list[str] = [
+        f"#{text_of(issue.get('number'))}"
+        for issue in issues
+        if not as_list(issue.get("labels"))
+    ]
+    return verdict(
+        [f"open issues without a label: {listing(bare)}"] if bare else [],
+        f"{len(issues)} open issue(s)",
+    )
+
+
+@check("FLOW-15")
+def check_flow_15(repo: Repo) -> Outcome:
+    """An issue closed as completed has no item of its task list left unticked."""
+    if repo.github is None:
+        return needs_github(repo)
+    status, data = listed(
+        repo=repo, kind="issue", state="closed", fields="number,body,stateReason"
+    )
+    if status != OK:
+        return unanswered("issue list", status, data)
+    done: list[dict[str, object]] = [
+        issue
+        for issue in (as_dict(item) for item in as_list(data))
+        if text_of(issue.get("stateReason")).upper() == "COMPLETED"
+        and TASK.search(text_of(issue.get("body")))
+    ]
+    if not done:
+        return skipped("no issue closed as completed has a task list")
+    unticked: list[str] = [
+        f"#{text_of(issue.get('number'))}"
+        for issue in done
+        if UNTICKED.search(text_of(issue.get("body")))
+    ]
+    return verdict(
+        [f"closed as completed with items not ticked: {listing(unticked)}"]
+        if unticked
+        else [],
+        f"{len(done)} issue(s) with a task list",
+    )
+
+
+@check("FLOW-16")
+def check_flow_16(repo: Repo) -> Outcome:
+    """No open pull request is untouched for more than a month."""
+    if repo.github is None:
+        return needs_github(repo)
+    status, data = listed(repo=repo, kind="pr", state="open", fields="number,updatedAt")
+    if status != OK:
+        return unanswered("pr list", status, data)
+    pulls: list[dict[str, object]] = [as_dict(item) for item in as_list(data)]
+    if not pulls:
+        return skipped("no open pull request")
+    stale: list[str] = []
+    for pull in pulls:
+        age: float | None = days_since(pull.get("updatedAt"))
+        if age is not None and age > STALE_DAYS:
+            stale.append(f"#{text_of(pull.get('number'))} ({int(age)} days)")
+    return verdict(
+        [
+            f"open pull requests untouched for more than {STALE_DAYS} days: {listing(stale)}"
+        ]
+        if stale
+        else [],
+        f"{len(pulls)} open pull request(s)",
     )
 
 
@@ -4325,6 +4536,43 @@ def check_sec_11(repo: Repo) -> Outcome:
     return failed(f"{repo.release_workflow} publishes no SBOM")
 
 
+ALERTS: dict[str, str] = {
+    "Dependabot": "dependabot/alerts",
+    "code scanning": "code-scanning/alerts",
+    "secret scanning": "secret-scanning/alerts",
+}
+
+
+@check("SEC-12")
+def check_sec_12(repo: Repo) -> Outcome:
+    """No alert of Dependabot, code scanning or secret scanning is open for more than a week."""
+    if repo.github is None:
+        return needs_github(repo)
+    problems: list[str] = []
+    read: list[str] = []
+    for kind, path in ALERTS.items():
+        status, data = repo.api(f"{path}?state=open&per_page=100")
+        if status == NOT_FOUND or (
+            status == FORBIDDEN and "disabled" in text_of(data).lower()
+        ):
+            continue  # the feature is off: GH-06, GH-07 and GH-09 say so
+        if status != OK:
+            return unanswered(path, status, data)
+        read.append(kind)
+        old: list[str] = []
+        for alert in (as_dict(item) for item in as_list(data)):
+            age: float | None = days_since(alert.get("created_at"))
+            if age is not None and age > ALERT_DAYS:
+                old.append(f"#{text_of(alert.get('number'))} ({int(age)} days)")
+        if old:
+            problems.append(
+                f"{kind} alerts open for more than {ALERT_DAYS} days: {listing(old)}"
+            )
+    if not read:
+        return skipped("GitHub keeps no alert: its security features are off")
+    return verdict(problems, f"read: {', '.join(read)}")
+
+
 # --------------------------------------------------------------------------- GitHub settings
 
 
@@ -4808,6 +5056,68 @@ def check_gh_18(repo: Repo) -> Outcome:
     ):
         problems.append("CONTRIBUTING.md has no table of the security settings")
     return verdict(problems)
+
+
+NEWCOMER_LABELS = ("good first issue", "help wanted")
+COMMUNITY_DEFAULTS = (
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "SUPPORT.md",
+    "CODE_OF_CONDUCT.md",
+)
+
+
+@check("GH-19")
+def check_gh_19(repo: Repo) -> Outcome:
+    """Every label has a description, and the labels of newcomers exist."""
+    if repo.github is None:
+        return needs_github(repo)
+    status, data = repo.api("labels?per_page=100")
+    if status != OK:
+        return unanswered("labels", status, data)
+    labels: list[dict[str, object]] = [as_dict(item) for item in as_list(data)]
+    names: set[str] = {text_of(label.get("name")) for label in labels}
+    problems: list[str] = []
+    bare: list[str] = sorted(
+        text_of(label.get("name"))
+        for label in labels
+        if not text_of(label.get("description")).strip()
+    )
+    if bare:
+        problems.append(f"labels without a description: {listing(bare)}")
+    missing: list[str] = [name for name in NEWCOMER_LABELS if name not in names]
+    if missing:
+        problems.append(f"missing labels: {', '.join(missing)}")
+    return verdict(problems, f"{len(labels)} labels")
+
+
+@check("GH-20")
+def check_gh_20(repo: Repo) -> Outcome:
+    """The public repository OWNER/.github holds the defaults of the owner."""
+    skip: Outcome | None = private_skip(repo=repo)
+    if skip or repo.github is None:
+        return skip or needs_github(repo)
+    owner: str = repo.github.name.partition("/")[0]
+    path: str = f"repos/{owner}/.github"
+    status, data = repo.github.run("api", "--method", "GET", path)
+    if status == NOT_FOUND:
+        return failed(f"no repository {owner}/.github with the defaults of the owner")
+    if status != OK:
+        return unanswered(path, status, data)
+    if as_dict(data).get("private") is not False:
+        return failed(
+            f"{owner}/.github is private: GitHub lends the files of a public one only"
+        )
+    status, data = repo.github.run("api", "--method", "GET", f"{path}/contents")
+    if status != OK:
+        return unanswered(f"{path}/contents", status, data)
+    names: set[str] = {
+        text_of(as_dict(item).get("name")).upper() for item in as_list(data)
+    }
+    found: list[str] = [name for name in COMMUNITY_DEFAULTS if name.upper() in names]
+    if found or ".GITHUB" in names:
+        return passed(", ".join(found) or ".github/")
+    return failed(f"{owner}/.github holds no community file at its root")
 
 
 # =========================================================================== the report

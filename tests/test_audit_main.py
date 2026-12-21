@@ -118,7 +118,7 @@ def test_the_json_report(capsys, model_root):
     assert Path(data["root"]) == model_root.resolve()
     assert (data["profile"], data["github"], data["unreadable"]) == ("core", None, {})
     assert list(data["counts"]) == ["fail", "pass", "manual", "skip"]
-    assert sum(data["counts"].values()) == len(data["results"]) == 108 - STRICT_RULES
+    assert sum(data["counts"].values()) == len(data["results"]) == 117 - STRICT_RULES
     first = data["results"][0]
     assert first == {
         "id": "LAY-01",
@@ -135,8 +135,8 @@ def test_the_strict_profile_checks_every_rule(capsys, model_root):
     code, out, _ = run(capsys, str(model_root), "--json", "--profile", "strict")
     data = json.loads(out)
     assert code == 0
-    assert len(data["results"]) == 108
-    assert data["counts"] == {"fail": 2, "pass": 68, "manual": 19, "skip": 19}
+    assert len(data["results"]) == 117
+    assert data["counts"] == {"fail": 2, "pass": 71, "manual": 25, "skip": 19}
     failing = sorted(item["id"] for item in data["results"] if item["status"] == "fail")
     assert failing == ["FLOW-07", "SEC-08"]
 

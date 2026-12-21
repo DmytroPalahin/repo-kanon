@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CI: the hooks on every file, the commit messages and the tests on Python 3.9 to 3.15, on every
   pull request and on main; Dependabot for the actions, the hooks and the Python packages.
 - Forms for a bug, a feature, the tooling and a rule, and a template for pull requests.
-- The catalogue: 108 rules in eight sections (layout, quality gates, tests, CI/CD, supply chain,
+- The catalogue: 117 rules in eight sections (layout, quality gates, tests, CI/CD, supply chain,
   documents, the path of a change, settings on GitHub), each with **Why**, **Check** and **Fix**.
 - The templates the skill copies: dotfiles, `pyproject.toml`, `Makefile`, hooks, workflows,
   rulesets, issue forms, documents, and the tools for commit messages and the changelog.
@@ -30,5 +30,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   release tags; OpenSSF Scorecard, and a weekly check of the links.
 - The documents: README, CONTRIBUTING, AGENTS.md, SECURITY, code of conduct, architecture and
   decisions. CI audits the repository with its own skill.
+- Rules on how a repository is presented and kept: a README that shows the project before it
+  explains it, `SUPPORT.md`, one copy of each community file, labels that say what they are for,
+  the defaults of an owner in `OWNER/.github`, triage of issues, ticked issues, no stale pull
+  request, no open security alert; and the guide `references/presentation.md`, with a template
+  of `SUPPORT.md`.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main

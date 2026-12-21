@@ -1,4 +1,4 @@
-<!-- repo-kanon template (rule DOC-01). Replace every {{…}} placeholder, keep the order of the
+<!-- repo-kanon template (rules DOC-01 and DOC-15). Replace every {{…}} placeholder, keep the order of the
 sections, and delete what the project does not have. Run the quick start in a fresh clone
 before the first commit. -->
 
@@ -9,6 +9,10 @@ before the first commit. -->
 [![License](https://img.shields.io/github/license/{{REPO}})](LICENSE)
 
 {{DESCRIPTION}}
+
+<!-- A picture before the first section (DOC-15): the social preview, a screenshot, or a
+recording of a terminal. Its alt text says what it shows. -->
+![{{PROJECT}}](docs/assets/social-preview.png)
 
 ## 📖 Contents
 
@@ -46,6 +50,7 @@ from an ignored file; `.env.example` lists them with invented values. -->
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the project is built, and why |
 | [docs/adr/](docs/adr/README.md) | The decisions that shaped it |
 | [SECURITY.md](SECURITY.md) | How to report a weakness, and how to verify a release |
+| [SUPPORT.md](SUPPORT.md) | Where to ask a question |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 
 ## 📜 License

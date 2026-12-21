@@ -27,7 +27,8 @@ PASSING_IN_THE_MODEL = [
     *("TST-01", "TST-02", "TST-04", "TST-07", "TST-08", "TST-09", "TST-10"),
     *("TST-11", "TST-12"),
     *("DOC-01", "DOC-02", "DOC-03", "DOC-04", "DOC-05", "DOC-06", "DOC-07"),
-    *("DOC-08", "DOC-09", "DOC-10", "DOC-11", "DOC-12", "DOC-13"),
+    *("DOC-08", "DOC-09", "DOC-10", "DOC-11", "DOC-12", "DOC-13", "DOC-15"),
+    *("DOC-16", "DOC-17"),
     *("FLOW-01", "FLOW-04", "FLOW-05", "FLOW-08", "FLOW-09", "FLOW-13"),
     *("CI-01", "CI-02", "CI-03", "CI-04", "CI-05", "CI-06", "CI-07", "CI-08"),
     *("CI-09", "CI-10"),
@@ -487,7 +488,7 @@ FAILING = [
     pytest.param(
         "TST-11",
         {"README.md": ("[LICENSE](LICENSE)", "[LICENSE](LICENCE.txt)")},
-        "README.md:18 links to LICENCE.txt, which does not exist",
+        "README.md:22 links to LICENCE.txt, which does not exist",
         id="TST-11 file",
     ),
     pytest.param(
@@ -525,6 +526,53 @@ FAILING = [
         id="DOC-01 runnable",
     ),
     pytest.param("DOC-02", {"LICENSE": None}, "no LICENSE file", id="DOC-02"),
+    pytest.param(
+        "DOC-15",
+        {"README.md": ("![The demo at work](docs/assets/demo.svg)", "")},
+        "no picture before the first ## heading",
+        id="DOC-15 picture",
+    ),
+    pytest.param(
+        "DOC-15",
+        {"README.md": ("![The demo at work]", "![]")},
+        "a picture without alt text: docs/assets/demo.svg",
+        id="DOC-15 alt",
+    ),
+    pytest.param(
+        "DOC-15",
+        {
+            "README.md": (
+                "actions/workflows/ci.yml/badge.svg",
+                "actions/workflows/old.yml/badge.svg",
+            )
+        },
+        "no badge of a workflow before the first ## heading",
+        id="DOC-15 badge",
+    ),
+    pytest.param(
+        "DOC-15",
+        {"README.md": ("# demo\n", "# demo\n\n## Intro\n")},
+        "no picture before the first ## heading",
+        id="DOC-15 below a section",
+    ),
+    pytest.param(
+        "DOC-16",
+        {"SUPPORT.md": None},
+        "no SUPPORT.md in .github/, at the root or in docs/",
+        id="DOC-16 missing",
+    ),
+    pytest.param(
+        "DOC-16",
+        {"SUPPORT.md": "# Support\n\nNone.\n"},
+        "SUPPORT.md does not say where a question goes",
+        id="DOC-16 no answer",
+    ),
+    pytest.param(
+        "DOC-17",
+        {".github/contributing.md": "# Contributing\n"},
+        "more than one copy: .github/contributing.md and CONTRIBUTING.md",
+        id="DOC-17",
+    ),
     pytest.param(
         "DOC-03",
         {"CONTRIBUTING.md": ("## Troubleshooting", "## Help")},

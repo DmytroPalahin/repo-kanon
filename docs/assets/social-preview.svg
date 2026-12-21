@@ -26,7 +26,7 @@
   <text x="120" y="196" font-family="Avenir Next" font-weight="700" font-size="104" fill="#ffffff">repo-kanon</text>
   <text x="124" y="252" font-family="Avenir Next" font-weight="500" font-size="36" fill="#c9d1e3">A standard for GitHub repositories, as an agent skill</text>
   <g font-family="Menlo" font-size="26" fill="#8fd18b">
-    <text x="124" y="330">108 rules · Why, Check, Fix · audit → plan → apply → verify</text>
+    <text x="124" y="330">117 rules · Why, Check, Fix · audit → plan → apply → verify</text>
   </g>
   <g font-family="Avenir Next" font-size="24" fill="#7d879c">
     <text x="124" y="392">CI/CD · supply chain · rulesets · pre-commit · docs · issues and pull requests</text>
