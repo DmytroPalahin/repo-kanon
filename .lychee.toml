@@ -1,0 +1,103 @@
+# useful commands:
+#   lychee --config .lychee.toml .
+#       check the links of every file in the repository that git does not
+#       ignore: Markdown, HTML and text files
+#   lychee --config .lychee.toml --dump .
+#       list the links that would be checked, without sending a request
+#   lychee --config .lychee.toml --offline .
+#       check only the links between files of the repository and their anchors
+# lychee finds a file named lychee.toml by itself; this one starts with a dot,
+# so every command (Makefile, CI) passes --config
+#
+# options: https://lychee.cli.rs/config/ (and lychee.example.toml in the
+# lychee repository); an unknown key or a wrong type stops lychee, so a typo
+# cannot pass unnoticed
+#
+# TOML allows each key once: a project changes a value where it stands, and
+# adds its own links to the `exclude` list at the place marked for them
+
+# ---- files ----
+# with `.` as input lychee walks the repository and skips what .gitignore
+# ignores; `hidden` adds the dot folders such as .github/ (the template of
+# pull requests); a glob such as './**/*.md' follows neither rule
+hidden = true
+
+# `hidden` also opens .git/; third-party folders hold links this project does
+# not maintain (the same folders as in .editorconfig and .gitattributes);
+# the values are regular expressions
+exclude_path = [
+    '(^|/)\.git/',
+    '(^|/)vendor/',
+    '(^|/)third_party/',
+    '(^|/)\.claude/skills/',
+
+    # ---- project ----
+    # folders of this project whose links are not real links, for example
+    # page templates with placeholders
+    # '(^|/)theme/',
+]
+
+# ---- requests ----
+timeout = 30
+max_retries = 3
+retry_wait_time = 5
+
+# 429 Too Many Requests means that the server limits the rate, not that the
+# link is dead
+accept = ["100..=103", "200..=299", "429"]
+
+# ---- cache ----
+# answers are kept in .lycheecache (ignored by .gitignore) for a day, so a
+# second run does not ask the same sites again; a 429 is not kept, so the
+# next run asks again
+cache = true
+max_cache_age = "1d"
+cache_exclude_status = "429"
+
+# ---- what is checked ----
+# a link to #section must lead to a heading that exists (Markdown and HTML)
+include_fragments = "anchor-only"
+
+# localhost, 127.0.0.1 and private networks: examples of a local server that
+# CI cannot reach
+exclude_all_private = true
+
+# links that a check cannot judge; the values are regular expressions;
+# lychee already skips the domains reserved for examples (example.com,
+# .test, .invalid) and twitter.com
+exclude = [
+    # sites that refuse automated clients: their answer says nothing about
+    # the link
+    '^https://([^/]+\.)?linkedin\.com/',
+    '^https://(www\.)?x\.com/',
+
+    # badges: one request per badge, and the rate is limited
+    '^https://img\.shields\.io/',
+
+    # pages of GitHub that open only for a signed-in user
+    '^https://github\.com/[^/]+/[^/]+/security/advisories/new',
+
+    # ---- project ----
+    # links of this project that cannot be checked yet, for example the files
+    # of the release being prepared and the compare link of its changelog
+    # '^https://github\.com/OWNER/REPO/releases/latest/download/',
+    # '^https://github\.com/OWNER/REPO/compare/',
+]
+
+# ---- optional (depends on the project) ----
+# GitHub limits the rate of requests without a token: lychee reads the
+# GITHUB_TOKEN environment variable (lychee-action passes the token of the
+# workflow); a token never goes into this file
+
+# a link with http:// to a site that also answers on https:// is an error
+# require_https = true
+
+# mail addresses: lychee checks that the address can receive mail, without
+# sending any
+# include_mail = true
+
+# fewer requests at a time to a site that answers 429 often; a [hosts] table
+# must stay at the end of the file, after every key above
+# [hosts."github.com"]
+# concurrency = 4
+# request_interval = "200ms"
