@@ -1,0 +1,89 @@
+# Tests
+
+The tests of the code, and the tests of the repository itself: its workflows, its rulesets, its documents. Read this file when an audit reaches the test suite, or when the configuration tests are added.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## TST-01 · One command runs the whole test suite
+
+- **Level:** must · **Profile:** core · **Applies:** the repository holds code
+- **Why:** A suite that needs three steps to start is not run.
+- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0.
+- **Fix:** Add the target; the stack reference gives the configuration of the test runner.
+
+## TST-02 · Coverage is measured and shown
+
+- **Level:** should · **Profile:** core · **Applies:** the repository holds code
+- **Why:** The number is not the goal: the list of lines no test reaches is.
+- **Check:** `make coverage` reports branch coverage with the missing lines, and the Test job of CI writes the table into the summary of the run.
+- **Fix:** Turn on branch coverage in the configuration of the test runner. No threshold is required; a project that sets one fails CI below it.
+
+## TST-03 · The tests run on every version the project supports
+
+- **Level:** should · **Profile:** core · **Applies:** a package (one that others install) that declares a range of runtime versions; an application or a tooling project runs on the one version of `.python-version` or `.nvmrc`
+- **Why:** A package that says it supports three versions and is tested on one supports one.
+- **Check:** The matrix of the Test job lists every minor version the manifest allows (`requires-python`, `engines.node`), with `fail-fast: false`.
+- **Fix:** Write the matrix, and add a test that compares it with the manifest.
+
+## TST-04 · A fixed bug has the test that reproduces it
+
+- **Level:** should · **Profile:** core
+- **Why:** A bug without a test comes back with the next refactoring.
+- **Check:** The template of a pull request has a line for it, and a pull request labelled as a fix changes a file under `tests/`.
+- **Fix:** Add the line to `.github/PULL_REQUEST_TEMPLATE.md`; write the failing test first, then the fix.
+
+## TST-05 · The tests need no network and no secret
+
+- **Level:** should · **Profile:** core
+- **Why:** A test that calls a real service fails when the service is slow, and cannot run on a pull request from a fork.
+- **Check:** The suite passes with the network off. A real dependency (a database) runs as a service container pinned by digest; an external API is replaced by recorded or invented answers.
+- **Fix:** Put the outside world behind an interface the tests can replace. Keep recorded answers free of personal data.
+
+## TST-06 · The built package is tested, not only the source tree
+
+- **Level:** should · **Profile:** core · **Applies:** the project builds a package
+- **Why:** The tests import the code from the folder; a file the package leaves out breaks an installed copy only.
+- **Check:** The Build job of CI builds the package, installs it alone in a fresh environment and runs its command or imports it.
+- **Fix:** Add the step to the Build job (`uvx --from dist/*.whl <command> --version`, `npm pack` then install the tarball).
+
+## TST-07 · Warnings are errors
+
+- **Level:** nice · **Profile:** strict
+- **Why:** A deprecation warning is next year's failure, announced today.
+- **Check:** The test runner turns warnings into errors and refuses unknown markers and options.
+- **Fix:** See the stack reference; silence a third-party warning by name, one at a time.
+
+## TST-08 · The rulesets and the workflow they rely on agree
+
+- **Level:** should · **Profile:** strict
+- **Why:** A required check that no job reports any more leaves every pull request waiting for ever, and nothing says why.
+- **Check:** CI reads `.github/rulesets/*.json` and `.github/workflows/ci.yml` on every pull request: every required status check is the `name` of a job, the workflow runs on every pull request without a path filter, each ruleset is `active`, and the ruleset of release tags forbids `deletion`, `update` and `non_fast_forward`.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
+
+## TST-09 · The workflows keep promises that no run checks
+
+- **Level:** should · **Profile:** strict
+- **Why:** The release workflow runs twice a year, on a tag that cannot be moved: its mistakes are found too late.
+- **Check:** CI reads the workflows on every pull request and fails unless: every action is pinned to a 40-character commit hash, every workflow starts with `permissions: {}`, every job has `timeout-minutes`, the last job of CI needs every other job, the release runs on a version tag only, waits for the jobs of CI, checks the tag before it builds, uses no cache, and attests every file it publishes.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
+
+## TST-10 · The hooks and the templates keep their shape
+
+- **Level:** should · **Profile:** strict
+- **Why:** A hook that no longer starts fails nothing; a form that loses a section still opens.
+- **Check:** CI reads `.pre-commit-config.yaml` (the three hook types are installed, the commit message is checked at `commit-msg`, the tests run at `pre-push`), the issue forms (each has Problem, Proposal, Done when; only Problem is required) and the template of a pull request (its four parts).
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
+
+## TST-11 · Links between the documents are checked without the network
+
+- **Level:** should · **Profile:** strict
+- **Why:** A renamed file or heading breaks a link at once; the weekly link check finds it days later.
+- **Check:** CI follows every relative link of the Markdown files to its file, and every `#anchor` to a heading, with the anchors computed as GitHub writes them.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead. External addresses stay with lychee (DOC-12). Templates whose links name files of another repository are left out with `--exclude`.
+
+## TST-12 · The changelog and the commit validator have tests
+
+- **Level:** should · **Profile:** strict
+- **Why:** These two tools decide whether a release can be made: a bug in them blocks or, worse, lets through.
+- **Check:** Tests cover the tool that validates `CHANGELOG.md` and extracts the notes of a version, the tool that validates commit messages, and `make release-check` run in a temporary repository. Copies of `assets/tools/` that still say "Copied from repo-kanon" are tested there.
+- **Fix:** Copy `assets/tools/changelog.py` and `assets/tools/commit_msg.py` unchanged, or test the project's own tools.

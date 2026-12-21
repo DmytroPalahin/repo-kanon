@@ -1,0 +1,89 @@
+# Repository layout
+
+What lives where in the repository, and which files pin and describe it. Read this file when an audit reaches the layout, or when a project is set up from nothing.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## LAY-01 · Each kind of file has one place
+
+- **Level:** must · **Profile:** core
+- **Why:** People and tools find things by convention: a linter told to read `src/` never sees code that lives elsewhere.
+- **Check:** `git ls-files | cut -d/ -f1 | sort | uniq -c` shows the source under `src/` (or the layout the language prescribes), the tests under `tests/`, the documents under `docs/`, helper scripts under `tools/` or `scripts/`, and only standard files at the root.
+- **Fix:** Move the files with `git mv`, then update the paths in the build configuration, the workflows and the documents.
+
+## LAY-02 · `.gitignore` covers what must never be committed
+
+- **Level:** must · **Profile:** core
+- **Why:** A secret, a virtual environment or a build output that is committed once stays in the history.
+- **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
+- **Fix:** Start from `assets/gitignore` and keep only the project block for local additions. Untrack a file that should be ignored with `git rm --cached <path>`.
+
+## LAY-03 · `.gitattributes` decides line endings and what is binary
+
+- **Level:** should · **Profile:** core
+- **Why:** Without it, a checkout on Windows rewrites line endings, shell scripts break, and lock files flood the diff of a pull request.
+- **Check:** `.gitattributes` starts from `* text=auto eol=lf`, keeps CRLF for Windows scripts, marks binary formats as `binary` and lock files as `linguist-generated=true`. `git ls-files --eol | grep -E 'i/(crlf|mixed)'` prints nothing.
+- **Fix:** Start from `assets/gitattributes`, then run `git add --renormalize .` and commit the result on its own.
+
+## LAY-04 · `.editorconfig` gives every editor the same rules
+
+- **Level:** should · **Profile:** core
+- **Why:** Encoding, indentation and final newlines are then right before a hook has to repair them.
+- **Check:** `.editorconfig` exists at the root with `root = true`, and its line endings agree with `.gitattributes` for the same files.
+- **Fix:** Start from `assets/editorconfig`; put the exceptions of the project in its project block, below the general sections.
+
+## LAY-05 · The runtime and every dependency are pinned in files
+
+- **Level:** must · **Profile:** core
+- **Why:** A build that resolves versions when it runs gives a different result next month, and installs a compromised release the day it is published.
+- **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`).
+- **Fix:** Create the lock file with the package manager and commit it. Never edit it by hand.
+
+## LAY-06 · No secret, no private data, no large binary is tracked
+
+- **Level:** must · **Profile:** core
+- **Why:** Everything pushed to a public repository is public for ever, and a large file is paid for at every clone.
+- **Check:** `gitleaks git --no-banner` reports nothing in the history, and no tracked file is over 1 MB: `git ls-files -z | xargs -0 ls -l | awk '$5 > 1048576'` prints nothing.
+- **Fix:** Revoke a secret at its service first, then remove it. Move a large binary to Git LFS or to the files of a release.
+
+## LAY-07 · Local configuration has a committed example
+
+- **Level:** should · **Profile:** core · **Applies:** the project reads environment variables or private files
+- **Why:** A newcomer learns what to configure from the repository, and the real values never enter it.
+- **Check:** `.env.example` (or `conf/example/`) is tracked and names every variable the code reads; `git check-ignore .env` confirms the real file is ignored.
+- **Fix:** Write the example with invented values, ignore the real file, and add a test that compares the example with what the settings read.
+
+## LAY-08 · `docs/ARCHITECTURE.md` describes the design
+
+- **Level:** should · **Profile:** core · **Applies:** the repository holds code
+- **Why:** The reasons behind the structure are in nobody's head for long; a newcomer or an agent rebuilds them wrong.
+- **Check:** `docs/ARCHITECTURE.md` exists and has these parts: goals and non-goals, how the parts work together, the repository layout as a tree with one line per folder, the quality gates, CI/CD, versioning and releases.
+- **Fix:** Write it from `assets/docs/ARCHITECTURE.md`. Describe what exists today, not what is planned.
+
+## LAY-09 · A decision that shapes the project is recorded
+
+- **Level:** should · **Profile:** strict
+- **Why:** A dependency, a storage or a protocol is chosen once and questioned for years; the record keeps the context of the choice.
+- **Check:** `docs/adr/` holds one file per decision, named `NNNN-title.md`, numbered from 0001 without a gap, each with a status, a date, the context, the decision and its consequences. `docs/adr/README.md` lists every record under its title and status.
+- **Fix:** Start with `0001-record-architecture-decisions.md`. Write a record in the pull request that makes the decision.
+
+## LAY-10 · The layers of the code are checked by a test
+
+- **Level:** nice · **Profile:** strict · **Applies:** the code is split into layers
+- **Why:** An import that points the wrong way runs all the same; only a test notices that the domain now depends on a database driver.
+- **Check:** A test reads the imports of every module and fails when a module imports a layer outside its own.
+- **Fix:** Add the test from the stack reference and name the layers in `docs/ARCHITECTURE.md`.
+
+## LAY-11 · Third-party folders are named the same way everywhere
+
+- **Level:** should · **Profile:** strict
+- **Why:** Vendored code that the formatter rewrites or the link checker reads produces noise and breaks updates.
+- **Check:** `.editorconfig`, `.gitattributes`, the `exclude` of `.pre-commit-config.yaml`, the `ignores` of `.markdownlint-cli2.yaml` and the `exclude_path` of `.lychee.toml` list the same folders (`vendor/`, `third_party/`, `.claude/skills/`).
+- **Fix:** Edit the five files together; say so in a comment of each.
+
+## LAY-12 · An agent finds the rules of the repository in `AGENTS.md`
+
+- **Level:** should · **Profile:** core
+- **Why:** A coding agent reads this file before it works. Without it, the agent follows its own habits for commits, branches and checks.
+- **Check:** `AGENTS.md` exists at the root (with `CLAUDE.md` importing it when Claude Code is used: `@AGENTS.md`, or `@../AGENTS.md` from `.claude/CLAUDE.md`). It names the command that runs every check, the path of a change (issue, branch, pull request), the commit convention, and what an agent must never do without being asked: merge, release, change a setting of GitHub.
+- **Fix:** Write it from `assets/AGENTS.md`, linking to `CONTRIBUTING.md` instead of repeating it.

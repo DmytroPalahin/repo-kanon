@@ -1,0 +1,135 @@
+# Settings on GitHub
+
+What lives on GitHub rather than in the files: the settings of the repository, its security features, its rulesets and the permissions of Actions. Read this file when an audit reaches GitHub, or before any setting is changed.
+
+Every check here only reads, with `gh api`. Every fix changes the repository for everyone who uses it: show the user the list of changes first, apply them only after they agree, then read each value back. `$REPO` is `OWNER/NAME`.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## GH-01 · Description, topics and homepage are set
+
+- **Level:** should · **Profile:** core
+- **Why:** They are what search on GitHub and the preview of a shared link show.
+- **Check:** `gh repo view $REPO --json description,repositoryTopics,homepageUrl` shows a description of one sentence, between 3 and 20 topics, and the address of the documentation when there is one.
+- **Fix:** `gh repo edit $REPO --description "…" --homepage "…"`, and `gh api --method PUT repos/$REPO/topics -f "names[]=…"` for the topics.
+
+## GH-02 · Features nobody uses are off
+
+- **Level:** nice · **Profile:** core
+- **Why:** An empty wiki or project board looks abandoned, and wiki pages change without review.
+- **Check:** `gh repo view $REPO --json hasWikiEnabled,hasProjectsEnabled,hasDiscussionsEnabled` is `true` only for what the project uses.
+- **Fix:** `gh repo edit $REPO --enable-wiki=false --enable-projects=false`.
+
+## GH-03 · The merge methods give the history the project wants
+
+- **Level:** should · **Profile:** core
+- **Why:** GitHub cannot sign the commits it rewrites in a rebase merge, so with required signatures that button only fails. Branches left after a merge pile up.
+- **Check:** `gh api repos/$REPO --jq '{allow_merge_commit, allow_squash_merge, allow_rebase_merge, delete_branch_on_merge, allow_update_branch}'` gives `true, true, false, true, true`.
+- **Fix:** `gh api --method PATCH repos/$REPO -F allow_merge_commit=true -F allow_squash_merge=true -F allow_rebase_merge=false -F delete_branch_on_merge=true -F allow_update_branch=true`.
+
+## GH-04 · A ruleset kept in the repository protects the default branch
+
+- **Level:** must · **Profile:** core
+- **Why:** A setting clicked in the interface has no history and no review. A ruleset stored as JSON is reviewed like code and can be compared with what GitHub applies.
+- **Check:** `.github/rulesets/main.json` targets `~DEFAULT_BRANCH`, is `active`, and has the rules `deletion`, `non_fast_forward`, `pull_request` (with the merge methods of GH-03) and `required_status_checks` (context `CI`, `integration_id: 15368`, `strict_required_status_checks_policy: true`). With the strict profile it adds `required_signatures`. The only bypass is the admin role (`actor_id: 5`, `RepositoryRole`) in `pull_request` mode, so the owner can merge their own pull request but can never push directly. `make rulesets-check` shows no difference.
+- **Fix:** Copy `assets/github/rulesets/main.json`, then `make rulesets`: it finds the ruleset by name and updates it (`PUT repos/$REPO/rulesets/<id>`) or creates it (`POST repos/$REPO/rulesets`). A solo project needs no approving review; with several maintainers, require one and the review of code owners.
+
+## GH-05 · A ruleset protects the release tags
+
+- **Level:** must · **Profile:** core · **Applies:** the project makes releases
+- **Why:** See FLOW-12: a moved tag makes every earlier download unverifiable.
+- **Check:** `.github/rulesets/release-tags.json` targets tags `refs/tags/v*`, is `active`, has no bypass, and has the rules `deletion`, `non_fast_forward` and `update`. Creating a tag stays allowed.
+- **Fix:** Copy `assets/github/rulesets/release-tags.json`, then `make rulesets`.
+
+## GH-06 · Secret scanning and push protection are on
+
+- **Level:** must · **Profile:** core
+- **Why:** Push protection refuses a push that contains a known kind of secret, before it is public.
+- **Check:** `gh api repos/$REPO --jq .security_and_analysis` shows `secret_scanning` and `secret_scanning_push_protection` as `enabled`.
+- **Fix:** `gh api --method PATCH repos/$REPO -f "security_and_analysis[secret_scanning][status]=enabled" -f "security_and_analysis[secret_scanning_push_protection][status]=enabled"`.
+- **Open:** whether non-provider patterns and validity checks can be turned on for a public repository on a free plan. To check before they become a rule.
+
+## GH-07 · Dependabot alerts and security updates are on
+
+- **Level:** must · **Profile:** core
+- **Why:** Version updates follow a schedule; a security update is opened as soon as an advisory names a dependency.
+- **Check:** `gh api repos/$REPO/vulnerability-alerts` answers 204 (404 means off), and `gh api repos/$REPO/automated-security-fixes --jq .enabled` is `true`.
+- **Fix:** `gh api --method PUT repos/$REPO/vulnerability-alerts`, then `gh api --method PUT repos/$REPO/automated-security-fixes`.
+
+## GH-08 · Private vulnerability reporting is on
+
+- **Level:** must · **Profile:** core · **Applies:** public repositories
+- **Why:** `SECURITY.md` links to it (DOC-04); the link must open a form.
+- **Check:** `gh api repos/$REPO/private-vulnerability-reporting --jq .enabled` is `true`.
+- **Fix:** `gh api --method PUT repos/$REPO/private-vulnerability-reporting`. The notifications of new reports are chosen in the interface of the owner's account: add it to the manual steps.
+
+## GH-09 · Code scanning analyses the code and the workflows
+
+- **Level:** should · **Profile:** core · **Applies:** public repositories, or private ones with GitHub Code Security
+- **Why:** CodeQL finds injection and unsafe data flows that a linter does not follow, and its `actions` language reads the workflows.
+- **Check:** `gh api repos/$REPO/code-scanning/default-setup --jq '{state, languages, query_suite}'` shows `configured`, with every language of the project and `actions`.
+- **Fix:** `gh api --method PATCH repos/$REPO/code-scanning/default-setup -f state=configured`; with the strict profile add `-f query_suite=extended`. A repository that already uploads its own CodeQL analysis keeps its workflow instead.
+
+## GH-10 · The default token of workflows is read-only and cannot approve
+
+- **Level:** must · **Profile:** core
+- **Why:** A workflow that forgets its `permissions` block gets this default; a workflow that may approve pull requests can merge its own changes.
+- **Check:** `gh api repos/$REPO/actions/permissions/workflow` shows `default_workflow_permissions: read` and `can_approve_pull_request_reviews: false`.
+- **Fix:** `gh api --method PUT repos/$REPO/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false`.
+
+## GH-11 · GitHub refuses an action that is not pinned
+
+- **Level:** should · **Profile:** core · **Applies:** the repository has workflows
+- **Why:** SEC-01 is checked by a hook; this setting makes GitHub itself refuse a workflow that slipped past it.
+- **Check:** `gh api repos/$REPO/actions/permissions --jq .sha_pinning_required` is `true`.
+- **Fix:** `gh api --method PUT repos/$REPO/actions/permissions -F enabled=true -f allowed_actions=all -F sha_pinning_required=true`. Actions recorded in the lock file (SEC-02) satisfy it without a hash in the workflow; `$/` and reusable workflows called by tag are not refused.
+
+## GH-12 · Workflows from outside contributors wait for approval
+
+- **Level:** should · **Profile:** core · **Applies:** public repositories
+- **Why:** The default asks for approval only on a contributor's first pull request. Their second one, after a harmless first, runs whatever it contains.
+- **Check:** `gh api repos/$REPO/actions/permissions/fork-pr-contributor-approval --jq .approval_policy` is `all_external_contributors`.
+- **Fix:** `gh api --method PUT repos/$REPO/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors`.
+
+## GH-13 · Only the events the workflows use may start them
+
+- **Level:** nice · **Profile:** strict
+- **Why:** An Actions policy is enforced by GitHub whatever a workflow file says, so a workflow added later with a dangerous trigger does not run.
+- **Check:** `gh api repos/$REPO/actions/policies` lists an `active` policy with a `restrict_action_events` rule whose `allowed_events` are exactly the triggers found in `.github/workflows/`. Once SEC-02 is done, a `require_lockfile` rule is added.
+- **Fix:** Create the policy in Settings → Actions → Policies, or through the REST endpoints of Actions policies. Since 2 December 2026, `pull_request_target` is already blocked by default in public repositories. The `evaluate` mode needs GitHub Enterprise: on other plans, test the policy on a pilot repository before making it `active`.
+- **Open:** the request body is documented for organisations; for a repository, the endpoint answers but its body is to be confirmed on a pilot repository before the skill applies it.
+
+## GH-14 · Releases are immutable
+
+- **Level:** should · **Profile:** core · **Applies:** the project makes releases
+- **Why:** Once published, the files and the tag of a release cannot be changed or deleted, and GitHub attests the release itself.
+- **Check:** `gh api repos/$REPO/immutable-releases --jq .enabled` is `true`, and the release job creates the release as a draft, attaches every file, then publishes it.
+- **Fix:** `gh api --method PUT repos/$REPO/immutable-releases`. Warn the user first: it applies to future releases only, and the tag name of an immutable release can never be used again, even after the release is deleted.
+
+## GH-15 · The community profile is complete
+
+- **Level:** should · **Profile:** core · **Applies:** public repositories
+- **Why:** GitHub shows the missing files to anyone who wants to contribute.
+- **Check:** `gh api repos/$REPO/community/profile --jq .health_percentage` is 100; the `files` object names what is missing.
+- **Fix:** Add the files of `docs.md`.
+
+## GH-16 · The repository has its own social preview
+
+- **Level:** nice · **Profile:** core · **Applies:** public repositories
+- **Why:** A link shared in a chat or a post shows this image; the default is a generated card that looks like every other.
+- **Check:** `gh api graphql -f query='query($o:String!,$n:String!){repository(owner:$o,name:$n){usesCustomOpenGraphImage}}' -f o=OWNER -f n=NAME --jq .data.repository.usesCustomOpenGraphImage` is `true`.
+- **Fix:** Make an image of 1280×640 pixels, PNG or JPG under 1 MB, in the style of the project, and save it in the repository (`docs/assets/social-preview.png`). There is no API for the upload: tell the user to add it in Settings → General → Social preview.
+
+## GH-17 · The labels the forms apply exist
+
+- **Level:** nice · **Profile:** core · **Applies:** the issue forms set labels
+- **Why:** A form that names a missing label opens the issue without it, and the triage that relies on the label misses it.
+- **Check:** Every label in the `labels:` of `.github/ISSUE_TEMPLATE/*.yml` appears in `gh label list --repo $REPO --json name`.
+- **Fix:** `gh label create <name> --color <hex> --description "…"`, or remove the label from the form.
+
+## GH-18 · One command applies every setting of this file
+
+- **Level:** should · **Profile:** strict
+- **Why:** A setting applied by hand is forgotten in the next repository. A command can be read, reviewed and run again.
+- **Check:** `make github-settings` exists, sets every value of GH-01 to GH-13 that applies, can be run twice with the same result, and `CONTRIBUTING.md` lists the same values in its table of security settings.
+- **Fix:** Start from the target in `assets/Makefile`. Immutable releases (GH-14) have a target of their own, `make immutable-releases`, run once the release workflow is known to work: a published release can then never be fixed.

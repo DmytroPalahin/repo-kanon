@@ -1,0 +1,103 @@
+# Documents and community files
+
+The Markdown files at the root, the forms and templates of `.github/`, and what makes them trustworthy. Read this file when an audit reaches the documents, or when one of them is written.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## DOC-01 · The README says what the project is and how to start
+
+- **Level:** must · **Profile:** core
+- **Why:** A visitor decides in ten seconds; the README is the only page most of them read.
+- **Check:** `README.md` has, in this order: the name and one sentence on what the project does, why it exists, a quick start that works when pasted, how to configure it, where the other documents are, and the license. Every badge links to what it claims. A repository that is read rather than run (a cheat sheet, a profile) needs no quick start, and no configuration part when it reads no setting.
+- **Fix:** Write it from `assets/docs/README.md`. Run the quick start in a fresh clone before committing it.
+
+## DOC-02 · A license file GitHub recognises
+
+- **Level:** must · **Profile:** core
+- **Why:** Without a license nobody may use the code, whatever the README says.
+- **Check:** `gh api repos/$REPO/license --jq .license.spdx_id` prints an SPDX identifier, not `NOASSERTION`.
+- **Fix:** Add the unmodified text of the license as `LICENSE`, and name the same identifier in the manifest of the package.
+
+## DOC-03 · CONTRIBUTING is the manual of the repository
+
+- **Level:** must · **Profile:** core
+- **Why:** Every rule the checks enforce needs a place where a person learns it before the check fails.
+- **Check:** `CONTRIBUTING.md` covers: the setup of a development machine, the commands of the `Makefile`, the hooks, the path of a change (issue, branch, pull request), the commit convention, the branch and tag rules, the security settings, the dependencies and how they are updated, the changelog and how a release is made, and troubleshooting.
+- **Fix:** Write it from `assets/docs/CONTRIBUTING.md`; keep every command in a code block that can be pasted.
+
+## DOC-04 · SECURITY.md says how to report a weakness, and what protects the repository
+
+- **Level:** must · **Profile:** core
+- **Why:** A researcher who finds no private channel opens a public issue, or says nothing.
+- **Check:** `SECURITY.md` has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected.
+- **Fix:** Write it from `assets/docs/SECURITY.md`, and turn on private vulnerability reporting (`github-settings.md`).
+
+## DOC-05 · A code of conduct
+
+- **Level:** should · **Profile:** core · **Applies:** public repositories
+- **Why:** It is part of the community profile of GitHub, and it says whom to write to when a discussion goes wrong.
+- **Check:** `CODE_OF_CONDUCT.md` exists and names a contact.
+- **Fix:** Add the Contributor Covenant with the contact of the maintainer.
+
+## DOC-06 · The changelog follows Keep a Changelog
+
+- **Level:** must · **Profile:** core
+- **Why:** The notes of a release are cut from it by a tool: a heading out of format gives an empty release.
+- **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI.
+- **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference.
+
+## DOC-07 · An issue starts from a form
+
+- **Level:** should · **Profile:** core
+- **Why:** A form asks for what a blank page forgets, and sends a security report to the private channel.
+- **Check:** `.github/ISSUE_TEMPLATE/` has one YAML form per kind of change and a `config.yml` with `blank_issues_enabled: false` and a contact link for security reports.
+- **Fix:** Copy the forms from `assets/github/ISSUE_TEMPLATE/` and keep the kinds the project has.
+
+## DOC-08 · Every issue says Problem, Proposal, Done when
+
+- **Level:** should · **Profile:** strict
+- **Why:** "Done when" turns a wish into something a pull request can close.
+- **Check:** Each form has three text areas with these labels; of the three, only Problem is required. A form may add fields of its own (a version, a kind of source) and require them.
+- **Fix:** Use the forms of `assets/github/ISSUE_TEMPLATE/` unchanged in their structure.
+
+## DOC-09 · A pull request starts from a template
+
+- **Level:** should · **Profile:** core
+- **Why:** The author answers the questions a reviewer would ask.
+- **Check:** `.github/PULL_REQUEST_TEMPLATE.md` exists, has a `Closes #` line and a checklist that names `make check` and the changelog.
+- **Fix:** Copy `assets/github/PULL_REQUEST_TEMPLATE.md`.
+
+## DOC-10 · The template has four parts
+
+- **Level:** should · **Profile:** strict
+- **Why:** "What no check covers" is where a change of a release workflow or of a setting is admitted before it surprises someone.
+- **Check:** The headings are `What changes`, `Checks`, `What no check covers`, `Documentation`.
+- **Fix:** Use the template unchanged in its structure; adapt the checklist to the project.
+
+## DOC-11 · CODEOWNERS names an owner for every path
+
+- **Level:** should · **Profile:** core
+- **Why:** A review is requested from the right person without anyone thinking of it; `.github/` in particular must not change unseen.
+- **Check:** `.github/CODEOWNERS` has a `*` rule, and with several maintainers a rule for `/.github/`. `gh api repos/$REPO/codeowners/errors --jq '.errors | length'` prints 0.
+- **Fix:** Add the file; use teams rather than people in an organisation.
+
+## DOC-12 · Every link of the documents opens
+
+- **Level:** should · **Profile:** core
+- **Why:** A dead link in the quick start ends the visit.
+- **Check:** `.lychee.toml` exists and `make links` passes; the Links workflow runs it on pull requests that change a Markdown file and once a week.
+- **Fix:** Start from `assets/lychee.toml`; list an address that cannot be checked in `exclude`, with the reason in a comment.
+
+## DOC-13 · A heading has no invisible character
+
+- **Level:** nice · **Profile:** strict
+- **Why:** An emoji that carries U+FE0F (⚙️, 🏷️) puts that character into the anchor GitHub builds, and links to the heading break.
+- **Check:** `git grep -nP '^#+ .*\x{FE0F}' -- '*.md'` prints nothing.
+- **Fix:** Use an emoji that is complete without the selector (🔧, 🔖), or none.
+
+## DOC-14 · Translations of the README stay in step
+
+- **Level:** nice · **Profile:** strict · **Applies:** the README exists in several languages
+- **Why:** A translated README that describes last year's commands is worse than none.
+- **Check:** Every `README.<lang>.md` has the same headings in the same order as `README.md`, and each one links to the others in its first lines.
+- **Fix:** Change the translations in the pull request that changes the original.

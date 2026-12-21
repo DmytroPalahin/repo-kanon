@@ -1,0 +1,103 @@
+# Quality gates on the developer's machine
+
+The commands a contributor runs and the hooks git runs before a commit and a push. Read this file when an audit reaches the `Makefile` or `.pre-commit-config.yaml`, or when they are set up.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## QA-01 · One command per task, listed by `make help`
+
+- **Level:** must · **Profile:** core
+- **Why:** The command a contributor runs and the command CI runs must be the same one, or "it passes on my machine" comes back.
+- **Check:** A `Makefile` exists, `make` with no argument prints the help, and every target has a description: each target named in `.PHONY` has a line `target: ... ## text`.
+- **Fix:** Start from `assets/Makefile`. Keep the task runner the project already has (`package.json` scripts, `justfile`) when it meets the same check.
+
+## QA-02 · `make check` runs what CI runs
+
+- **Level:** must · **Profile:** core
+- **Why:** A push that fails in CI after it passed locally costs ten minutes each time.
+- **Check:** These targets exist: `setup`, `lint`, `test`, `coverage`, `check`, `clean`, `update`, and `build` when the project builds something. `check` depends on `lint` and `test`, and the workflow of CI calls `make lint` and `make test` rather than its own commands.
+- **Fix:** Move the commands of the workflow into targets, then call the targets from the workflow.
+
+## QA-03 · The maintenance commands are targets too
+
+- **Level:** should · **Profile:** strict
+- **Why:** What is done twice a year is forgotten in between: the command is the documentation.
+- **Check:** These targets exist: `commits`, `changelog`, `notes`, `release-check`, `links`, `github-settings`, `rulesets`, `rulesets-check`, `audit`.
+- **Fix:** Add them from `assets/Makefile`; each one is described in the reference of its topic.
+
+## QA-04 · A target named anywhere exists
+
+- **Level:** should · **Profile:** strict
+- **Why:** A renamed target breaks a document, a workflow or a hook without any error until someone runs it.
+- **Check:** A test collects every `make <target>` written in the Markdown files, the workflows and the hooks, and fails when the `Makefile` has no such target.
+- **Fix:** Add the test from the stack reference.
+
+## QA-05 · pre-commit installs the hooks of a commit, of its message and of a push
+
+- **Level:** must · **Profile:** core
+- **Why:** A hook that is configured and never installed checks nothing.
+- **Check:** `.pre-commit-config.yaml` sets `default_install_hook_types: [pre-commit, commit-msg, pre-push]` and `minimum_pre_commit_version`, and `make setup` runs `pre-commit install --install-hooks`.
+- **Fix:** Start from `assets/pre-commit-config.yaml`.
+
+## QA-06 · The basic hooks read every file
+
+- **Level:** must · **Profile:** core
+- **Why:** They stop the mistakes no review catches: a conflict marker, a file that differs only by case, a broken symlink, a 40 MB file.
+- **Check:** The hooks of `pre-commit/pre-commit-hooks` are on: `check-yaml`, `check-toml`, `check-json`, `check-merge-conflict`, `check-case-conflict`, `check-illegal-windows-names`, `check-symlinks`, `destroyed-symlinks`, `check-executables-have-shebangs`, `check-shebang-scripts-are-executable`, `check-added-large-files` with `--maxkb=1024 --enforce-all`, `detect-private-key`, `fix-byte-order-marker`, `end-of-file-fixer`, `trailing-whitespace`, `mixed-line-ending` with `--fix=lf`.
+- **Fix:** Copy the block from `assets/pre-commit-config.yaml`; its exclusions agree with `.editorconfig` and `.gitattributes`.
+
+## QA-07 · A hook looks for secrets before a commit is made
+
+- **Level:** must · **Profile:** core
+- **Why:** Push protection on GitHub reads what is pushed; a hook reads the commit before it exists, and knows more kinds of secret.
+- **Check:** The `gitleaks` hook is in `.pre-commit-config.yaml`.
+- **Fix:** Add `https://github.com/gitleaks/gitleaks` at its latest tag.
+
+## QA-08 · Configuration files are checked against their schema
+
+- **Level:** should · **Profile:** core
+- **Why:** A misspelled key in a workflow or in `dependabot.yml` is valid YAML: GitHub ignores it silently.
+- **Check:** The hooks of `python-jsonschema/check-jsonschema` are on for the files the repository has: `check-github-workflows`, `check-dependabot`, `check-github-issue-forms`, `check-github-issue-config`, and `check-github-workflows-require-timeout`.
+- **Fix:** Add the hooks; each one runs only when its file exists.
+
+## QA-09 · The workflows are linted like code
+
+- **Level:** must · **Profile:** core · **Applies:** the repository has workflows
+- **Why:** A workflow runs with a token of the repository. A wrong expression or an injectable `run` step is a hole, not a style issue.
+- **Check:** The `actionlint` and `zizmor` hooks are in `.pre-commit-config.yaml`, and `shellcheck` is installed so that actionlint also reads the `run` steps.
+- **Fix:** Add both hooks. An exception goes in `.github/actionlint.yaml` or `.github/zizmor.yml` with a comment that says why and when to remove it.
+
+## QA-10 · Shell scripts pass shellcheck
+
+- **Level:** should · **Profile:** core · **Applies:** the repository has shell scripts
+- **Why:** Unquoted variables and unchecked `cd` are the classic way a script deletes the wrong folder.
+- **Check:** The `shellcheck` hook is on and `pre-commit run shellcheck --all-files` passes.
+- **Fix:** Add `shellcheck-py/shellcheck-py` and fix the findings rather than disabling them.
+
+## QA-11 · Markdown is linted with a committed configuration
+
+- **Level:** should · **Profile:** core
+- **Why:** The documents are what a visitor reads first; one style keeps their diffs small.
+- **Check:** `.markdownlint-cli2.yaml` exists and the `markdownlint-cli2` hook passes on every file.
+- **Fix:** Start from `assets/markdownlint-cli2.yaml`.
+
+## QA-12 · Formatting, linting and types run from the locked versions
+
+- **Level:** must · **Profile:** core · **Applies:** the repository holds code
+- **Why:** The editor, the hook and CI must give the same verdict: three versions of a linter give three.
+- **Check:** The hooks for the language are `repo: local` and start the tools through the package manager (`uv run ruff`, `pnpm exec eslint`), so their versions come from the lock file. A formatter, a linter and a type checker are all present.
+- **Fix:** Follow the stack reference (`python.md`, `typescript.md`).
+
+## QA-13 · The tests run before a push, not before every commit
+
+- **Level:** should · **Profile:** core
+- **Why:** A hook that takes a minute is skipped with `--no-verify` within a week.
+- **Check:** The hook that runs the test suite has `stages: [pre-push]`.
+- **Fix:** Move the hook to the pre-push stage; CI runs the tests again.
+
+## QA-14 · No rule is switched off without its name and a reason
+
+- **Level:** should · **Profile:** core
+- **Why:** A blanket `# noqa`, `# type: ignore` or `eslint-disable` hides the next mistake on that line too.
+- **Check:** `git grep -nE '#\s*noqa\s*$|#\s*type:\s*ignore\s*$|eslint-disable(-next-line)?\s*$'` prints nothing, and the linter is set to refuse blanket ignores (Ruff `PGH`, ESLint `--report-unused-disable-directives`).
+- **Fix:** Name the rule in the comment, or fix the code. With the strict profile, a new entry in the ignore list of the linter needs a line of explanation in the pull request.

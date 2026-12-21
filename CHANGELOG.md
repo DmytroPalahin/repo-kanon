@@ -14,5 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CI: the hooks on every file, the commit messages and the tests on Python 3.9 to 3.15, on every
   pull request and on main; Dependabot for the actions, the hooks and the Python packages.
 - Forms for a bug, a feature, the tooling and a rule, and a template for pull requests.
+- The catalogue: 108 rules in eight sections (layout, quality gates, tests, CI/CD, supply chain,
+  documents, the path of a change, settings on GitHub), each with **Why**, **Check** and **Fix**.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main

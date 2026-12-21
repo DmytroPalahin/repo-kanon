@@ -1,0 +1,111 @@
+# The path of a change
+
+How a change travels from an idea to a release: issues, branches, commits, pull requests, versions. Read this file when an audit reaches the history of the repository, when `CONTRIBUTING.md` or `AGENTS.md` is written, and before making any change in a repository that follows this standard.
+
+Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+
+## FLOW-01 · The default branch changes through pull requests only
+
+- **Level:** must · **Profile:** core
+- **Why:** The checks run on a pull request; a direct push skips all of them.
+- **Check:** `gh api repos/$REPO/rules/branches/main --jq '.[].type'` lists `pull_request`, and `git log --first-parent --format=%s -20 origin/main` shows merges or squashed pull requests, not loose commits.
+- **Fix:** Apply the ruleset of the default branch (`github-settings.md`). A commit made on the default branch by mistake moves to a branch with `git switch -c <branch>`.
+
+## FLOW-02 · Every change starts with an issue
+
+- **Level:** should · **Profile:** strict
+- **Why:** The issue says why; the pull request says how. A year later the "why" is the part nobody remembers.
+- **Check:** Each of the last ten merged pull requests closes an issue: `gh pr list --state merged --limit 10 --json number,closingIssuesReferences --jq '.[] | select(.closingIssuesReferences | length == 0) | .number'` prints nothing but the pull requests of Dependabot.
+- **Fix:** Open the issue from its form first (`gh issue create`), then name it in the pull request with `Closes #N`.
+
+## FLOW-03 · A branch is named `<type>/<what>`
+
+- **Level:** should · **Profile:** strict
+- **Why:** The list of branches then reads like a list of work in progress.
+- **Check:** The head branches of the last merged pull requests start with a type of the commit convention followed by `/` (`feat/`, `fix/`, `docs/`, `chore/`), in lower case with hyphens.
+- **Fix:** Create the branch from an up-to-date default branch: `git switch -c fix/a-posting-without-a-place`.
+
+## FLOW-04 · Commit messages follow Conventional Commits
+
+- **Level:** should · **Profile:** core
+- **Why:** A history that can be read by type is a history that can be searched, and a changelog that can be checked against it.
+- **Check:** Each subject reads `<type>[(scope)][!]: <summary>` with a type among `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `style`, `ci`, `build`, `chore`, `revert`; it has 100 characters at most; the second line is empty. A `commit-msg` hook checks it, and the Lint job of CI checks the commits a pull request adds (`make commits`), since a hook is skipped by `--no-verify` and by the web editor. Messages git writes itself (`Merge …`, `Revert "…"`, `fixup! …`) pass.
+- **Fix:** Add the validating tool of the stack reference, its hook and the `commits` target. Never rewrite published history to repair old messages.
+
+## FLOW-05 · One emoji names the type of a commit
+
+- **Level:** should · **Profile:** strict
+- **Why:** The type is read at a glance in `git log --oneline` and in the list of commits on GitHub.
+- **Check:** Each subject starts with the emoji of its type, then a space. A breaking change adds 💥 after it and `!` after the type.
+
+  | Emoji | Type | Use it for |
+  | :---: | --- | --- |
+  | ✨ | `feat` | a new feature, module or setting |
+  | 🐛 | `fix` | a bug fix |
+  | ⚡ | `perf` | faster or lighter, same behaviour |
+  | ♻️ | `refactor` | restructured code, same behaviour |
+  | 📝 | `docs` | documentation only |
+  | ✅ | `test` | tests only |
+  | 🎨 | `style` | formatting, no change of logic |
+  | 👷 | `ci`, `build` | pipelines, tooling, dependencies |
+  | 🔧 | `chore` | configuration and housekeeping |
+  | 🚀 | `chore(release)` | a release commit |
+  | ⏪ | `revert` | a revert |
+
+- **Fix:** The validating tool accepts the emoji and does not require it: a contributor who writes `fix: …` is not refused. The maintainer and the agent write it.
+
+## FLOW-06 · Small commits, one topic each
+
+- **Level:** should · **Profile:** strict
+- **Why:** A commit that does one thing can be reverted, cherry-picked and understood.
+- **Check:** A pull request reads as a list of steps: the code, its tests, the documents and the changelog line are separate commits, each with its own type.
+- **Fix:** Stage by topic (`git add -p`). A history already pushed and reviewed is not rewritten.
+
+## FLOW-07 · Commits and release tags are signed
+
+- **Level:** should · **Profile:** strict
+- **Why:** Anyone can write a name and an email in a commit; a signature proves who holds the key.
+- **Check:** `git log --format='%G? %h %s' -20 origin/main` shows `G` (or `E` for the commits GitHub signs itself) on every line, and `git tag -v vX.Y.Z` verifies the latest tag.
+- **Fix:** Set `user.signingkey` and `commit.gpgsign true`, add the public key to GitHub, and require signatures in the ruleset. The email of the key, of git and of the account must be the same.
+
+## FLOW-08 · A pull request closes its issue and carries its changelog line
+
+- **Level:** should · **Profile:** core
+- **Why:** The changelog is written when the change is fresh, by the person who knows what it does.
+- **Check:** The pull request fills in its template, and its diff adds a line under `## [Unreleased]` of `CHANGELOG.md`. `make check` passed before the push.
+- **Fix:** Add the line in a commit of its own (`docs(changelog): …`).
+
+## FLOW-09 · A pull request merges when its checks are green on an up-to-date branch
+
+- **Level:** must · **Profile:** core
+- **Why:** The check then tested exactly what the merge gives.
+- **Check:** The ruleset requires the status check with `strict_required_status_checks_policy: true`, and merged branches are deleted (`delete_branch_on_merge`).
+- **Fix:** Bring a branch up to date with `gh pr update-branch`, wait for CI, then `gh pr merge --merge --delete-branch` (or `--squash`).
+
+## FLOW-10 · Versions follow Semantic Versioning, from one place
+
+- **Level:** should · **Profile:** core · **Applies:** the project makes releases
+- **Why:** A version written in three files disagrees with itself sooner or later.
+- **Check:** The manifest of the package holds the version of the latest release; the newest section of `CHANGELOG.md` has the same one; the code reads it from the metadata of the package and never repeats it. A test compares the two files. A project that builds no package (a site, a profile, a set of tools) keeps `0.0.0` in its manifest: there the tag `vX.Y.Z` carries the version, and it matches the newest section.
+- **Fix:** Remove the copies. `CONTRIBUTING.md` says what major, minor and patch mean for this project.
+
+## FLOW-11 · A release is a pull request, then a tag on its merge commit
+
+- **Level:** should · **Profile:** core · **Applies:** the project makes releases
+- **Why:** The release then passed the same checks as any change, and the tag names a commit of the default branch.
+- **Check:** `make release-check VERSION=X.Y.Z` passes before the tag is made: the manifest is at that version, the changelog has its section, both are committed, and HEAD is on the default branch. The Release workflow runs it again before it builds.
+- **Fix:** On a branch `chore/release-X.Y.Z`: rename `## [Unreleased]`, set the version, update the lock file, commit as `chore(release): X.Y.Z`, merge, then `git tag -s vX.Y.Z` on the merge commit and push the tag.
+
+## FLOW-12 · A release tag is never moved or deleted
+
+- **Level:** must · **Profile:** core · **Applies:** the project makes releases
+- **Why:** Someone already downloaded what the tag named. A tag that moves makes every earlier download unverifiable.
+- **Check:** The ruleset of release tags is active (`github-settings.md`).
+- **Fix:** A release that went wrong is fixed by the next patch version.
+
+## FLOW-13 · An agent follows the same path, and asks before what cannot be undone
+
+- **Level:** must · **Profile:** core
+- **Why:** An agent that pushes to the default branch or tags a release on its own removes the one review a solo project has: its owner.
+- **Check:** `AGENTS.md` says it: an agent opens the issue, works on a branch, opens the pull request and waits for CI. It merges only where the maintainer allowed it in that file. It never makes a release, moves a tag, changes a setting or a ruleset on GitHub, or bypasses a check without being asked in the conversation.
+- **Fix:** Write these lines into `AGENTS.md` from `assets/AGENTS.md`.
