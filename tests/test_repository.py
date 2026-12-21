@@ -155,6 +155,24 @@ def test_each_rule_explains_why_how_to_check_and_how_to_fix(part):
             assert f"- **{part}:**" in block, f"{block.split()[0]} has no {part}"
 
 
+def test_the_numbers_of_rules_in_the_documents_are_true():
+    total = len(audit.RULES)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    description = frontmatter(SKILL / "SKILL.md")[0]["description"]
+    assert f"**{total} explained rules**" in readme
+    assert f"{total} explained rules" in description
+    for prefix, file_name in SECTIONS.items():
+        count = sum(rule.rule_id.startswith(f"{prefix}-") for rule in audit.RULES)
+        row = re.search(
+            rf"\(skills/repo-kanon/references/{re.escape(file_name)}\) \| (\d+) \|",
+            readme,
+        )
+        assert row, f"README.md has a row for {file_name}"
+        assert int(row[1]) == count, file_name
+    core = sum(rule.profile == "core" for rule in audit.RULES)
+    assert f"| Rules | {core} | all {total} |" in readme
+
+
 # ---- the plugin ----
 
 
