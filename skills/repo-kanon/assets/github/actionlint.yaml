@@ -1,0 +1,11 @@
+# Settings of actionlint, the hook that reads the workflows (.pre-commit-config.yaml).
+#
+# release.yml calls ci.yml with the self-repository syntax of GitHub (`uses: $/…`, July
+# 2026): the workflow of the commit that is running, whatever the files of the workspace,
+# and a call GitHub counts as pinned. actionlint 1.7.12 only knows `./…` and
+# `owner/repo/…@ref`, and reports the call as malformed. Remove this exception once a
+# release of actionlint reads the syntax.
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      - 'reusable workflow call "\$/.+" at "uses" is not following the format'
