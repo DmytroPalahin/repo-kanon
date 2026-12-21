@@ -35,6 +35,8 @@ exclude_path = [
     # the templates: their links name the files of the repository they are
     # copied into
     '(^|/)skills/repo-kanon/assets/',
+    # the projects the evals start from
+    '(^|/)evals/[^/]+/files/',
 ]
 
 # ---- requests ----

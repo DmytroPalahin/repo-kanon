@@ -23,8 +23,8 @@ AUDIT_ARGS ?=
 # the skill, as a release ships it
 SKILL  := skills/repo-kanon
 # audit: what is not this repository's own: the templates name files of the projects they
-# are copied into
-AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*'
+# are copied into, and the evals start from projects that have faults on purpose
+AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*' --exclude 'evals/*/files/*'
 
 .PHONY: help setup lint commits test coverage changelog check links notes release-check update \
 	clean audit
@@ -71,7 +71,7 @@ update: ## Update the rev of the pre-commit hooks and the versions of uv.lock, a
 	$(UV) lock --upgrade
 
 clean: ## Remove build outputs and caches
-	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache
+	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache evals/results
 
 audit: ## Check the repository against the rules of repo-kanon, with its own script (GitHub too with AUDIT_ARGS=--github)
 	python3 $(SKILL)/scripts/audit.py --profile $(PROFILE) --fail-on must $(AUDIT_EXCLUDE) $(AUDIT_ARGS)
