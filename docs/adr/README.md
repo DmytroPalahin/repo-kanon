@@ -1,0 +1,17 @@
+# 🧭 Decision records
+
+A decision that shapes the project, and what was weighed against it. Each record has a number, a title, a
+status and a date, then three parts: **Context**, **Decision** and **Consequences**.
+
+| Record | Status |
+| --- | --- |
+| [ADR-0001: Record architecture decisions](0001-record-architecture-decisions.md) | Accepted |
+| [ADR-0002: The scripts use the standard library of Python 3.9 only](0002-scripts-use-the-standard-library-only.md) | Accepted |
+| [ADR-0003: The skill changes GitHub only after a yes, through files and commands it shows](0003-github-changes-only-after-a-yes.md) | Accepted |
+
+## 📝 Add a record
+
+1. Copy the latest record to `NNNN-title-in-lower-case.md`, with the next number.
+2. Write it in the pull request that makes the decision, and add its line to the table above.
+3. A record is never rewritten when the decision changes: a new one supersedes it, and the old one says so
+   in its status (`Superseded by ADR-NNNN`).

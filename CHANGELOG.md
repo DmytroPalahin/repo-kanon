@@ -28,5 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   it.
 - Releases from a tag, with the packed skill and its attestation; the rulesets of main and of the
   release tags; OpenSSF Scorecard, and a weekly check of the links.
+- The documents: README, CONTRIBUTING, AGENTS.md, SECURITY, code of conduct, architecture and
+  decisions. CI audits the repository with its own skill.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main

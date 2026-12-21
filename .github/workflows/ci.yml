@@ -1,9 +1,10 @@
 name: CI
 
-# The checks of the repository: the hooks on every file, the commit messages, the tests of
-# the scripts on every Python they support, the skill packed as a release ships it, and a
-# review of the dependencies a pull request adds. They run on every pull request and on
-# main, and on the tagged commit of a release, called by release.yml.
+# The checks of the repository: the hooks on every file, the commit messages, the rules of
+# repo-kanon on this repository itself, the tests of the scripts on every Python they
+# support, the skill packed as a release ships it, and a review of the dependencies a pull
+# request adds. They run on every pull request and on main, and on the tagged commit of a
+# release, called by release.yml.
 #
 # Made from the template of the skill (skills/repo-kanon/assets/github/workflows/ci.yml).
 # The actions are pinned by skills/repo-kanon/scripts/pin_actions.py.
@@ -74,6 +75,13 @@ jobs:
       # merge GitHub prepares: the range holds the commits of the branch. On main it is empty.
       - name: Commit messages of the branch
         run: make commits
+
+      # The skill checks the repository that holds it: what no other job sees (the
+      # rulesets name jobs that exist, every job has a time limit, the release keeps its
+      # promises, the links between documents resolve). It reads files, and the history
+      # after origin/main only. GitHub is read by hand: make audit AUDIT_ARGS=--github.
+      - name: The rules of repo-kanon, on repo-kanon
+        run: make audit AUDIT_ARGS="--commits-since origin/main"
 
   test:
     name: Test (Python ${{ matrix.python }}, ${{ matrix.os }})
