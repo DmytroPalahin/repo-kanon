@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills" / "repo-kanon"
 REFERENCES = SKILL / "references"
 
+SKILL_MD_MAX_LINES = 500
+DESCRIPTION_MAX = 1024
 RULE_HEADING = re.compile(
     r"^## (?P<id>[A-Z]+-\d{2}) · (?P<title>.+)\n\n"
     r"- \*\*Level:\*\* (?P<level>\w+) · \*\*Profile:\*\* (?P<profile>\w+)",
@@ -35,6 +37,24 @@ SECTIONS = {
 }
 
 
+def frontmatter(path: Path) -> tuple[dict[str, str], str]:
+    """The `key: value` lines of a YAML front matter (nested keys as `parent.key`), and the body."""
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("---\n"), f"{path.name} starts with its front matter"
+    head, body = text[4:].split("\n---\n", 1)
+    fields: dict[str, str] = {}
+    parent = ""
+    for line in head.splitlines():
+        match = re.match(r"^(?P<indent>\s*)(?P<key>[\w-]+):\s*(?P<value>.*)$", line)
+        assert match, f"{path.name}: a front matter line is not `key: value`: {line!r}"
+        if match["indent"]:
+            fields[f"{parent}.{match['key']}"] = match["value"].strip("\"'")
+        else:
+            parent = match["key"]
+            fields[parent] = match["value"].strip("\"'")
+    return fields, body
+
+
 def rules_in_references() -> dict[str, tuple[str, str, str, str]]:
     """Every rule of the catalogue: (title, level, profile, file)."""
     found: dict[str, tuple[str, str, str, str]] = {}
@@ -48,6 +68,51 @@ def rules_in_references() -> dict[str, tuple[str, str, str, str]]:
                 path.name,
             )
     return found
+
+
+# ---- SKILL.md ----
+
+
+def test_skill_frontmatter_follows_the_agent_skills_format():
+    fields, body = frontmatter(SKILL / "SKILL.md")
+    assert fields["name"] == SKILL.name
+    assert re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", fields["name"])
+    assert 0 < len(fields["description"]) <= DESCRIPTION_MAX
+    assert "<" not in fields["description"]
+    assert ">" not in fields["description"]
+    assert fields["license"] == "MIT"
+    assert len(body.splitlines()) < SKILL_MD_MAX_LINES
+
+
+def test_every_file_skill_md_names_exists():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    named = set(re.findall(r"`((?:references|assets|scripts)/[^`\s*{}<>]+)`", text))
+    assert named, "SKILL.md names the files of the skill"
+    missing = sorted(path for path in named if not (SKILL / path).exists())
+    assert missing == []
+
+
+def test_every_reference_is_reachable_from_skill_md():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    for path in REFERENCES.glob("*.md"):
+        named = f"references/{path.name}" in text
+        by_section = (
+            path.name in SECTIONS.values() and "references/<section>.md" in text
+        )
+        assert named or by_section, f"SKILL.md never leads to references/{path.name}"
+
+
+def test_every_placeholder_of_the_templates_is_explained_in_skill_md():
+    text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    used: set[str] = set()
+    for path in (SKILL / "assets").rglob("*"):
+        if path.is_file() and path.suffix != ".png":
+            used |= set(
+                re.findall(r"\{\{([A-Z_]+)\}\}", path.read_text(encoding="utf-8"))
+            )
+    assert used, "the templates have placeholders"
+    unexplained = sorted(name for name in used if f"{{{{{name}}}}}" not in text)
+    assert unexplained == []
 
 
 # ---- the catalogue and the audit ----

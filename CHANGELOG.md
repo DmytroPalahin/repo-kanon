@@ -21,5 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `audit.py`: every rule checked from the files, git and, with `--github`, the API of GitHub, with
   nothing but Python 3.9.
 - `pin_actions.py`: the actions of the workflows pinned to the commits of their tags.
+- The skill `repo-kanon`: audit, set up, a section or a rule, in a `core` or a `strict` profile, for
+  Python (uv, ruff, ty, pytest) and TypeScript (pnpm, `tsc`, ESLint or Biome, Vitest).
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
