@@ -20,5 +20,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   rulesets, issue forms, documents, and the tools for commit messages and the changelog.
 - `audit.py`: every rule checked from the files, git and, with `--github`, the API of GitHub, with
   nothing but Python 3.9.
+- `pin_actions.py`: the actions of the workflows pinned to the commits of their tags.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
