@@ -1,8 +1,8 @@
 name: CI
 
 # The checks of the repository: the hooks on every file, the commit messages, the tests of
-# the scripts on every Python they support, and a review of the dependencies a pull request
-# adds. They run on every pull request and on main.
+# the scripts on every Python they support, the skill packed as a release ships it, and a
+# review of the dependencies a pull request adds. They run on every pull request and on main.
 #
 # Made from the template of the skill (skills/repo-kanon/assets/github/workflows/ci.yml).
 # The actions are pinned by skills/repo-kanon/scripts/pin_actions.py.
@@ -110,6 +110,44 @@ jobs:
       - name: Tests, with their coverage in the summary of the run
         run: make coverage COVERAGE_ARGS="--cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY"
 
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # the version of Claude Code that checks the manifests; Dependabot does not update it
+      CLAUDE_CODE: "2.1.353"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Pack the skill
+        run: make package
+
+      # The tests read the folder: a file left out of Git would break the release only.
+      # The archive is unpacked alone, and its scripts run from there.
+      - name: The packed skill holds SKILL.md and its scripts run
+        run: |
+          unzip -q dist/repo-kanon.zip -d "$RUNNER_TEMP/skill"
+          test -f "$RUNNER_TEMP/skill/repo-kanon/SKILL.md"
+          python3 "$RUNNER_TEMP/skill/repo-kanon/scripts/audit.py" --help > /dev/null
+          python3 "$RUNNER_TEMP/skill/repo-kanon/scripts/pin_actions.py" --help > /dev/null
+
+      - name: Claude Code accepts the manifests of the plugin and of the marketplace
+        run: make validate CLAUDE="npx --yes @anthropic-ai/claude-code@$CLAUDE_CODE"
+
+      - name: Upload the packed skill
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: repo-kanon
+          path: dist/repo-kanon.zip
+          retention-days: 14
+          if-no-files-found: error
+
   dependencies:
     name: Dependency review
     runs-on: ubuntu-latest
@@ -129,7 +167,7 @@ jobs:
   # above can be renamed or split without touching the ruleset.
   ci:
     name: CI # the one check a merge into main waits for
-    needs: [lint, test, dependencies]
+    needs: [lint, test, package, dependencies]
     if: always() # also when a job above failed or was cancelled
     runs-on: ubuntu-latest
     timeout-minutes: 5
