@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#16213b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="200" fill="url(#bg)"/>
+  <text x="512" y="600" font-family="Avenir Next" font-weight="700" font-size="520" fill="#ffffff" text-anchor="middle">κ</text>
+  <g transform="translate(152,720)">
+    <rect x="0" y="0" width="720" height="110" rx="18" fill="#f2b632"/>
+    <g stroke="#3b2a05" stroke-width="10" stroke-linecap="round"><line x1="90" y1="8" x2="90" y2="62"/><line x1="180" y1="8" x2="180" y2="38"/><line x1="270" y1="8" x2="270" y2="38"/><line x1="360" y1="8" x2="360" y2="62"/><line x1="450" y1="8" x2="450" y2="38"/><line x1="540" y1="8" x2="540" y2="38"/><line x1="630" y1="8" x2="630" y2="62"/></g>
+  </g>
+</svg>
