@@ -1,0 +1,116 @@
+# useful commands:
+#   markdownlint-cli2              check the Markdown files of `globs` below
+#   markdownlint-cli2 --fix        fix what can be fixed, then report the rest
+#   markdownlint-cli2 README.md    check one file (the rules below still apply)
+# the pre-commit hook markdownlint-cli2 and the VS Code extension markdownlint
+# read this same file, so the editor, the commit and CI apply the same rules
+#
+# rules: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+# options of this file:
+#   https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc
+#
+# YAML allows each key once: a project changes a value where it stands, and
+# puts its exceptions for some files in `overrides` at the end
+
+# ---- files ----
+# every Markdown file of the repository, dot folders such as .github/ included;
+# what .gitignore ignores stays out (.venv, node_modules, build output)
+gitignore: true
+globs:
+  - "**/*.{md,markdown,mdx}"
+
+# tracked files that are not written by this project, the same folders as in
+# .editorconfig and .gitattributes
+ignores:
+  - "vendor/**"
+  - "third_party/**"
+  - ".claude/skills/**"
+
+# ---- rules ----
+config:
+  # every rule is on, except those set below
+  default: true
+
+  # one style for each construct in every file, the one prettier writes too:
+  # `#` headings, `-` list items, `---` rules, fenced code blocks with
+  # backticks, `**strong**`
+  MD003:
+    style: atx
+  MD004:
+    style: dash
+  MD035:
+    style: "---"
+  MD046:
+    style: fenced
+  MD048:
+    style: backtick
+  MD050:
+    style: asterisk
+
+  # tabs are part of the language in Makefile and Go code blocks
+  MD010:
+    ignore_code_languages: [make, makefile, go]
+
+  # no limit on line length: a paragraph is one line, and tables, links and
+  # commands are long; the editor wraps the text on screen
+  MD013: false
+
+  # the same heading may appear under different parents, for example
+  # "Example" in every section
+  MD024:
+    siblings_only: true
+
+  # the HTML that GitHub keeps in a README: centered headers, pictures with
+  # a dark and a light version, collapsible sections, keyboard keys
+  MD033:
+    allowed_elements:
+      - a
+      - b
+      - br
+      - code
+      - details
+      - div
+      - em
+      - h1
+      - img
+      - kbd
+      - p
+      - picture
+      - source
+      - strong
+      - sub
+      - summary
+      - sup
+      - table
+      - tbody
+      - td
+      - th
+      - thead
+      - tr
+
+  # no top-level heading required on the first line: a README may start with
+  # a language switcher or a picture and keep its title in HTML, and the
+  # template of a pull request starts at `##`
+  MD041: false
+
+  # tables are aligned by hand for readability in the source
+  MD060: false
+
+  # optional: proper names with their spelling, outside code blocks
+  # MD044:
+  #   names: [GitHub, GitLab, JavaScript, TypeScript, Python, macOS, Docker]
+  #   code_blocks: false
+
+# ---- optional (depends on the project) ----
+# fix what can be fixed on every run, like a formatter; pre-commit then stops
+# the commit after a fix, as it does for the other fixers
+# fix: true
+
+# ---- project ----
+# exceptions for some files of this project; the first matching filter wins;
+# `merge` keeps the rules above and changes only the ones listed
+# overrides:
+#   - filter: ["CHANGELOG.md"]
+#     combine: merge
+#     config:
+#       MD024: false
