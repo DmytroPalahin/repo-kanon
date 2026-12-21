@@ -1,6 +1,6 @@
 ---
 name: repo-kanon
-description: Audits a GitHub repository against 108 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Core and strict profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
+description: Audits a GitHub repository against 117 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Core and strict profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
 license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
 argument-hint: "[audit | setup | <section> | <RULE-ID>] [core | strict]"
@@ -210,6 +210,9 @@ Then:
 - **The social preview.** Make an image of 1280×640 pixels in the style of the project, under
   1 MB, and save it as `docs/assets/social-preview.png`. GitHub has no API for it: the upload is
   a manual step.
+- **The front page and its upkeep.** `references/presentation.md` gives the top of the README,
+  the About sidebar, where each file of `.github/` goes, the labels, and the defaults of an owner.
+  When the user maintains the project, end the report with its weekly routine.
 - **Check as you go.** `make setup`, then `make check` and `make audit`. When a check fails, fix
   the cause. Never make it pass by weakening it: no new ignore in the linter, no `# noqa`, no
   `type: ignore`, no `--no-verify`, no lower threshold. When the cause cannot be fixed in this
@@ -289,11 +292,12 @@ the pins and versions current, after a cooldown of a week.
 | `references/structure.md` | LAY-01 to LAY-12 | the layout, dotfiles, lock files, ARCHITECTURE, ADRs, AGENTS.md |
 | `references/quality.md` | QA-01 to QA-14 | the Makefile and the hooks |
 | `references/tests.md` | TST-01 to TST-12 | the test suite, coverage, the checks of the configuration |
-| `references/docs.md` | DOC-01 to DOC-14 | README, CONTRIBUTING, SECURITY, CHANGELOG, forms, templates, links |
-| `references/workflow.md` | FLOW-01 to FLOW-13 | issues, branches, commits, pull requests, versions, releases |
+| `references/docs.md` | DOC-01 to DOC-17 | README, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG, forms, templates, links |
+| `references/workflow.md` | FLOW-01 to FLOW-16 | issues, branches, commits, pull requests, versions, releases, triage |
 | `references/ci.md` | CI-01 to CI-14 | the workflows |
-| `references/security.md` | SEC-01 to SEC-11 | pins, Dependabot, dependency review, provenance, publishing, secrets |
-| `references/github-settings.md` | GH-01 to GH-18 | anything that lives on GitHub rather than in the files |
+| `references/security.md` | SEC-01 to SEC-12 | pins, Dependabot, dependency review, provenance, publishing, secrets, alerts |
+| `references/github-settings.md` | GH-01 to GH-20 | anything that lives on GitHub rather than in the files |
+| `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
 | `references/typescript.md` | | a TypeScript project: pnpm, tsc, ESLint, Prettier, Vitest, npm |
 | `scripts/audit.py` | all | the audit; also copied into projects as `tools/kanon_audit.py` |
