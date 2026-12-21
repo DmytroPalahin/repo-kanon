@@ -16,5 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Forms for a bug, a feature, the tooling and a rule, and a template for pull requests.
 - The catalogue: 108 rules in eight sections (layout, quality gates, tests, CI/CD, supply chain,
   documents, the path of a change, settings on GitHub), each with **Why**, **Check** and **Fix**.
+- The templates the skill copies: dotfiles, `pyproject.toml`, `Makefile`, hooks, workflows,
+  rulesets, issue forms, documents, and the tools for commit messages and the changelog.
 
 [Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
