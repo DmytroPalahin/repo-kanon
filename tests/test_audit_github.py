@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import subprocess
 
 import pytest
 
 import audit
+
+# a day ago, and years ago: GitHub writes its times in ISO 8601, in UTC
+RECENT = (dt.datetime.now(tz=dt.timezone.utc) - dt.timedelta(days=1)).strftime(
+    "%Y-%m-%dT%H:%M:%SZ"
+)
+OLD = "2020-01-01T00:00:00Z"
 
 GOOD_REPOSITORY = {
     "private": False,
@@ -81,7 +88,39 @@ GOOD_ANSWERS: dict[str, tuple[int, object]] = {
         },
     ),
     "community/profile": (200, {"health_percentage": 100, "files": {}}),
-    "labels?per_page=100": (200, [{"name": "enhancement"}, {"name": "bug"}]),
+    "labels?per_page=100": (
+        200,
+        [
+            {"name": "enhancement", "description": "New feature or request"},
+            {"name": "bug", "description": "Something isn't working"},
+            {"name": "good first issue", "description": "Good for newcomers"},
+            {"name": "help wanted", "description": "Extra attention is needed"},
+        ],
+    ),
+    "issue list open": (200, [{"number": 7, "labels": [{"name": "bug"}]}]),
+    "issue list closed": (
+        200,
+        [
+            {
+                "number": 1,
+                "stateReason": "COMPLETED",
+                "body": "## Done when\n\n- [x] it works\n",
+            },
+            {"number": 5, "stateReason": "NOT_PLANNED", "body": "- [ ] never done\n"},
+        ],
+    ),
+    "pr list open": (200, [{"number": 8, "updatedAt": RECENT}]),
+    "dependabot/alerts?state=open&per_page=100": (
+        200,
+        [{"number": 3, "created_at": RECENT}],
+    ),
+    "code-scanning/alerts?state=open&per_page=100": (200, []),
+    "secret-scanning/alerts?state=open&per_page=100": (200, []),
+    "repos/owner/.github": (200, {"private": False}),
+    "repos/owner/.github/contents": (
+        200,
+        [{"name": "CONTRIBUTING.md"}, {"name": "profile"}],
+    ),
     "actions/secrets": (200, {"secrets": []}),
     "api graphql": (200, {"data": {"repository": {"usesCustomOpenGraphImage": True}}}),
     "pr list": (
@@ -124,6 +163,12 @@ GITHUB_RULES = [
     "GH-15",
     "GH-16",
     "GH-17",
+    "GH-19",
+    "GH-20",
+    "FLOW-14",
+    "FLOW-15",
+    "FLOW-16",
+    "SEC-12",
 ]
 
 
@@ -350,6 +395,75 @@ BAD_ANSWERS = [
         id="GH-17",
     ),
     pytest.param(
+        "GH-19",
+        {
+            "labels?per_page=100": (
+                200,
+                [{"name": "bug", "description": ""}, {"name": "help wanted"}],
+            )
+        },
+        "labels without a description: bug; help wanted; missing labels: good first issue",
+        id="GH-19",
+    ),
+    pytest.param(
+        "GH-20",
+        {"repos/owner/.github": (404, "gh: Not Found (HTTP 404)")},
+        "no repository owner/.github with the defaults of the owner",
+        id="GH-20 missing",
+    ),
+    pytest.param(
+        "GH-20",
+        {"repos/owner/.github": (200, {"private": True})},
+        "owner/.github is private",
+        id="GH-20 private",
+    ),
+    pytest.param(
+        "GH-20",
+        {"repos/owner/.github/contents": (200, [{"name": "README.md"}])},
+        "owner/.github holds no community file at its root",
+        id="GH-20 empty",
+    ),
+    pytest.param(
+        "FLOW-14",
+        {"issue list open": (200, [{"number": 7, "labels": []}, {"number": 9}])},
+        "open issues without a label: #7; #9",
+        id="FLOW-14",
+    ),
+    pytest.param(
+        "FLOW-15",
+        {
+            "issue list closed": (
+                200,
+                [
+                    {
+                        "number": 4,
+                        "stateReason": "COMPLETED",
+                        "body": "- [x] a\n- [ ] b\n",
+                    }
+                ],
+            )
+        },
+        "closed as completed with items not ticked: #4",
+        id="FLOW-15",
+    ),
+    pytest.param(
+        "FLOW-16",
+        {"pr list open": (200, [{"number": 8, "updatedAt": OLD}, {"number": 9}])},
+        "open pull requests untouched for more than 30 days: #8 (",
+        id="FLOW-16",
+    ),
+    pytest.param(
+        "SEC-12",
+        {
+            "secret-scanning/alerts?state=open&per_page=100": (
+                200,
+                [{"number": 2, "created_at": OLD}],
+            )
+        },
+        "secret scanning alerts open for more than 7 days: #2 (",
+        id="SEC-12",
+    ),
+    pytest.param(
         "DOC-02",
         {"license": (200, {"license": {"spdx_id": "NOASSERTION"}})},
         "GitHub does not recognise LICENSE",
@@ -434,6 +548,12 @@ def test_a_setting_of_github_that_breaks_the_rule(
         ("GH-15", "community/profile"),
         ("GH-16", "api graphql"),
         ("GH-17", "labels?per_page=100"),
+        ("GH-19", "labels?per_page=100"),
+        ("GH-20", "repos/owner/.github"),
+        ("FLOW-14", "issue list open"),
+        ("FLOW-15", "issue list closed"),
+        ("FLOW-16", "pr list open"),
+        ("SEC-12", "code-scanning/alerts?state=open&per_page=100"),
         ("DOC-02", "license"),
         ("DOC-11", "codeowners/errors"),
         ("FLOW-01", "rules/branches/main"),
@@ -498,7 +618,8 @@ def test_gh_09_private_repository_without_code_security(
 
 
 @pytest.mark.parametrize(
-    "rule", ["DOC-05", "SEC-04", "SEC-08", "GH-08", "GH-12", "GH-15", "GH-16"]
+    "rule",
+    ["DOC-05", "SEC-04", "SEC-08", "GH-08", "GH-12", "GH-15", "GH-16", "GH-20"],
 )
 def test_rules_of_public_repositories_skip_a_private_one(
     outcome, model_root, fake_github, rule
@@ -623,3 +744,74 @@ def test_detect_repository_asks_gh(monkeypatch, tmp_path, result, name):
 
 def test_detect_repository_without_gh(tmp_path):
     assert audit.detect_repository(tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    ("rule", "answers", "reason"),
+    [
+        ("FLOW-14", {"issue list open": (200, [])}, "no open issue"),
+        (
+            "FLOW-15",
+            {"issue list closed": (200, [{"number": 1, "stateReason": "COMPLETED"}])},
+            "no issue closed as completed has a task list",
+        ),
+        ("FLOW-16", {"pr list open": (200, [])}, "no open pull request"),
+        (
+            "SEC-12",
+            {
+                "dependabot/alerts?state=open&per_page=100": (
+                    403,
+                    "gh: Dependabot alerts are disabled for this repository. (HTTP 403)",
+                ),
+                "code-scanning/alerts?state=open&per_page=100": (404, "no analysis"),
+                "secret-scanning/alerts?state=open&per_page=100": (404, "disabled"),
+            },
+            "GitHub keeps no alert",
+        ),
+    ],
+)
+def test_github_rules_with_nothing_to_read_skip(
+    outcome, model_root, fake_github, rule, answers, reason
+):
+    status, detail = outcome(
+        model_root,
+        rule,
+        profile="strict",
+        github=fake_github({**GOOD_ANSWERS, **answers}),
+    )
+    assert status == "skip"
+    assert reason in detail
+
+
+def test_gh_20_a_github_folder_is_enough(outcome, model_root, fake_github):
+    answers = {
+        **GOOD_ANSWERS,
+        "repos/owner/.github/contents": (200, [{"name": ".github"}]),
+    }
+    status, detail = outcome(
+        model_root, "GH-20", profile="strict", github=fake_github(answers)
+    )
+    assert (status, detail) == ("pass", ".github/")
+
+
+def test_sec_12_reads_the_lists_github_keeps(outcome, model_root, fake_github):
+    answers = {
+        **GOOD_ANSWERS,
+        "code-scanning/alerts?state=open&per_page=100": (404, "no analysis found"),
+    }
+    status, detail = outcome(model_root, "SEC-12", github=fake_github(answers))
+    assert (status, detail) == ("pass", "read: Dependabot, secret scanning")
+
+
+@pytest.mark.parametrize(
+    ("value", "days"),
+    [
+        ("2020-01-01T00:00:00Z", 365),
+        ("2020-01-01T00:00:00", 365),
+        ("soon", None),
+        (None, None),
+    ],
+)
+def test_days_since_reads_the_times_of_github(value, days):
+    age = audit.days_since(value)
+    assert age is None if days is None else age > days
