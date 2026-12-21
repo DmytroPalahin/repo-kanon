@@ -1,0 +1,32 @@
+name: 📏 Rule
+description: A new rule for the catalogue, or a change to one.
+labels: [rule]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The ID of the rule to change (e.g. SEC-03), or "new" and the section it belongs to.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What goes wrong in a repository without the rule, for whom, and how likely. A link to an incident or to the documentation helps.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How to check it (from the files, git or the settings of GitHub), how a repository fixes it, and its level (must, should or nice).
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What can be checked once the work is finished, one line per item.
+      placeholder: |
+        - [ ] the rule is in references/, with Why, Check and Fix
+        - [ ] audit.py checks it, with a test that passes and one that fails
+        - [ ] the templates pass it
