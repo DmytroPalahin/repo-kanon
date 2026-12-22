@@ -21,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   In `core`, one that does not is left to a person: a labeler runs no code of a fork.
 - TST-03 reads the versions of `include`, and finds the matrix in any workflow. The workflow of CI is the one
   that runs the tests, when none is named `ci.yml` or CI.
+- LAY-01 accepts the Go files of a module and `build.rs` at the root, where their tools expect them.
+- LAY-06 lists the certificates and `.env` files of a test suite for a person to look at, and no longer
+  fails for them.
 
 ## [0.1.2] - 2026-12-22
 
