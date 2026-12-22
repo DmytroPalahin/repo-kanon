@@ -8,7 +8,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** must · **Profile:** core
 - **Why:** People and tools find things by convention: a linter told to read `src/` never sees code that lives elsewhere.
-- **Check:** `git ls-files | cut -d/ -f1 | sort | uniq -c` shows the source under `src/` (or the layout the language prescribes), the tests under `tests/`, the documents under `docs/`, helper scripts under `tools/` or `scripts/`, and only standard files at the root.
+- **Check:** `git ls-files | cut -d/ -f1 | sort | uniq -c` shows the source under `src/` (or the layout the language prescribes), the tests under `tests/`, the documents under `docs/`, helper scripts under `tools/` or `scripts/`, and only standard files at the root. A Go module keeps the code of its package at the root, and Cargo reads `build.rs` there: that is their layout.
 - **Fix:** Move the files with `git mv`, then update the paths in the build configuration, the workflows and the documents.
 
 ## LAY-02 · `.gitignore` covers what must never be committed
@@ -43,7 +43,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** must · **Profile:** core
 - **Why:** Everything pushed to a public repository is public for ever, and a large file is paid for at every clone.
-- **Check:** `gitleaks git --no-banner` reports nothing in the history, and no tracked file is over 1 MB: `git ls-files -z | xargs -0 ls -l | awk '$5 > 1048576'` prints nothing.
+- **Check:** `gitleaks git --no-banner` reports nothing in the history, and no tracked file is over 1 MB: `git ls-files -z | xargs -0 ls -l | awk '$5 > 1048576'` prints nothing. The certificates and `.env` files of a test suite are listed, not refused: a person looks once that they open nothing real.
 - **Fix:** Revoke a secret at its service first, then remove it. Move a large binary to Git LFS or to the files of a release.
 
 ## LAY-07 · Local configuration has a committed example
