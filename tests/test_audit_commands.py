@@ -248,3 +248,27 @@ def test_sec_03_without_dependabot_and_renovate(make_repo, outcome):
         "fail",
         "no .github/dependabot.yml and no Renovate",
     )
+
+
+# --------------------------------------------------------------------------- monorepos and tox
+
+
+@pytest.mark.parametrize(
+    ("line", "names"),
+    [
+        ("turbo run lint test --filter=x", ["lint", "test"]),
+        ("turbo lint", ["lint"]),
+        ("pnpm -r --parallel run lint", ["lint"]),
+        ("pnpm --filter ./packages/* test", ["test"]),
+        ("nx run-many -t lint,test", ["lint", "test"]),
+        ("nx affected --target=build", ["build"]),
+        ("lerna run test", ["test"]),
+        ("npm run lint --workspaces", ["lint"]),
+        ("npm test -ws", ["test"]),
+        ("yarn workspaces foreach -A run lint", ["lint"]),
+        ("pnpm lint", []),
+        ("echo turbocharged", []),
+    ],
+)
+def test_a_task_of_every_package_is_found(line, names):
+    assert audit.workspace_tasks(line) == names

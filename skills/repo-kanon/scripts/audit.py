@@ -357,6 +357,13 @@ SECRET_SEARCH = re.compile(
 )
 GUIDE = re.compile(r"^(?:(?:docs?|\.github)/(?:[\w-]+/)*)?[\w.-]+\.(?:md|rst|txt)$")
 # a command that takes the version of a tool from the lock file
+# a task that a tool runs in every package of a monorepo: turbo run lint test, pnpm -r build
+WORKSPACE_TASK = re.compile(
+    r"\b(?:turbo\b(?:\s+run)?|lerna\s+run|nx\s+(?:run-many|affected)\s+(?:-t|--targets?)[= ]?"
+    r"|pnpm\s+(?:-r|--recursive|(?:-F|--filter)[= ]\S+)(?:\s+(?:run|--\w[\w-]*))*"
+    r"|yarn\s+workspaces\s+(?:foreach\s+.*?)?run)\s*((?:\s*,?\s*\w[\w:.]*(?:-\w+)*)+)"
+    r"|\bnpm\s+(?:run\s+)?(\w[\w:.-]*)\s+(?:.*\s)?(?:--workspaces|-ws)\b"
+)
 LOCKED = re.compile(
     r"(?:^|&&|;)\s*(?:uv run|poetry run|pdm run|hatch run|pnpm|npm|npx|yarn|bun|bunx)\b"
 )
@@ -1567,6 +1574,15 @@ def runs_in(node: object) -> list[str]:
     return found
 
 
+def workspace_tasks(line: str) -> list[str]:
+    """The scripts a line runs in every package of a monorepo: turbo run lint test gives two."""
+    return [
+        name
+        for groups in WORKSPACE_TASK.findall(line)
+        for name in re.findall(r"\w[\w:.-]*", " ".join(groups))
+    ]
+
+
 class Repo:
     """What the checks read: the files, the history and, with --github, GitHub."""
 
@@ -2168,6 +2184,20 @@ class Repo:
         found += [self.read(name) for name in self.files if STAGED_FILE.match(name)]
         return "\n".join(found)
 
+    @functools.cached_property
+    def package_scripts(self) -> dict[str, list[str]]:
+        """{script: what it runs} over the packages of a monorepo, without the root."""
+        found: dict[str, list[str]] = {}
+        for name in self.files:
+            if name.endswith("/package.json") and "node_modules/" not in name:
+                try:
+                    data: object = json.loads(self.read(name))
+                except ValueError:
+                    continue  # often a broken file that a test needs
+                for key, body in as_dict(dig(data, "scripts")).items():
+                    found.setdefault(key, []).append(text_of(body))
+        return found
+
     def unfold(self, text: str) -> list[tuple[str, bool]]:
         """The lines of a script and of all it calls; True when the tools come from the lock file."""
         lines: list[tuple[str, bool]] = []
@@ -2184,6 +2214,13 @@ class Repo:
                 if STAGED.search(line) and "lint-staged" not in seen:
                     seen.add("lint-staged")
                     waiting.append((self.staged, True))
+                for name in workspace_tasks(line):
+                    if f"packages: {name}" not in seen:
+                        seen.add(f"packages: {name}")
+                        waiting += [
+                            (text, locked)
+                            for text in self.package_scripts.get(name, [])
+                        ]
                 for command in self.commands:
                     if command.how not in seen and re.search(command.call, line):
                         seen.add(command.how)
