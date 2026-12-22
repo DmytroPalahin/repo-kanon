@@ -496,3 +496,27 @@ def test_every_rule_says_where_it_comes_from():
         or not re.search(r"\]\(https://|^a choice of this project", lines[0])
     }
     assert wrong == {}
+
+
+def test_the_table_of_the_osps_baseline_is_the_one_of_the_script():
+    text = (REFERENCES / "osps-baseline.md").read_text("utf-8")
+    rows = re.findall(
+        r"^\| ([A-Z]{2}-\d\d\.\d\d) \|[^|]+\|([^|]*)\|([^|]*)\|$",
+        text,
+        re.MULTILINE,
+    )
+    table = {name: re.findall(r"[A-Z]+-\d{2}", rules) for name, rules, _ in rows}
+    script = {
+        name: rules for name, *rules in map(str.split, audit.OSPS_LEVEL_1.split(";"))
+    }
+    assert table == script
+    assert len(script) == 24
+    assert {rule for rules in script.values() for rule in rules} <= {
+        rule.rule_id for rule in audit.RULES
+    }
+    # a requirement no rule answers says what a person reads
+    assert [
+        name for name, rules, reads in rows if not rules.strip() and not reads.strip()
+    ] == []
+    assert audit.OSPS_VERSION in text
+    assert f"versions/{audit.OSPS_VERSION.replace('.', '-')}.html" in text

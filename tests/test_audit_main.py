@@ -113,6 +113,7 @@ def test_the_json_report(capsys, model_root):
         "counts",
         "excluded",
         "unreadable",
+        "osps_baseline",
         "results",
     ]
     assert data["tool"] == "repo-kanon audit"

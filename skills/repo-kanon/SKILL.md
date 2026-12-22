@@ -125,6 +125,8 @@ Read the report like this:
   commits). Run the **Check** of the rule yourself, or ask the user.
 - "Files not read": the globs of `exclude` hide them from every rule. Tell the user, and look at
   them yourself when they are more than templates or copies: a workflow hidden there is a finding.
+- "OSPS Baseline": how many requirements of its level 1 the rules answer. Never call a project
+  compliant from this line; `references/osps-baseline.md` says what a person still reads.
 - `skip`: the rule does not apply, and the detail says why. Mention it when the user might
   expect it to apply.
 - The script reads YAML and Markdown with small parsers of its own. If a result contradicts
@@ -326,6 +328,7 @@ the pins and versions current, after a cooldown of a week.
 | `references/security.md` | SEC-01 to SEC-15 | pins, Dependabot, waiting for a release, provenance, publishing, secrets, alerts, agent files |
 | `references/github-settings.md` | GH-01 to GH-21 | anything that lives on GitHub rather than in the files |
 | `references/templates.md` | | which rules ask for which template, and where each one goes |
+| `references/osps-baseline.md` | | the line of the report on the OpenSSF baseline, or a project that must show it |
 | `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
 | `references/typescript.md` | | a TypeScript project: pnpm, tsc, ESLint, Prettier, Vitest, npm |

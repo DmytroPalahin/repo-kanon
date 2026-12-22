@@ -209,3 +209,75 @@ def test_the_report_says_which_files_it_did_not_read(make_repo, capsys):
 
 def test_a_report_without_exclusions_says_nothing_of_them(report):
     assert "Files not read" not in report(result("LAY-01"))
+
+
+# ---- the line on the OSPS Baseline
+
+OSPS = [
+    *("GH-04", "CI-09", "CI-10", "CI-15", "GH-06"),
+    *("DOC-02", "DOC-03", "DOC-04", "LAY-05"),
+]
+
+
+@pytest.fixture
+def osps(make_repo, repo_of, fake_github):
+    """The requirements of level 1, when the rules named have another status than pass."""
+
+    def judge(github=True, **others: str) -> dict[str, list[str]]:
+        repo = repo_of(
+            make_repo({"README.md": "# demo\n"}),
+            github=fake_github({}) if github else None,
+        )
+        results = [
+            result(name, others.get(name.replace("-", ""), "pass")) for name in OSPS
+        ]
+        return audit.osps_level_1(repo, results)
+
+    return judge
+
+
+def test_a_requirement_is_met_when_its_rules_pass(osps):
+    found = osps()
+    assert [len(names) for names in found.values()] == [10, 0, 14]
+    assert "AC-03.01" in found["met"]
+    assert "AC-01.01" in found["person"]
+
+
+@pytest.mark.parametrize("status", ["fail", "known"])
+def test_a_requirement_waits_behind_a_failing_rule(osps, status):
+    assert osps(CI15=status)["failing"] == ["BR-01.03"]
+    assert osps(DOC02=status)["failing"] == ["LE-03.01", "LE-03.02"]
+
+
+def test_a_rule_that_does_not_apply_leaves_the_others_to_answer(osps):
+    assert "BR-01.03" in osps(CI15="skip")["met"]
+    assert "BR-01.03" in osps(CI15="skip", CI10="skip")["person"]
+    assert "BR-07.01" in osps(GH06="manual")["person"]
+
+
+def test_a_setting_of_github_is_not_met_before_github_is_read(osps):
+    """GH-04 passes on the file alone, which protects nothing until it is applied."""
+    found = osps(github=False)
+    assert {"AC-03.01", "AC-03.02", "BR-07.01"} <= set(found["person"])
+
+
+def test_the_line_names_the_version_and_claims_no_compliance(report):
+    text = report(*(result(name, "pass") for name in OSPS))
+    assert (
+        "OSPS Baseline 2026.08.28, level 1: of 24 requirements, 7 met by rules that pass, "
+        "0 behind a rule that fails, 17 for a person to read. This is no proof of compliance."
+    ) in text.splitlines()
+
+
+def test_no_line_when_a_rule_did_not_run(report):
+    assert "OSPS" not in report(*(result(name, "pass") for name in OSPS[1:]))
+
+
+def test_the_json_lists_the_requirements(make_repo, repo_of):
+    repo = repo_of(make_repo({"README.md": "# demo\n"}))
+    results = [result(name, "pass") for name in OSPS]
+    data = json.loads(audit.json_report(repo, results))["osps_baseline"]
+    assert data["version"] == audit.OSPS_VERSION
+    assert "LE-03.01" in data["met"]
+    alone = json.loads(audit.json_report(repo, results[1:]))["osps_baseline"]
+    assert alone == {"version": audit.OSPS_VERSION}

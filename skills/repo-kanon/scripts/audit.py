@@ -6510,6 +6510,44 @@ def must_line(results: list[Result]) -> list[str]:
     return ["", ", ".join(words) + "."]
 
 
+# level 1 of the OSPS Baseline: each requirement, then the rules that answer it
+# (references/osps-baseline.md says what is left to a person)
+OSPS_VERSION = "2026.08.28"
+OSPS_LEVEL_1 = """
+AC-01.01; AC-02.01; AC-03.01 GH-04; AC-03.02 GH-04; BR-01.01 CI-09; BR-01.03 CI-10 CI-15;
+BR-03.01; BR-03.02; BR-07.01 GH-06; DO-01.01; DO-02.01; GV-02.01; GV-03.01 DOC-03; LE-02.01;
+LE-02.02; LE-03.01 DOC-02; LE-03.02 DOC-02; QA-01.01; QA-01.02; QA-02.01 LAY-05; QA-04.01;
+QA-05.01; QA-05.02; VM-02.01 DOC-04
+"""
+
+
+def osps_level_1(repo: Repo, results: list[Result]) -> dict[str, list[str]]:
+    """The requirements by what the rules say of them; nothing when a rule did not run."""
+    status = {result.rule.rule_id: result.status for result in results}
+    found: dict[str, list[str]] = {"met": [], "failing": [], "person": []}
+    for item in OSPS_LEVEL_1.split(";"):
+        name, *rules = item.split()
+        if not set(rules) <= set(status):
+            return {}
+        # a file with the ruleset proves nothing before GitHub answers
+        rules = [rule for rule in rules if repo.github or rule[:3] != "GH-"]
+        seen = {status[rule] for rule in rules} - {SKIP}
+        key = "met" if seen == {PASS} else "person"
+        found["failing" if seen & {FAIL, KNOWN} else key].append(name)
+    return found
+
+
+def osps_line(repo: Repo, results: list[Result]) -> list[str]:
+    """How far the rules take a project towards level 1, with no word on compliance."""
+    met, failing, person = map(len, osps_level_1(repo, results).values() or [[]] * 3)
+    line = (
+        f"OSPS Baseline {OSPS_VERSION}, level 1: of {met + failing + person} requirements, "
+        f"{met} met by rules that pass, {failing} behind a rule that fails, {person} for a "
+        "person to read. This is no proof of compliance."
+    )
+    return ["", line] if person else []
+
+
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read: what matters first, then every rule."""
     totals = counts(results)
@@ -6543,6 +6581,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     lines += first_screen(results)
     if beyond(repo.profile):
         lines += ["", f"Not checked: {beyond(repo.profile)} (--profile)."]
+    lines += osps_line(repo, results)
     if hint:
         starter: int = sum(rule.profile == "starter" for rule in RULES)
         lines += [
@@ -6597,6 +6636,7 @@ def json_report(repo: Repo, results: list[Result]) -> str:
             "counts": counts(results),
             "excluded": {"globs": repo.exclude, "files": repo.hidden},
             "unreadable": repo.unreadable,
+            "osps_baseline": {"version": OSPS_VERSION, **osps_level_1(repo, results)},
             "results": [
                 {
                     "id": result.rule.rule_id,

@@ -315,7 +315,9 @@ picture above, in the profile `starter`, shortened:
 Then 8 more. must: CI-12, SEC-01, DOC-04, CI-01, SEC-03. should: LAY-05, CI-03, CI-04.
 ```
 
-There is no score: one number would hide which rule fails.
+There is no score: one number would hide which rule fails. In `core` and `strict`, one more line counts the
+requirements of level 1 of the [OpenSSF Baseline](https://baseline.openssf.org/) that the rules found met, and
+those a person still has to read.
 
 ## 💬 Questions
 
