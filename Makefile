@@ -27,15 +27,18 @@ SKILL  := skills/repo-kanon
 # validate: the problems of the JSON report, but the warning on CLAUDE.md. One line: GNU Make 4
 # keeps a backslash-newline inside quotes, where jq cannot read it, and Make 3.81 drops it
 VALIDATE_JQ := ([.. | objects | (.errors // empty)[]] + [.. | objects | select(.warnings) | (.file // "") as $$file | .warnings[] | select($$file | endswith("/CLAUDE.md") | not)]) as $$problems | ($$problems | length == 0) or ($$problems | debug | false)
-# the repository on GitHub: github-settings, rulesets and rulesets-check talk to it
+# the repository on GitHub: github-settings, actions-policy and the rulesets talk to it
 REPO   ?= DmytroPalahin/repo-kanon
 
 # what GitHub shows of the repository, set by `make github-settings`
 DESCRIPTION := An agent skill that audits a GitHub repository and sets it up to a high standard: CI/CD, security, rulesets, pre-commit, docs, and the issue and pull request workflow
 TOPICS      := agent-skills skills claude-code claude-plugin github github-actions ci-cd devsecops supply-chain-security rulesets pre-commit dependabot repository-setup
+# the events that start a workflow of .github/workflows, sent by `make actions-policy`
+EVENTS      := pull_request push schedule workflow_call workflow_dispatch
 
 .PHONY: help setup lint commits test coverage changelog check package validate links notes \
-	release-check update clean audit github-settings immutable-releases rulesets rulesets-check
+	release-check update clean audit github-settings immutable-releases actions-policy rulesets \
+	rulesets-check
 
 help: ## Show this help
 	@printf "\033[1mrepo-kanon\033[0m: make <target>\n\n"
@@ -143,6 +146,14 @@ github-settings: ## Apply the settings kept on GitHub only: description, topics,
 # the tag of an immutable release can never be used again, even once the release is deleted.
 immutable-releases: ## Make every future release immutable: its files and its tag are locked (needs gh)
 	gh api --method PUT repos/$(REPO)/immutable-releases
+
+actions-policy: ## Let the events of the workflows start them, and no other event (needs gh and jq)
+	@set -eu; name="Events of the workflows"; \
+	id=$$(gh api repos/$(REPO)/actions/policies --jq ".policies[] | select(.name == \"$$name\") | .id"); \
+	if [ -n "$$id" ]; then method=PUT; else method=POST; fi; \
+	jq -n --arg name "$$name" '{name: $$name, enforcement: "active", rules: [{type: "restrict_action_events", parameters: {allowed_events: $$ARGS.positional}}]}' --args $(EVENTS) | \
+		gh api --method "$$method" "repos/$(REPO)/actions/policies$${id:+/$$id}" --input - --silent; \
+	echo "the workflows of $(REPO) start on: $(EVENTS)"
 
 rulesets: ## Send the rulesets of .github/rulesets to GitHub: update each one, or create it (needs gh and jq)
 	@set -eu; \
