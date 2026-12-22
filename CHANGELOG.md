@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - LAY-01 accepts the Go files of a module and `build.rs` at the root, where their tools expect them.
 - LAY-06 lists the certificates and `.env` files of a test suite for a person to look at, and no longer
   fails for them.
+- SEC-03 accepts Renovate when it waits 7 days before it offers a release (`minimumReleaseAge`).
+- TST-01, TST-02, QA-01 and QA-02 accept in `core` the commands of `package.json`, `just`, Task, tox, nox and
+  `scripts/`, and no longer ask for a Makefile next to them. `strict` still asks for the Makefile.
 
 ## [0.1.2] - 2026-12-22
 
