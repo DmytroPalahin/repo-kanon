@@ -125,7 +125,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Level:** should · **Profile:** core · **Applies:** a job publishes to a registry; a public repository, or npm's staged publishing
 - **Why:** With trusted publishing nobody steals a token, but whoever can push a tag, or run code in the release workflow, still publishes. A version on PyPI or npm cannot be taken back from those who installed it. One click of a person stands between the two.
 - **Check:** Each publishing job runs in an environment, and `gh api repos/$REPO/environments/<name>` lists `required_reviewers` in `protection_rules`; or the job runs `npm stage publish`, which waits until a maintainer approves the version with a second factor. In a private repository reviewers need GitHub Enterprise.
-- **Fix:** One call sets the reviewer and keeps the tag policy of SEC-07, for this call replaces every protection of the environment:
+- **Fix:** In Settings → Environments, add a required reviewer to the environment that publishes. Or publish with `npm stage publish`, and approve each version on npm. By hand, one call sets the reviewer and keeps the tag policy of SEC-07, for it replaces every protection of the environment:
 
   ```bash
   gh api --method PUT repos/$REPO/environments/<name> \

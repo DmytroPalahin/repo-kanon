@@ -211,6 +211,14 @@ def test_a_report_without_exclusions_says_nothing_of_them(report):
     assert "Files not read" not in report(result("LAY-01"))
 
 
+@pytest.mark.parametrize("rule", audit.RULES, ids=lambda rule: rule.rule_id)
+def test_the_advice_of_the_report_is_whole(rule):
+    """The report shows two sentences: they announce no command that it leaves out."""
+    lines = audit.explained(rule)
+    assert [line.split(":")[0] for line in lines] == ["Why", "Fix"]
+    assert not [line for line in lines if line.rstrip().endswith((":", ","))]
+
+
 # ---- the line on the OSPS Baseline
 
 OSPS = [

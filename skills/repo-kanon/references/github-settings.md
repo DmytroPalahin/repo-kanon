@@ -108,7 +108,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Level:** nice · **Profile:** strict
 - **Why:** An Actions policy is enforced by GitHub whatever a workflow file says, so a workflow added later with a dangerous trigger does not run.
 - **Check:** `gh api repos/$REPO/actions/policies` lists an `active` policy with a `restrict_action_events` rule whose `allowed_events` are exactly the triggers found in `.github/workflows/`. The list of policies does not show their rules: read each one with `gh api repos/$REPO/actions/policies/ID`.
-- **Fix:** Name the events in `EVENTS` of the `Makefile`, then run `make actions-policy`. By hand: Settings → Actions → Policies, or `POST repos/OWNER/REPO/actions/policies` with this body:
+- **Fix:** Name the events in `EVENTS` of the `Makefile`, then run `make actions-policy`. It creates the policy, or updates it. By hand: Settings → Actions → Policies, or `POST repos/OWNER/REPO/actions/policies` with this body:
 
   ```json
   {
@@ -185,7 +185,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Level:** nice · **Profile:** core · **Applies:** public repositories
 - **Why:** A tool opens twenty pull requests in the time a maintainer needs to read one. A limit lets a newcomer in and keeps the list short enough to be read.
 - **Check:** `gh api repos/$REPO/interaction-limits/pulls/creation-cap` answers with `"enabled": true`. A repository where only collaborators open pull requests, or that takes none, passes too.
-- **Fix:** Three open pull requests, drafts included, are plenty for a person who is new here. The limit holds for people without write access, and a person who needs more goes on the bypass list:
+- **Fix:** `make github-settings` of the template sets three open pull requests, drafts included. The limit holds for people without write access, and a person who needs more goes on the bypass list. By hand:
 
   ```bash
   gh api --method PATCH repos/$REPO/interaction-limits/pulls/creation-cap \
