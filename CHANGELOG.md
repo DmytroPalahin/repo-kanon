@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The report opens with how many `must` rules pass and with the five failures to fix first, each with what was
+  found, the reason and the fix. The list of every failure is now one line of ids; the table and `--json` hold
+  the same as before.
 - `core` keeps the level `must` for 18 rules that guard against real harm, where it had 40; the other 22 are
   `should`. So `--fail-on must` fails for less in `core`. In `strict` every rule keeps its level.
 - In `core` the audit accepts more tools that do the same job: husky, lefthook, simple-git-hooks and

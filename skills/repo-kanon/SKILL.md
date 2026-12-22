@@ -113,6 +113,9 @@ links name files of another repository), `--json` for a program, `--fail-on must
 
 Read the report like this:
 
+- It opens with how many `must` rules pass and the five failures to fix first, each with its
+  reason and its fix, the ones a stranger can abuse before the others. Start your answer to the
+  user the same way: these five in your own words, then how many more there are. Not the table.
 - `fail`: open `references/<section>.md` at that rule, and use its **Why** to explain and its
   **Fix** to plan.
 - `known`: it fails, and the `[baseline]` of `.kanon.toml` accepts that for now. Name these in

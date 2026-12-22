@@ -294,6 +294,28 @@ python3 skills/repo-kanon/scripts/pin_actions.py .github/workflows
 python3 skills/repo-kanon/scripts/pin_actions.py --check .github/workflows
 ```
 
+The report starts with what matters, and the table of every rule comes below. This is the project of the
+picture above, in the profile `starter`, shortened:
+
+```text
+**4 of 14 must rules pass**, 3 more for a person to check.
+
+## Do first
+
+1. **CI-10** (must) No privileged trigger runs code from a pull request
+   - Found: .github/workflows/ci.yml runs on pull_request_target and fetches the code of a pull request …
+   - Why: `pull_request_target` and `workflow_run` hold the secrets and a write token. …
+   - Fix: Use `pull_request`. …
+2. **CI-09** (must) No value from an event is pasted into a script
+3. **SEC-09** (must) Secrets reach only the step that needs them
+4. **SEC-06** (must) Packages are published without a stored token
+5. **CI-02** (must) The token can do nothing unless a job asks
+
+Then 8 more. must: CI-12, SEC-01, DOC-04, CI-01, SEC-03. should: LAY-05, CI-03, CI-04.
+```
+
+There is no score: one number would hide which rule fails.
+
 ## 💬 Questions
 
 **Will it replace my tools?** No. If you use Black, flake8 or Jest, they stay. The skill adds what is
