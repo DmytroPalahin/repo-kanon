@@ -57,9 +57,9 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 ## SEC-08 · Scorecard measures the repository
 
 - **Level:** nice · **Profile:** core · **Applies:** public repositories
-- **Why:** An outside, repeatable score shows the state of the repository at a glance, and its findings appear among the code scanning alerts.
-- **Check:** A workflow runs `ossf/scorecard-action` on a weekly schedule and on pushes to the default branch, with `publish_results: true`, uploads its SARIF to code scanning, and the README shows the badge.
-- **Fix:** Add the workflow from `assets/github/workflows/scorecard.yml`. Rulesets can be read with the default token. A bypass actor in the ruleset (the admin who merges their own pull requests) lowers the Branch-Protection check: that is a deliberate trade-off of a solo project, written in `SECURITY.md`.
+- **Why:** An outside, repeatable score shows the state of the repository at a glance, on its badge and on scorecard.dev. Its findings are grades, not weaknesses (the age of the repository, no second reviewer, no fuzzing): among the code scanning alerts they would stay open for ever and hide the real ones (SEC-12).
+- **Check:** A workflow runs `ossf/scorecard-action` on a weekly schedule and on pushes to the default branch, with `publish_results: true`, does not upload its SARIF to code scanning, and the README shows the badge.
+- **Fix:** Add the workflow from `assets/github/workflows/scorecard.yml`. Where a workflow uploads the SARIF, remove that step and the permission `security-events: write`; the alerts it made stay open, so dismiss each one as `won't fix` with its reason. Rulesets can be read with the default token. A bypass actor in the ruleset (the admin who merges their own pull requests) lowers the Branch-Protection check: that is a deliberate trade-off of a solo project, written in `SECURITY.md`.
 
 ## SEC-09 · Secrets reach only the step that needs them
 
