@@ -18,8 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A file `.kanon.toml` in the repository: its profile, the files left out, and the rules left out with their
   reasons. The command line wins over it.
 - A baseline for a project with a history: `--write-baseline` notes the failures of today in `.kanon.toml`. They
-  are `known`, a new status, and `--fail-on` ignores them until a rule finds more problems. The option is the
-  only one with which the audit writes a file.
+  are `known`, a new status, and `--fail-on` ignores them until a rule finds more problems: a fourteenth commit
+  after thirteen, a third name in a list of two. The option is the only one with which the audit writes a file,
+  and it changes the numbers there and nothing else.
 
 ### Changed
 
