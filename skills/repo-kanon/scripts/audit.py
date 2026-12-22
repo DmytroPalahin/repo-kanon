@@ -33,6 +33,7 @@ import fnmatch
 import functools
 import importlib
 import importlib.util
+import itertools
 import json
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -348,6 +349,8 @@ NODE_RUNNERS = r"npm|pnpm|yarn|bun|nr"
 # the managers of Git hooks that do in core what pre-commit does
 GIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "pre-push")
 LEFTHOOK_FILES = ("lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml")
+LAST_MINOR = 99  # of Python 3, in a range of tox
+LONGEST_LINE = 2000  # of a script: what follows says nothing about its commands
 STAGED = re.compile(r"\b(?:lint|nano)-staged\b")
 STAGED_FILE = re.compile(
     r"^(?:\.lintstagedrc(?:\.\w+)?|(?:lint|nano)-staged\.config\.\w+)$"
@@ -356,23 +359,23 @@ SECRET_SEARCH = re.compile(
     r"\b(?:gitleaks|trufflehog|detect-secrets|ggshield|secretlint)\b"
 )
 GUIDE = re.compile(r"^(?:(?:docs?|\.github)/(?:[\w-]+/)*)?[\w.-]+\.(?:md|rst|txt)$")
-# a command that takes the version of a tool from the lock file
 # a task that a tool runs in every package of a monorepo: turbo run lint test, pnpm -r build
 WORKSPACE_TASK = re.compile(
-    r"\b(?:turbo\b(?:\s+run)?|lerna\s+run|nx\s+(?:run-many|affected)\s+(?:-t|--targets?)[= ]?"
-    r"|pnpm\s+(?:-r|--recursive|(?:-F|--filter)[= ]\S+)(?:\s+(?:run|--\w[\w-]*))*"
-    r"|yarn\s+workspaces\s+(?:foreach\s+.*?)?run)\s*((?:\s*,?\s*\w[\w:.]*(?:-\w+)*)+)"
-    r"|\bnpm\s+(?:run\s+)?(\w[\w:.-]*)\s+(?:.*\s)?(?:--workspaces|-ws)\b"
+    r"\b(?:turbo(?: run)?|lerna run|nx (?:run-many|affected) (?:-t|--targets?)"
+    r"|pnpm (?:-r|--recursive|(?:-F|--filter)[= ]\S+)(?: (?:run|--\w[\w-]*))*"
+    r"|yarn workspaces (?:foreach .*?)?run)[ =](.*)"
+    r"|\bnpm (?:run )?(\w\S*) (?:.* )?(?:--workspaces|-ws)\b"
 )
 # tox for every environment, not `tox -e lint`; and a tox that tests the source tree
 TOX_ALL = re.compile(
     r"^(?!.*\binstall\b)(?!\w+\s*=\s)(?:.*\s)?tox(?!\S)(?!.*\s(?:-e|-f|-m|--?env)\b)"
 )
 TOX_SOURCE = re.compile(
-    r"^\s*(?:skip_?sdist|no_package|use_?develop|skip_install)\s*=\s*(?:true|1)\b"
-    r"|^\s*package\s*=\s*[\"']?(?:editable|skip|external)\b",
+    r"^[ \t]*(?:skip_?sdist|no_package|use_?develop|skip_install)\s*=\s*(?:true|1)\b"
+    r"|^[ \t]*package\s*=\s*[\"']?(?:editable|skip|external)\b",
     re.IGNORECASE | re.MULTILINE,
 )
+# a command that takes the version of a tool from the lock file
 LOCKED = re.compile(
     r"(?:^|&&|;)\s*(?:uv run|poetry run|pdm run|hatch run|pnpm|npm|npx|yarn|bun|bunx)\b"
 )
@@ -628,6 +631,9 @@ def verdict(problems: list[str], success: str = "") -> Outcome:
 # ---- YAML
 
 
+TOO_DEEP = "nested too deep to read"
+
+
 def as_dict(value: object) -> dict[str, object]:
     """A mapping, or an empty one."""
     return (
@@ -744,24 +750,26 @@ def flow_value(text: str, index: int) -> tuple[object, int]:
             if text[index] == ",":
                 index += 1
                 continue
+            start: int = index
             item, index = flow_value(text, index)
             index = skip_spaces(text, index)
-            if closing == "}":
-                value: object = None
-                if index < len(text) and text[index] == ":":
-                    value, index = flow_value(text, index + 1)
+            pair: bool = index < len(text) and text[index] == ":"
+            value: object = None
+            if pair:
+                value, index = flow_value(text, index + 1)
+            if index == start:
+                index += 1  # a bracket that closes nothing
+            elif closing == "}":
                 mapping[text_of(item)] = value
-            else:
-                items.append(item)
+            else:  # [a: b] holds a mapping of one key
+                items.append({text_of(item): value} if pair else item)
     if text[index] in "\"'":
         return flow_quoted(text, index)
     return flow_plain(text, index)
 
 
-def balanced(text: str) -> bool:
-    """Every bracket of a flow collection is closed."""
-    depth: int = 0
-    quote: str = ""
+def still_open(text: str, depth: int = 0, quote: str = "") -> tuple[int, str]:
+    """How many brackets of a flow collection are open after a line, and the open quote."""
     for char in text:
         if quote:
             quote = "" if char == quote else quote
@@ -771,7 +779,7 @@ def balanced(text: str) -> bool:
             depth += 1
         elif char in "]}":
             depth -= 1
-    return depth <= 0
+    return depth, quote
 
 
 class YamlReader:
@@ -867,13 +875,16 @@ class YamlReader:
         if text[0] in "|>":
             return self.block_scalar(indent=indent)
         if text[0] in "[{":
-            while not balanced(text) and self.pos < len(self.lines):
-                text += " " + strip_comment(self.lines[self.pos].strip())
+            parts = [text]
+            depth, quote = still_open(text)
+            while depth > 0 and self.pos < len(self.lines):
+                parts.append(strip_comment(self.lines[self.pos].strip()))
+                depth, quote = still_open(parts[-1], depth, quote)
                 self.pos += 1
-            return flow_value(text, index=0)[0]
+            return flow_value(" ".join(parts), index=0)[0]
         if text[0] in "\"'":
             return flow_quoted(text, index=0)[0]
-        parts: list[str] = [strip_comment(text)]
+        parts = [strip_comment(text)]
         while self.pos < len(self.lines):
             line: str = self.lines[self.pos]
             stripped: str = line.strip()
@@ -912,8 +923,11 @@ class YamlReader:
 
 
 def parse_yaml(text: str) -> object:
-    """A YAML document, as far as YamlReader understands it."""
-    return YamlReader(text=text).document()
+    """A YAML document, as far as YamlReader understands it; ValueError when it is too deep."""
+    try:
+        return YamlReader(text=text).document()
+    except RecursionError:
+        raise ValueError(TOO_DEEP) from None
 
 
 # ---- TOML
@@ -973,16 +987,15 @@ def toml_fallback(text: str) -> dict[str, object]:
             table = toml_path(root, header[1])
         elif match := TOML_KEY.match(line):
             value: str = match[2]
-            while (
-                value[:1] in {"[", "{"}
-                and value.count("[") > value.count("]")
-                and index < len(lines)
-            ):
-                value += " " + lines[index]
+            rows: list[str] = [value]
+            depth: int = value.count("[") - value.count("]")
+            while value[:1] in {"[", "{"} and depth > 0 and index < len(lines):
+                rows.append(lines[index])
+                depth += rows[-1].count("[") - rows[-1].count("]")
                 index += 1
             keys: list[str] = [key.strip().strip("\"'") for key in match[1].split(".")]
             target: dict[str, object] = toml_path(table, ".".join(keys[:-1]))
-            target[keys[-1]] = toml_value(value)
+            target[keys[-1]] = toml_value(" ".join(rows))
     return root
 
 
@@ -1008,7 +1021,10 @@ def parse_toml(text: str) -> dict[str, object]:
         return {}
     if importlib.util.find_spec("tomllib") is None:
         return toml_fallback(text)
-    return as_dict(importlib.import_module("tomllib").loads(text))
+    try:
+        return as_dict(importlib.import_module("tomllib").loads(text))
+    except RecursionError:
+        raise ValueError(TOO_DEEP) from None
 
 
 def load_toml(text: str) -> dict[str, object]:
@@ -1579,11 +1595,12 @@ def runs_in(node: object) -> list[str]:
 
 def workspace_tasks(line: str) -> list[str]:
     """The scripts a line runs in every package of a monorepo: turbo run lint test gives two."""
-    return [
-        name
-        for groups in WORKSPACE_TASK.findall(line)
-        for name in re.findall(r"\w[\w:.-]*", " ".join(groups))
-    ]
+    found: list[str] = []
+    for part in re.split(r"[;|&]+", line):
+        match: re.Match[str] | None = WORKSPACE_TASK.search(part)
+        words: list[str] = re.split(r"[ ,]+", match[1] or match[2]) if match else []
+        found += itertools.takewhile(re.compile(r"\w[\w:.-]*$").match, words)
+    return found
 
 
 class Repo:
@@ -1700,7 +1717,11 @@ class Repo:
         if not name:
             return None
         if name not in self._yaml:
-            self._yaml[name] = parse_yaml(self.read(name))
+            try:
+                self._yaml[name] = parse_yaml(self.read(name))
+            except ValueError as error:
+                self.unreadable[name] = str(error)
+                self._yaml[name] = None
         return self._yaml[name]
 
     def read_json(self, name: str) -> object:
@@ -1708,7 +1729,7 @@ class Repo:
         text: str = self.read(name)
         try:
             return json.loads(text) if text else None
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             self.unreadable[name] = f"not valid JSON: {error}"
             return None
 
@@ -2197,7 +2218,7 @@ class Repo:
             if name.endswith("/package.json") and "node_modules/" not in name:
                 try:
                     data: object = json.loads(self.read(name))
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue  # often a broken file that a test needs
                 for key, body in as_dict(dig(data, "scripts")).items():
                     found.setdefault(key, []).append(text_of(body))
@@ -2215,10 +2236,15 @@ class Repo:
         lines: list[tuple[str, bool]] = []
         waiting: list[tuple[str, bool]] = [(text, False)]
         seen: set[str] = set()
+        # compiled once: re forgets a pattern when a project has more than 512 commands
+        calls: list[tuple[Command, re.Pattern[str]]] = [
+            (command, re.compile(command.call)) for command in self.commands
+        ]
         while waiting:
             body, held = waiting.pop(0)
             for raw in body.splitlines():
-                line: str = re.sub(r"(?:^|\s)#.*", "", raw).strip()
+                words: list[str] = re.sub(r"(?:^|\s)#.*", "", raw).split()
+                line: str = " ".join(words)[:LONGEST_LINE]
                 if not line:
                     continue
                 locked: bool = held or bool(LOCKED.search(line))
@@ -2233,8 +2259,8 @@ class Repo:
                             (text, locked)
                             for text in self.package_scripts.get(name, [])
                         ]
-                for command in self.commands:
-                    if command.how not in seen and re.search(command.call, line):
+                for command, call in calls:
+                    if command.how not in seen and call.search(line):
                         seen.add(command.how)
                         waiting.append((command.body, locked))
         return lines
@@ -3396,7 +3422,7 @@ def check_tst_01(repo: Repo) -> Outcome:
 def tox_versions(text: str) -> list[str]:
     """The versions of Python in the env_list of tox: py310, py3.{14,13}, py3.{10-14}."""
     match: re.Match[str] | None = re.search(
-        r"^\s*env_?list\s*=(.*(?:\n[ \t]+.*)*)", text, flags=re.MULTILINE
+        r"^[ \t]*env_?list\s*=(.*(?:\n[ \t]+.*)*)", text, flags=re.MULTILINE
     )
     found: set[int] = set()
     for three, group, single in re.findall(
@@ -3409,7 +3435,7 @@ def tox_versions(text: str) -> list[str]:
             ends: list[int] = [
                 int(number) for number in re.findall(r"(?:3\.?)?(\d+)", part)
             ]
-            if ends:
+            if ends and max(ends) <= LAST_MINOR:
                 found.update(range(min(ends), max(ends) + 1))
     return [f"3.{number}" for number in sorted(found)]
 
@@ -6344,6 +6370,7 @@ def run_checks(
                 KeyError,
                 TypeError,
                 AttributeError,
+                RecursionError,
                 subprocess.SubprocessError,
             ) as error:
                 status, detail = manual(f"the check could not run: {error!r}")
@@ -6787,6 +6814,9 @@ def main(argv: list[str] | None = None) -> int:
         if options.json
         else markdown_report(repo, results, hint)
     )
+    # a terminal that cannot show a character gets its number, not an error
+    encoding: str = sys.stdout.encoding or "utf-8"
+    report = report.encode(encoding, "backslashreplace").decode(encoding)
     sys.stdout.write(report if report.endswith("\n") else report + "\n")
     return (
         1
