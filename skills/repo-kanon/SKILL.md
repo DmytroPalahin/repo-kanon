@@ -148,22 +148,36 @@ rules.
 
 ### 3. Plan
 
-Present the plan before any change, ordered `must`, then `should`, then `nice`:
+Present the plan before any change. It opens with its size, because every file is one the user
+will have to keep: how many files it adds and how many it changes. Then one line for each, with
+the failing rule it answers, `must` before `should` before `nice`:
 
-1. **Files to add**, from the templates.
+```text
+This plan adds 3 files and changes 2.
+
++ .github/dependabot.yml     SEC-03  nothing updates your dependencies
++ SECURITY.md                DOC-04  no private way to report a weakness
++ .gitattributes             LAY-03  line endings differ between machines
+~ .github/workflows/ci.yml   CI-09, CI-02, SEC-01  a pull request title can run a command
+~ README.md                  DOC-01  no way to start
+```
+
+1. **Files to add**: from the table of `references/templates.md`, only those that a failing rule
+   of the profile asks for. A file that would be nice to have is offered in a sentence, not
+   added. Say that the user can strike any line, and what a line needs from another.
 2. **Files to change**: what changes in each, and why. A file the user wrote is changed, never
    replaced.
 3. **Settings of GitHub to change**: each value and what it does. These change the repository
    for everyone and some are hard to undo, so they get their own confirmation in step 5.
 4. **Rules left out**, each with its reason: it does not apply, the plan does not offer it, or
    the user prefers another way.
+5. **What only the user can do**: uploading the social preview, a trusted publisher on PyPI or
+   npm, a signing key, notifications.
 
 When a project with a history has more failures than the user wants to fix now, offer the
 baseline: after the changes they agreed to, `audit.py --write-baseline` notes what is left in
 `.kanon.toml`, and CI fails only for what gets worse. It is their decision; name the `must`
 rules it would accept.
-5. **What only the user can do**: uploading the social preview, a trusted publisher on PyPI or
-   npm, a signing key, notifications.
 
 In `audit` mode, stop here and ask whether to apply the plan. In `setup` mode, a request that
 already asks for the setup is the yes for the files: show the plan and go on, and stop only
@@ -177,22 +191,8 @@ requests, or once it will; a repository with no commits yet starts on `main`. Co
 with the user's agreement, in small commits of one topic each, in the convention of the
 repository. Push only when they agree.
 
-Copy the templates to these places, each only when a rule of the chosen profile asks for it
-(`starter` needs neither the rulesets, the issue forms nor `docs/`):
-
-| Template | Destination |
-| --- | --- |
-| `assets/gitignore`, `gitattributes`, `editorconfig` | `.gitignore`, `.gitattributes`, `.editorconfig` |
-| `assets/pre-commit-config.yaml`, `markdownlint-cli2.yaml`, `lychee.toml` | the same names with a leading dot; in core, no pre-commit next to husky, lefthook or simple-git-hooks: add the missing checks to theirs |
-| `assets/Makefile` | `Makefile`; in core, only when the project has no runner of its own (npm scripts, just, tox, nox) |
-| `assets/python/pyproject.toml` | `pyproject.toml`: merged into the existing one |
-| `assets/github/` | `.github/`: workflows, rulesets, issue forms, template of a pull request, CODEOWNERS, Dependabot (not next to Renovate) |
-| `assets/docs/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md` | the root |
-| `assets/docs/ARCHITECTURE.md`, `assets/docs/adr/` | `docs/ARCHITECTURE.md`, `docs/adr/` |
-| `assets/AGENTS.md` | `AGENTS.md`, and a `CLAUDE.md` holding the single line `@AGENTS.md` |
-| `assets/tools/commit_msg.py`, `changelog.py` | `tools/`, unchanged |
-| `scripts/audit.py` | `tools/kanon_audit.py`, unchanged |
-| `assets/kanon.toml` | `.kanon.toml`, with the profile and, under `[skip]`, each rule the user declined and why |
+Copy the templates of the plan to the places that `references/templates.md` gives, and no
+others: it says which rules each one serves, and which belong together.
 
 Then:
 
@@ -319,6 +319,7 @@ the pins and versions current, after a cooldown of a week.
 | `references/ci.md` | CI-01 to CI-14 | the workflows |
 | `references/security.md` | SEC-01 to SEC-12 | pins, Dependabot, dependency review, provenance, publishing, secrets, alerts |
 | `references/github-settings.md` | GH-01 to GH-20 | anything that lives on GitHub rather than in the files |
+| `references/templates.md` | | which rules ask for which template, and where each one goes |
 | `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
 | `references/typescript.md` | | a TypeScript project: pnpm, tsc, ESLint, Prettier, Vitest, npm |
