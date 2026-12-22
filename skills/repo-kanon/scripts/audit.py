@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import configparser
 from dataclasses import dataclass, field, replace
 import datetime as dt
 import fnmatch
@@ -64,7 +65,7 @@ QA-01 should/must core One command per task, listed by `make help`
 QA-02 should/must core `make check` runs what CI runs
 QA-03 should strict The maintenance commands are targets too
 QA-04 should strict A target named anywhere exists
-QA-05 should/must core pre-commit installs the hooks of a commit, of its message and of a push
+QA-05 should/must core The Git hooks a project configures get installed
 QA-06 should/must core The basic hooks read every file
 QA-07 should/must core A hook looks for secrets before a commit is made
 QA-08 should core Configuration files are checked against their schema
@@ -91,7 +92,7 @@ DOC-02 must core A license file GitHub recognises
 DOC-03 should/must core CONTRIBUTING is the manual of the repository
 DOC-04 must core SECURITY.md says how to report a weakness, and what protects the repository
 DOC-05 should core A code of conduct
-DOC-06 should/must core The changelog follows Keep a Changelog
+DOC-06 should/must core A changelog says what each release changes
 DOC-07 should core An issue starts from a form
 DOC-08 should strict Every issue says Problem, Proposal, Done when
 DOC-09 should core A pull request starts from a template
@@ -336,6 +337,28 @@ WORKING_COMMAND = re.compile(
     r"^(?:dev|debug|watch|start|bench|docs?|release|publish)\b"
 )
 NODE_RUNNERS = r"npm|pnpm|yarn|bun|nr"
+# the managers of Git hooks that do in core what pre-commit does
+GIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "pre-push")
+LEFTHOOK_FILES = ("lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml")
+STAGED = re.compile(r"\b(?:lint|nano)-staged\b")
+STAGED_FILE = re.compile(
+    r"^(?:\.lintstagedrc(?:\.\w+)?|(?:lint|nano)-staged\.config\.\w+)$"
+)
+SECRET_SEARCH = re.compile(
+    r"\b(?:gitleaks|trufflehog|detect-secrets|ggshield|secretlint)\b"
+)
+GUIDE = re.compile(r"^(?:(?:docs?|\.github)/(?:[\w-]+/)*)?[\w.-]+\.(?:md|rst|txt)$")
+# a command that takes the version of a tool from the lock file
+LOCKED = re.compile(
+    r"(?:^|&&|;)\s*(?:uv run|poetry run|pdm run|hatch run|pnpm|npm|npx|yarn|bun|bunx)\b"
+)
+# coverage that is measured, and coverage that somebody sees
+MEASURED = re.compile(
+    r"--cov\b|--coverage\b|\bcoverage (?:run|report|xml)\b|\b(?:c8|nyc)\b"
+)
+SHOWN = re.compile(
+    r"GITHUB_STEP_SUMMARY|\bcodecov\b|\bcoveralls|--(?:cov-)?fail-under[= ][1-9]"
+)
 RENOVATE_FILES = (
     "renovate.json",
     "renovate.json5",
@@ -359,6 +382,8 @@ TEST_COMMAND = re.compile(
     r"\b(?:pytest|tox|nox|vitest|jest|mocha|ava|rspec|gotestsum|gradlew?|mvnw?)\b"
     r"|\b(?:npm|pnpm|yarn|bun|deno|vp|go|cargo|hatch|just|make|rake|task|uv run|bundle exec)\b"
     r"[^\n;|&]*?\b(?:test\w*|check|ci|spec|nextest)\b"
+    r"|^\s*[\w-]+ run test\w*\b",
+    flags=re.MULTILINE,
 )
 
 PR_TEMPLATE = re.compile(
@@ -1511,6 +1536,18 @@ class Hook:
         return f"{self.hook_id} {self.entry}"
 
 
+def runs_in(node: object) -> list[str]:
+    """Every `run` of a hook of lefthook: its commands, its jobs and the jobs of a group."""
+    if isinstance(node, list):
+        return [line for item in node for line in runs_in(item)]
+    if not isinstance(node, dict):
+        return []
+    found: list[str] = []
+    for key, value in node.items():
+        found += [text_of(value)] if key == "run" else runs_in(value)
+    return found
+
+
 class Repo:
     """What the checks read: the files, the history and, with --github, GitHub."""
 
@@ -2043,8 +2080,21 @@ class Repo:
 
     @functools.cached_property
     def hooks(self) -> list[Hook]:
-        """Every hook of .pre-commit-config.yaml."""
+        """Every hook of .pre-commit-config.yaml; in core those of husky, lefthook or simple-git-hooks too."""
         found: list[Hook] = []
+        if self.profile != "strict":
+            manager, stages = self.managed_hooks
+            found += [
+                Hook(
+                    source=manager,
+                    hook_id=manager,
+                    entry="\n".join(line for line, _ in self.unfold(command)),
+                    stages=(stage,),
+                    args=(),
+                )
+                for stage, commands in stages.items()
+                for command in commands
+            ]
         for entry in as_list((self.precommit or {}).get("repos")):
             source: str = text_of(as_dict(entry).get("repo"))
             for raw in as_list(as_dict(entry).get("hooks")):
@@ -2061,6 +2111,87 @@ class Repo:
                     )
                 )
         return found
+
+    @functools.cached_property
+    def managed_hooks(self) -> tuple[str, dict[str, list[str]]]:
+        """The manager of Git hooks that is not pre-commit, and the commands of each hook."""
+        husky: dict[str, list[str]] = {
+            stage: self.read(f".husky/{stage}").splitlines()
+            for stage in GIT_HOOKS
+            if f".husky/{stage}" in self.file_set
+        }
+        if husky:
+            return "husky", husky
+        lefthook: str | None = self.has(*LEFTHOOK_FILES)
+        if lefthook:
+            config: dict[str, object] = as_dict(self.yaml(lefthook))
+            return "lefthook", {
+                stage: runs_in(config[stage]) for stage in GIT_HOOKS if stage in config
+            }
+        simple: dict[str, object] = as_dict(
+            self.package_json.get("simple-git-hooks")
+            or self.read_json(".simple-git-hooks.json")
+        )
+        found: dict[str, list[str]] = {
+            stage: [text_of(simple[stage])] for stage in GIT_HOOKS if stage in simple
+        }
+        return ("simple-git-hooks" if found else "", found)
+
+    @functools.cached_property
+    def staged(self) -> str:
+        """What lint-staged runs on the files of a commit."""
+        found: list[str] = [
+            text_of(command)
+            for value in as_dict(self.package_json.get("lint-staged")).values()
+            for command in as_list(value) or [value]
+        ]
+        found += [self.read(name) for name in self.files if STAGED_FILE.match(name)]
+        return "\n".join(found)
+
+    def unfold(self, text: str) -> list[tuple[str, bool]]:
+        """The lines of a script and of all it calls; True when the tools come from the lock file."""
+        lines: list[tuple[str, bool]] = []
+        waiting: list[tuple[str, bool]] = [(text, False)]
+        seen: set[str] = set()
+        while waiting:
+            body, held = waiting.pop(0)
+            for raw in body.splitlines():
+                line: str = re.sub(r"(?:^|\s)#.*", "", raw).strip()
+                if not line:
+                    continue
+                locked: bool = held or bool(LOCKED.search(line))
+                lines.append((line, locked))
+                if STAGED.search(line) and "lint-staged" not in seen:
+                    seen.add("lint-staged")
+                    waiting.append((self.staged, True))
+                for command in self.commands:
+                    if command.how not in seen and re.search(command.call, line):
+                        seen.add(command.how)
+                        waiting.append((command.body, locked))
+        return lines
+
+    @functools.cached_property
+    def checking(self) -> list[tuple[str, bool]]:
+        """What the hooks of another manager and the workflows run, down to the last command."""
+        _, stages = self.managed_hooks
+        uses: list[str] = [
+            text_of(step.get("uses"))
+            for name in self.workflow_files
+            for _, step in steps_of(self.workflow(name))
+        ]
+        texts: list[str] = [line for lines in stages.values() for line in lines]
+        return self.unfold("\n".join(texts + self.run_texts + uses))
+
+    def runs(self, *tools: str) -> bool:
+        """Whether a hook runs one of these tools; in core another manager or CI may do it."""
+        if self.hook(*tools):
+            return True
+        words: re.Pattern[str] = re.compile(rf"\b(?:{'|'.join(tools)})\b")
+        return self.profile != "strict" and any(
+            words.search(line)
+            for line in [hook.entry for hook in self.hooks]
+            + [line for line, _ in self.checking]
+        )
 
     def hook(self, *ids: str) -> Hook | None:
         """The first hook with one of these ids."""
@@ -2813,10 +2944,49 @@ def check_qa_04(repo: Repo) -> Outcome:
     return verdict(sorted(set(unknown)))
 
 
+def hooks_installed(repo: Repo) -> Outcome:
+    """Whether every hook the project configures is installed, whatever manages them."""
+    manager, stages = repo.managed_hooks
+    if repo.precommit is None:
+        needed: dict[str, object] = as_dict(repo.package_json.get("devDependencies"))
+        scripts: str = "\n".join(item.body for item in repo.commands)
+        told: bool = any(
+            re.search(r"\blefthook install\b", repo.read(name))
+            for name in repo.files
+            if manager == "lefthook" and GUIDE.match(name)
+        )
+        # the npm package of lefthook installs the hooks by itself
+        if (
+            re.search(rf"\b{manager}\b", scripts)
+            or told
+            or (manager == "lefthook" and manager in needed)
+        ):
+            return passed(f"{manager}: {', '.join(stages)}")
+        return failed(f"nothing installs the hooks of {manager} (a prepare script)")
+    kinds: list[str] = [
+        text_of(kind)
+        for kind in as_list(repo.precommit.get("default_install_hook_types"))
+    ] or ["pre-commit"]
+    used: set[str] = {stage for hook in repo.hooks for stage in hook.stages}
+    problems: list[str] = [
+        f"default_install_hook_types lacks {kind}, and a hook runs then"
+        for kind in GIT_HOOKS
+        if kind in used and kind not in kinds
+    ]
+    install = re.compile(r"\b(?:pre-commit|prek) install\b")
+    if not any(install.search(item.body) for item in repo.commands) and not any(
+        install.search(repo.read(name)) for name in repo.files if GUIDE.match(name)
+    ):
+        problems.append("no command and no document says `pre-commit install`")
+    return verdict(problems)
+
+
 @check("QA-05")
 def check_qa_05(repo: Repo) -> Outcome:
-    """pre-commit installs three kinds of hooks, from make setup."""
+    """The hooks get installed: in strict three kinds, by pre-commit, from make setup."""
     config: dict[str, object] | None = repo.precommit
+    if repo.profile != "strict" and (config is not None or repo.managed_hooks[0]):
+        return hooks_installed(repo=repo)
     if config is None:
         return failed(".pre-commit-config.yaml is missing")
     kinds: list[str] = [
@@ -2860,6 +3030,11 @@ BASIC_HOOKS = (
 def check_qa_06(repo: Repo) -> Outcome:
     """The hooks of pre-commit-hooks are on, with their arguments."""
     if repo.precommit is None:
+        if repo.profile != "strict" and repo.managed_hooks[0]:
+            return manual(
+                f"{repo.managed_hooks[0]} runs the hooks: see that one stops a conflict "
+                "marker, a large file and a private key"
+            )
         return failed(".pre-commit-config.yaml is missing")
     needed: list[str] = list(BASIC_HOOKS)
     needed += (
@@ -2894,6 +3069,10 @@ def check_qa_07(repo: Repo) -> Outcome:
         "detect-secrets",
         "ggshield",
     )
+    if hook is None and repo.profile != "strict":
+        hook = next(
+            (item for item in repo.hooks if SECRET_SEARCH.search(item.text)), None
+        )
     return (
         passed(hook.hook_id)
         if hook
@@ -2927,9 +3106,9 @@ def check_qa_09(repo: Repo) -> Outcome:
     if not repo.workflow_files:
         return skipped("no workflow")
     problems: list[str] = []
-    if repo.hook("actionlint", "actionlint-docker", "actionlint-system") is None:
+    if not repo.runs("actionlint", "actionlint-docker", "actionlint-system"):
         problems.append("no actionlint hook")
-    if repo.hook("zizmor") is None:
+    if not repo.runs("zizmor", "zizmor-action"):
         problems.append("no zizmor hook")
     note: str = (
         ""
@@ -2950,7 +3129,7 @@ def check_qa_10(repo: Repo) -> Outcome:
     ]
     if not scripts:
         return skipped("no shell script")
-    if repo.hook("shellcheck") is None:
+    if not repo.runs("shellcheck"):
         return failed(f"no shellcheck hook for {listing(scripts)}")
     return passed(f"{len(scripts)} script(s)")
 
@@ -2966,10 +3145,7 @@ def check_qa_11(repo: Repo) -> Outcome:
         ".markdownlint.json",
     )
     problems: list[str] = [] if config else ["no .markdownlint-cli2.yaml"]
-    if (
-        repo.hook("markdownlint-cli2", "markdownlint", "markdownlint-cli2-docker")
-        is None
-    ):
+    if not repo.runs("markdownlint-cli2", "markdownlint", "markdownlint-cli2-docker"):
         problems.append("no markdownlint-cli2 hook")
     return verdict(problems)
 
@@ -2981,9 +3157,9 @@ TOOL_ROLES: dict[str, dict[str, str]] = {
         "type checker": r"^(ty|mypy|pyright|basedpyright)\b|\bty check\b|\bmypy\b|\bpyright\b",
     },
     "node": {
-        "formatter": r"prettier|biome",
-        "linter": r"eslint|biome|oxlint",
-        "type checker": r"\btsc\b|vue-tsc",
+        "formatter": r"prettier|biome|oxfmt|dprint|\bxo\b",
+        "linter": r"eslint|biome|oxlint|\bxo\b",
+        "type checker": r"\btsc\b|vue-tsc|\btsgo\b",
     },
 }
 THROUGH_LOCK = re.compile(
@@ -2997,13 +3173,30 @@ def check_qa_12(repo: Repo) -> Outcome:
     if not repo.holds_code:
         return skipped("no code: no manifest")
     problems: list[str] = []
+    typed: bool = any(name.endswith((".ts", ".tsx", ".mts")) for name in repo.files)
     for stack in ("python", "node"):
         if not getattr(repo, stack):
             continue
         for role, pattern in TOOL_ROLES[stack].items():
             matching: list[Hook] = [
-                hook for hook in repo.hooks if re.search(pattern, hook.text)
+                hook
+                for hook in repo.hooks
+                if hook.source != repo.managed_hooks[0]
+                and re.search(pattern, hook.text)
             ]
+            if not matching and repo.profile != "strict":
+                if role == "type checker" and stack == "node" and not typed:
+                    continue
+                # another manager of hooks, or CI, runs the tool of the project
+                elsewhere: list[bool] = [
+                    locked or stack == "node"
+                    for line, locked in repo.checking
+                    if re.search(pattern, line)
+                ]
+                if elsewhere:
+                    if not any(elsewhere):
+                        problems.append(f"the {role} does not run from the lock file")
+                    continue
             if not matching:
                 problems.append(f"no {role} hook ({stack})")
             problems.extend(
@@ -3024,7 +3217,15 @@ def check_qa_13(repo: Repo) -> Outcome:
     """The hook of the tests runs before a push only."""
     if not (repo.holds_code or repo.test_files):
         return skipped("no code and no tests")
-    hooks: list[Hook] = [hook for hook in repo.hooks if TEST_HOOK.search(hook.text)]
+    # `vitest related` runs the tests of the files of a commit only: it is quick
+    hooks: list[Hook] = [
+        hook
+        for hook in repo.hooks
+        if any(
+            TEST_HOOK.search(line) and " related" not in line
+            for line in hook.text.splitlines()
+        )
+    ]
     if not hooks:
         return failed("no hook runs the tests before a push")
     wrong: list[str] = [hook.hook_id for hook in hooks if hook.stages != ("pre-push",)]
@@ -3102,15 +3303,51 @@ def check_tst_01(repo: Repo) -> Outcome:
     )
 
 
+def branches_measured(repo: Repo) -> bool:
+    """Whether coverage.py counts the branches, wherever it is configured."""
+    if dig(repo.pyproject, "tool", "coverage", "run", "branch") is True:
+        return True
+    if any(re.search(r"--(?:cov-)?branch\b", line) for line, _ in repo.checking):
+        return True
+    for name, section in (
+        (".coveragerc", "run"),
+        ("setup.cfg", "coverage:run"),
+        ("tox.ini", "coverage:run"),
+    ):
+        config = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            config.read_string(repo.read(repo.has(name)))
+            if config.getboolean(section, "branch", fallback=False):
+                return True
+        except (configparser.Error, ValueError):
+            continue
+    return False
+
+
+def coverage_known(repo: Repo) -> Outcome:
+    """In core: a command or CI measures the coverage, and somebody sees it."""
+    lines: list[str] = [line for line, _ in repo.checking]
+    problems: list[str] = []
+    if repo.offered("coverage") is None and not any(map(MEASURED.search, lines)):
+        problems.append("no command measures the coverage")
+    elif not any(map(SHOWN.search, lines)):
+        problems.append(
+            "CI does not show the coverage: a summary of the run, Codecov, a threshold"
+        )
+    if repo.python and not problems and not branches_measured(repo=repo):
+        problems.append("the coverage does not count branches (branch = true)")
+    return verdict(problems)
+
+
 @check("TST-02")
 def check_tst_02(repo: Repo) -> Outcome:
     """Coverage of branches is measured, and CI writes it into the summary of the run."""
     if not repo.holds_code:
         return skipped("no code: no manifest")
+    if repo.profile != "strict":
+        return coverage_known(repo=repo)
     problems: list[str] = []
-    if "coverage" not in repo.makefile.targets and (
-        repo.profile == "strict" or repo.offered("coverage") is None
-    ):
+    if "coverage" not in repo.makefile.targets:
         problems.append("no target coverage")
     if "GITHUB_STEP_SUMMARY" not in repo.ci_commands:
         problems.append("CI does not write the coverage into the summary of the run")
@@ -3532,9 +3769,32 @@ def check_doc_05(repo: Repo) -> Outcome:
     return passed(where)
 
 
+def notes_on_github(repo: Repo) -> Outcome:
+    """In core, without a changelog: the releases of GitHub may hold the notes."""
+    missing: Outcome = failed("CHANGELOG.md is missing")
+    if repo.github is None:
+        return (
+            manual("no CHANGELOG.md: are the notes in the releases of GitHub? --github")
+            if repo.makes_releases
+            else missing
+        )
+    status, data = repo.github.get("releases?per_page=10")
+    if status != OK:
+        return unanswered("releases", status, data)
+    releases: list[dict[str, object]] = [
+        as_dict(item) for item in as_list(data) if not as_dict(item).get("draft")
+    ]
+    if not releases:
+        return missing
+    tag: str = text_of(releases[0].get("tag_name"))
+    if text_of(releases[0].get("body")).strip():
+        return passed(f"the notes are in the releases of GitHub, the latest is {tag}")
+    return failed(f"no CHANGELOG.md, and the release {tag} has no notes")
+
+
 @check("DOC-06")
 def check_doc_06(repo: Repo) -> Outcome:
-    """The changelog follows Keep a Changelog, and a hook or CI validates it."""
+    """Each release has its notes; in strict in the form of Keep a Changelog, checked by a tool."""
     name: str | None = repo.changelog
     if name is None:
         parts: list[str] = [
@@ -3546,9 +3806,20 @@ def check_doc_06(repo: Repo) -> Outcome:
         ]
         if parts:
             return manual(f"each package keeps its own, read them: {listing(parts)}")
-        return failed("CHANGELOG.md is missing")
+        return (
+            failed("CHANGELOG.md is missing")
+            if repo.profile == "strict"
+            else notes_on_github(repo=repo)
+        )
     if not name.lower().endswith(".md"):
         return manual(f"{name} is not Markdown: read its format by hand")
+    if repo.profile != "strict" and "keepachangelog.com" not in repo.read(name):
+        return (
+            passed(f"{name}, {len(repo.released)} release(s)")
+            if repo.released
+            or re.search(r"(?i)^#+ .*\bunreleased\b", repo.read(name), re.MULTILINE)
+            else failed(f"{name} names no version")
+        )
     problems: list[str] = changelog_problems(text=repo.read(name))
     checked: bool = (
         any("changelog" in hook.text.lower() for hook in repo.hooks)
@@ -4367,7 +4638,7 @@ def check_ci_01(repo: Repo) -> Outcome:
     branches: list[str] = [text_of(item) for item in as_list(push.get("branches"))]
     if "push" not in on or (branches and repo.branch not in branches):
         problems.append(f"{name} does not run on pushes to {repo.branch}")
-    if "workflow_dispatch" not in on:
+    if "workflow_dispatch" not in on and repo.profile == "strict":
         problems.append(f"{name} cannot be started by hand (workflow_dispatch)")
     return verdict(problems, name)
 

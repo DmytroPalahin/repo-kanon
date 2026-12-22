@@ -163,7 +163,7 @@ Copy the templates to these places:
 | Template | Destination |
 | --- | --- |
 | `assets/gitignore`, `gitattributes`, `editorconfig` | `.gitignore`, `.gitattributes`, `.editorconfig` |
-| `assets/pre-commit-config.yaml`, `markdownlint-cli2.yaml`, `lychee.toml` | the same names with a leading dot |
+| `assets/pre-commit-config.yaml`, `markdownlint-cli2.yaml`, `lychee.toml` | the same names with a leading dot; in core, no pre-commit next to husky, lefthook or simple-git-hooks: add the missing checks to theirs |
 | `assets/Makefile` | `Makefile`; in core, only when the project has no runner of its own (npm scripts, just, tox, nox) |
 | `assets/python/pyproject.toml` | `pyproject.toml`: merged into the existing one |
 | `assets/github/` | `.github/`: workflows, rulesets, issue forms, template of a pull request, CODEOWNERS, Dependabot (not next to Renovate) |

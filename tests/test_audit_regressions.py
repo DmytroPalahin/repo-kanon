@@ -68,7 +68,11 @@ def test_qa_05_expands_the_make_variables_of_the_setup_recipe(
     result, detail = outcome(root, "QA-05")
     assert result == status, detail
     if status == "fail":
-        assert "`make setup` does not run `pre-commit install" in detail
+        assert detail == "no command and no document says `pre-commit install`"
+        assert (
+            "`make setup` does not run `pre-commit install"
+            in outcome(root, "QA-05", profile="strict")[1]
+        )
 
 
 # --------------------------------------------------------------------------- CI-08

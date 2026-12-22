@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `core` keeps the level `must` for 18 rules that guard against real harm, where it had 40; the other 22 are
   `should`. So `--fail-on must` fails for less in `core`. In `strict` every rule keeps its level.
+- In `core` the audit accepts more tools that do the same job: husky, lefthook, simple-git-hooks and
+  `lint-staged` for the hooks (QA-05, QA-07, QA-12, QA-13), a job of CI for a linter (QA-09 to QA-12), Codecov,
+  Coveralls or a threshold for the coverage (TST-02), and a changelog of any form or the notes of GitHub
+  Releases (DOC-06). The skill adds no second tool next to one of these. `strict` asks for what it did.
+- CI-01 asks for `workflow_dispatch` in `strict` only.
+
+### Fixed
+
+- QA-05 no longer fails pre-commit for the kinds of hooks that no hook of the project uses, in `core`.
+- The workflow of CI is found when it runs the tests with a package manager the audit does not know.
+- QA-12 asks a project in plain JavaScript for no type checker, in `core`.
 
 ## [0.1.3] - 2026-12-22
 

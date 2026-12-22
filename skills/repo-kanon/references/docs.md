@@ -39,12 +39,12 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 - **Check:** `CODE_OF_CONDUCT.md` exists and names a contact. The one of the repository `.github` of the owner counts: GitHub shows it for every repository without its own.
 - **Fix:** Add the Contributor Covenant with the contact of the maintainer.
 
-## DOC-06 · The changelog follows Keep a Changelog
+## DOC-06 · A changelog says what each release changes
 
 - **Level:** should (must in strict) · **Profile:** core
-- **Why:** The notes of a release are cut from it by a tool: a heading out of format gives an empty release.
-- **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI. A changelog with another name (`CHANGES.md`, `HISTORY.md`, `RELEASE-NOTES.md`) is read as well; when each package of a monorepo keeps its own, a person reads them.
-- **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference. Keep the name and the past entries of a changelog that exists: only new sections take the new form.
+- **Why:** Whoever updates wants to know what breaks. One form lets a tool cut the notes of a release from the file: a heading out of format gives an empty release.
+- **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI. In `core`, a changelog in a form of its own is fine when its headings name the versions, unless it says that it follows Keep a Changelog, and so are the notes of the releases on GitHub (`--github`). A changelog with another name (`CHANGES.md`, `HISTORY.md`, `RELEASE-NOTES.md`) is read as well; when each package of a monorepo keeps its own, a person reads them.
+- **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference. Keep the name and the past entries of a changelog that exists: only new sections take the new form. Do not add a file next to notes that GitHub Releases already holds.
 
 ## DOC-07 · An issue starts from a form
 
