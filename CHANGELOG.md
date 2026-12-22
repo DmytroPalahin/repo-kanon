@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-21
+
 ### Added
 
 - The tooling of the repository: a Python environment locked with uv, the pre-commit hooks, the
@@ -36,4 +38,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   request, no open security alert; and the guide `references/presentation.md`, with a template
   of `SUPPORT.md`.
 
-[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/commits/main
+[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/DmytroPalahin/repo-kanon/releases/tag/v0.1.0
