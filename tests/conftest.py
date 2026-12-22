@@ -65,6 +65,8 @@ def hermetic(tmp_path_factory):
             patch.delenv(name, raising=False)
         patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        # ~/.config/git/ignore counts even without a configuration
+        patch.setenv("XDG_CONFIG_HOME", str(base / "no-config"))
         # a folder of a test that is not a repository is not part of one above it
         patch.setenv("GIT_CEILING_DIRECTORIES", str(base))
         patch.setattr(shutil, "which", hidden_which)
