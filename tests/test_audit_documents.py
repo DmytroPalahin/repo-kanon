@@ -237,7 +237,9 @@ def test_released_versions_reads_the_usual_headings(text, versions):
     ("text", "status"),
     [
         ("Write to security@demo.test.\n", "pass"),
-        ("Contact the maintainer by email.\n", "pass"),
+        ("security [at] demo.test\n", "pass"),
+        ("Contact [the maintainer](https://demo.test) via email.\n", "pass"),
+        ("This page is not an e-mail address.\n", "fail"),
         ("https://github.com/owner/demo/security/advisories/new\n", "pass"),
         ("https://hackerone.com/demo\n", "pass"),
         ("We take security seriously. Open an issue.\n", "fail"),

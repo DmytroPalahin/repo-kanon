@@ -1,12 +1,10 @@
 """Audit a repository against the rules of repo-kanon. It reads, and writes only its baseline.
 
     python3 audit.py [PATH] [--profile starter|core|strict] [--github [OWNER/REPO]]
-                     [--only SECTIONS,RULES] [--skip RULES] [--exclude GLOBS]
-                     [--commits-since REV] [--json] [--fail-on none|must|should|nice]
-                     [--write-baseline]
 
-It reads the files of the repository, its Git history and, with --github, the settings of the
-repository through `gh api` (GET requests and one GraphQL query). Each rule gets a status:
+`--help` lists every option. It reads the files of the repository, its Git history and, with
+--github, its settings through `gh api` (GET requests and one GraphQL query). Each rule gets a
+status:
 
     pass    the repository follows the rule
     fail    it does not, and the detail says what is missing
@@ -352,6 +350,17 @@ LEFTHOOK_FILES = ("lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.y
 LAST_MINOR = 99  # of Python 3, in a range of tox
 COMMAND_NAME = re.compile(r"[\w:.@/+-]{1,80}")
 LONGEST_LINE = 2000  # of a script: what follows says nothing about its commands
+# the part of a line that names a tool and does not run it: it installs or prints
+IDLE = re.compile(
+    r"(?:^|(?<=[;|&]))\s*(?:sudo )?(?:(?:echo|printf)\b(?:[^;|&>$`]|\$(?!\())*"
+    r"|(?:python[\d.]* -m )?(?:pip[\dx.]*|uv(?: tool| pip)?|poetry|pdm|conda|apt(?:-get)?|brew"
+    r"|npm|pnpm|yarn(?: global)?|bun|cargo|go|gem)(?: -\S+)* (?:install|add|i|get)\b[^;|&]*)"
+)
+# a line of a husky hook that does nothing
+IDLE_HOOK = re.compile(r"\s*(?:#.*|\. .*husky\.sh.*)?$")
+SKIPS_PYTHON = re.compile(
+    r"skip[_-]missing[_-]interpreters(?!\s*[= ]\s*false)|\btox\b.* -s\b", re.IGNORECASE
+)
 STAGED = re.compile(r"\b(?:lint|nano)-staged\b")
 STAGED_FILE = re.compile(
     r"^(?:\.lintstagedrc(?:\.\w+)?|(?:lint|nano)-staged\.config\.\w+)$"
@@ -541,13 +550,21 @@ RULES: list[Rule] = load_rules()
 CHECKS: dict[str, CheckFn] = {}
 
 
-def check(rule_id: str, *, workflows: bool = False) -> Callable[[CheckFn], CheckFn]:
-    """Register the function that checks a rule, which may apply only to a repository with workflows."""
+# a rule does not apply to a repository that lacks what it is about
+NEEDS: dict[str, str] = {
+    "workflow_files": "no workflow",
+    "makes_releases": "the project makes no release",
+    "holds_code": "no code: no manifest",
+}
+
+
+def check(rule_id: str, needs: str = "") -> Callable[[CheckFn], CheckFn]:
+    """Register the function that checks a rule, and what a repository needs for it to apply."""
 
     def register(function: CheckFn) -> CheckFn:
         CHECKS[rule_id] = lambda repo: (
-            skipped("no workflow")
-            if workflows and not repo.workflow_files
+            skipped(NEEDS[needs])
+            if needs and not getattr(repo, needs)
             else function(repo)
         )
         return function
@@ -1598,7 +1615,7 @@ def runs_in(node: object) -> list[str]:
     """Every `run` of a hook of lefthook: its commands, its jobs and the jobs of a group."""
     if isinstance(node, list):
         return [line for item in node for line in runs_in(item)]
-    if not isinstance(node, dict):
+    if not isinstance(node, dict) or text_of(node.get("skip")) == "true":
         return []
     found: list[str] = []
     for key, value in node.items():
@@ -2181,24 +2198,30 @@ class Repo:
     def managed_hooks(self) -> tuple[str, dict[str, list[str]]]:
         """The manager of Git hooks that is not pre-commit, and the commands of each hook."""
         husky: dict[str, list[str]] = {
-            stage: self.read(f".husky/{stage}").splitlines()
+            stage: lines
             for stage in GIT_HOOKS
             if f".husky/{stage}" in self.file_set
+            and (lines := self.read(f".husky/{stage}").splitlines())
+            and not all(map(IDLE_HOOK.match, lines))
         }
         if husky:
             return "husky", husky
         lefthook: str | None = self.has(*LEFTHOOK_FILES)
         if lefthook:
             config: dict[str, object] = as_dict(self.yaml(lefthook))
-            return "lefthook", {
-                stage: runs_in(config[stage]) for stage in GIT_HOOKS if stage in config
+            held: dict[str, list[str]] = {
+                stage: runs_in(config[stage])
+                for stage in GIT_HOOKS
+                if runs_in(config.get(stage)) or dig(config, stage, "scripts")
             }
+            if held or config.get("extends") or config.get("remotes"):
+                return "lefthook", held
         simple: dict[str, object] = as_dict(
             self.package_json.get("simple-git-hooks")
             or self.read_json(".simple-git-hooks.json")
         )
         found: dict[str, list[str]] = {
-            stage: [text_of(simple[stage])] for stage in GIT_HOOKS if stage in simple
+            stage: [text_of(simple[stage])] for stage in GIT_HOOKS if simple.get(stage)
         }
         return ("simple-git-hooks" if found else "", found)
 
@@ -2245,12 +2268,13 @@ class Repo:
         ]
         while waiting:
             body, held = waiting.pop(0)
-            for raw in body.splitlines():
+            for raw in re.sub(r"\\\r?\n", " ", body).splitlines():
                 words: list[str] = re.sub(r"(?:^|\s)#.*", "", raw).split()
                 line: str = " ".join(words)[:LONGEST_LINE]
                 if not line:
                     continue
                 locked: bool = held or bool(LOCKED.search(line))
+                line = IDLE.sub("", line)
                 lines.append((line, locked))
                 if STAGED.search(line) and "lint-staged" not in seen:
                     seen.add("lint-staged")
@@ -2766,11 +2790,9 @@ ARCHITECTURE_PARTS: dict[str, str] = {
 }
 
 
-@check("LAY-08")
+@check("LAY-08", "holds_code")
 def check_lay_08(repo: Repo) -> Outcome:
     """docs/ARCHITECTURE.md exists and has its parts."""
-    if not repo.holds_code:
-        return skipped("no code: no manifest")
     text: str = repo.read("docs/ARCHITECTURE.md")
     if not text:
         return failed("docs/ARCHITECTURE.md is missing")
@@ -2816,11 +2838,9 @@ def check_lay_09(repo: Repo) -> Outcome:
     return verdict(problems, f"{len(records)} record(s)")
 
 
-@check("LAY-10")
+@check("LAY-10", "holds_code")
 def check_lay_10(repo: Repo) -> Outcome:
     """A test reads the imports and keeps the layers apart."""
-    if not repo.holds_code:
-        return skipped("no code: no manifest")
     pattern = re.compile(
         r"ast\.ImportFrom|importlinter|import-linter|dependency-cruiser|eslint-plugin-boundaries"
     )
@@ -3205,7 +3225,7 @@ def check_qa_08(repo: Repo) -> Outcome:
     return verdict([f"no hook {', '.join(missing)}"] if missing else [])
 
 
-@check("QA-09", workflows=True)
+@check("QA-09", "workflow_files")
 def check_qa_09(repo: Repo) -> Outcome:
     """actionlint and zizmor read the workflows."""
     problems: list[str] = []
@@ -3270,11 +3290,9 @@ THROUGH_LOCK = re.compile(
 )
 
 
-@check("QA-12")
+@check("QA-12", "holds_code")
 def check_qa_12(repo: Repo) -> Outcome:
     """A formatter, a linter and a type checker run as local hooks, through the package manager."""
-    if not repo.holds_code:
-        return skipped("no code: no manifest")
     problems: list[str] = []
     typed: bool = any(name.endswith((".ts", ".tsx", ".mts")) for name in repo.files)
     for stack in ("python", "node"):
@@ -3365,7 +3383,8 @@ def check_qa_14(repo: Repo) -> Outcome:
     ruff: dict[str, object] = as_dict(dig(repo.pyproject, "tool", "ruff")) or load_toml(
         repo.read(repo.has("ruff.toml", ".ruff.toml"))
     )
-    if repo.python and (ruff or repo.runs("ruff")):
+    hooks: str = "\n".join(hook.text for hook in repo.hooks)
+    if repo.python and (ruff or "ruff" in hooks or repo.runs("ruff")):
         select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
             ruff.get("select")
         )
@@ -3378,7 +3397,7 @@ def check_qa_14(repo: Repo) -> Outcome:
     by_default: bool = repo.profile != "strict" and bool(flat)
     if (
         repo.node
-        and (flat or "eslint" in configs or repo.runs("eslint"))
+        and (flat or "eslint" in configs + hooks or repo.runs("eslint"))
         and not by_default
         and not re.search(
             r"reportUnusedDisableDirectives|report-unused-disable-directives|biome",
@@ -3392,11 +3411,9 @@ def check_qa_14(repo: Repo) -> Outcome:
 # ---- tests
 
 
-@check("TST-01")
+@check("TST-01", "holds_code")
 def check_tst_01(repo: Repo) -> Outcome:
     """One command runs a suite that exists: make test, or the one of another runner in core."""
-    if not repo.holds_code:
-        return skipped("no code: no manifest")
     problems: list[str] = []
     how: str = "make test"
     if "test" not in repo.makefile.targets:
@@ -3477,11 +3494,9 @@ def coverage_known(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-@check("TST-02")
+@check("TST-02", "holds_code")
 def check_tst_02(repo: Repo) -> Outcome:
     """Coverage of branches is measured, and CI writes it into the summary of the run."""
-    if not repo.holds_code:
-        return skipped("no code: no manifest")
     if repo.profile != "strict":
         return coverage_known(repo)
     problems: list[str] = []
@@ -3539,6 +3554,11 @@ def check_tst_03(repo: Repo) -> Outcome:
     found: tuple[list[str], dict[str, object]] | None = matrix_versions(repo)
     if found is None:
         by_tox: list[str] = tox_versions(repo.tox) if repo.profile != "strict" else []
+        lines: list[str] = [repo.tox, *(line for line, _ in repo.checking)]
+        if lowest[1] in by_tox and any(map(SKIPS_PYTHON.search, lines)):
+            return manual(
+                f"tox may skip Python {lowest[1]}: see that a run of CI tested it"
+            )
         if lowest[1] in by_tox:
             return passed(f"tox tests {', '.join(by_tox)}")
         return failed(
@@ -3885,7 +3905,7 @@ def check_doc_03(repo: Repo) -> Outcome:
 
 PRIVATE_REPORT = (
     r"security/advisories|privately|private (?:vulnerability )?report|@[\w-]+\.\w+"
-    r"|\be-?mail\b|hackerone\.com|bugcrowd\.com|huntr\.|tidelift\.com/security"
+    r"|\bat\b[\])]|\b(?:by|via) e-?mail\b|hackerone\.com|bugcrowd\.com|huntr\.|tidelift\.com/security"
 )
 
 
@@ -3898,7 +3918,7 @@ def check_doc_04(repo: Repo) -> Outcome:
     parts: dict[str, str] = {
         "the scope": r"scope",
         "the supported versions": r"supported",
-        "a private way to report": PRIVATE_REPORT,
+        "a private way to report": r"security/advisories/new|privately|@[\w-]+\.\w+",
         "the delay of the first answer": r"within\s+(a|an|one|two|three|\d+)\s+\w*\s*(hour|day|week|business)",
         "how the repository is protected": r"protect",
     }
@@ -4555,11 +4575,9 @@ def repeated_versions(repo: Repo) -> list[str]:
     ]
 
 
-@check("FLOW-10")
+@check("FLOW-10", "makes_releases")
 def check_flow_10(repo: Repo) -> Outcome:
     """One version, in one place: the manifest of a package, else the tag."""
-    if not repo.makes_releases:
-        return skipped("the project makes no release")
     name: str = repo.changelog or "a changelog"
     latest: str = repo.released[0] if repo.released else ""
     tag: str = latest_tag(repo)
@@ -4606,11 +4624,9 @@ def check_flow_10(repo: Repo) -> Outcome:
     return verdict(problems, note)
 
 
-@check("FLOW-11")
+@check("FLOW-11", "makes_releases")
 def check_flow_11(repo: Repo) -> Outcome:
     """make release-check exists and the release workflow runs it before it builds."""
-    if not repo.makes_releases:
-        return skipped("the project makes no release")
     problems: list[str] = (
         [] if "release-check" in repo.makefile.targets else ["no target release-check"]
     )
@@ -4653,11 +4669,9 @@ def tag_ruleset_problems(repo: Repo) -> list[str]:
     return problems
 
 
-@check("FLOW-12")
+@check("FLOW-12", "makes_releases")
 def check_flow_12(repo: Repo) -> Outcome:
     """The tags of releases are protected by a ruleset."""
-    if not repo.makes_releases:
-        return skipped("the project makes no release")
     return verdict(tag_ruleset_problems(repo))
 
 
@@ -4831,7 +4845,7 @@ def permission_problems(repo: Repo) -> list[str]:
     return problems
 
 
-@check("CI-02", workflows=True)
+@check("CI-02", "workflow_files")
 def check_ci_02(repo: Repo) -> Outcome:
     """The token can do nothing, or only read, unless a job asks for more."""
     return verdict(permission_problems(repo))
@@ -4847,13 +4861,13 @@ def timeout_problems(repo: Repo) -> list[str]:
     ]
 
 
-@check("CI-03", workflows=True)
+@check("CI-03", "workflow_files")
 def check_ci_03(repo: Repo) -> Outcome:
     """Every job has a time limit."""
     return verdict(timeout_problems(repo))
 
 
-@check("CI-04", workflows=True)
+@check("CI-04", "workflow_files")
 def check_ci_04(repo: Repo) -> Outcome:
     """Every checkout sets persist-credentials: false."""
     problems: list[str] = [
@@ -4861,7 +4875,7 @@ def check_ci_04(repo: Repo) -> Outcome:
         for name in repo.workflow_files
         for job, step in steps_of(repo.workflow(name))
         if text_of(step.get("uses")).startswith("actions/checkout@")
-        and text_of(as_dict(step.get("with")).get("persist-credentials")) != "false"
+        and text_of(dig(step, "with", "persist-credentials")) != "false"
     ]
     return verdict(problems, about="checkout keeps the token: ")
 
@@ -4975,7 +4989,7 @@ def check_ci_08(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-@check("CI-09", workflows=True)
+@check("CI-09", "workflow_files")
 def check_ci_09(repo: Repo) -> Outcome:
     """No run step pastes a value of the event into the script."""
     problems: list[str] = [
@@ -4983,7 +4997,7 @@ def check_ci_09(repo: Repo) -> Outcome:
         for name in repo.workflow_files
         for job, step in steps_of(repo.workflow(name))
         if INJECTION.search(
-            text_of(step.get("run")) + text_of(as_dict(step.get("with")).get("script"))
+            text_of(step.get("run")) + text_of(dig(step, "with", "script"))
         )
     ]
     return verdict(problems, about="a value of the event in a script: ")
@@ -5011,7 +5025,7 @@ def fork_checkouts(workflow: dict[str, object]) -> list[str]:
     return found
 
 
-@check("CI-10", workflows=True)
+@check("CI-10", "workflow_files")
 def check_ci_10(repo: Repo) -> Outcome:
     """No privileged trigger fetches the code of a pull request; strict has no pull_request_target."""
     problems: list[str] = []
@@ -5056,9 +5070,7 @@ def release_problems(repo: Repo) -> list[str]:
     workflow: dict[str, object] = repo.workflow(name)
     on: dict[str, object] = triggers(workflow)
     problems: list[str] = []
-    tags: list[str] = [
-        text_of(tag) for tag in as_list(as_dict(on.get("push")).get("tags"))
-    ]
+    tags: list[str] = [text_of(tag) for tag in as_list(dig(on, "push", "tags"))]
     if not tags or any(not tag.startswith("v") for tag in tags) or set(on) - {"push"}:
         problems.append(f"{name} does not run on version tags only")
     jobs: dict[str, dict[str, object]] = jobs_of(workflow)
@@ -5110,11 +5122,9 @@ def release_problems(repo: Repo) -> list[str]:
     return problems
 
 
-@check("CI-11")
+@check("CI-11", "makes_releases")
 def check_ci_11(repo: Repo) -> Outcome:
     """The release runs on a version tag, after CI, checks the tag, uses no cache and attests."""
-    if not repo.makes_releases:
-        return skipped("the project makes no release")
     if not repo.release_workflow:
         return failed("no release workflow")
     return verdict(release_problems(repo), repo.release_workflow)
@@ -5235,7 +5245,7 @@ def unpinned_actions(repo: Repo) -> list[str]:
     return problems
 
 
-@check("SEC-01", workflows=True)
+@check("SEC-01", "workflow_files")
 def check_sec_01(repo: Repo) -> Outcome:
     """Every action is pinned to a commit hash, its version in a comment."""
     problems: list[str] = unpinned_actions(repo)
@@ -5246,7 +5256,7 @@ def check_sec_01(repo: Repo) -> Outcome:
     )
 
 
-@check("SEC-02", workflows=True)
+@check("SEC-02", "workflow_files")
 def check_sec_02(repo: Repo) -> Outcome:
     """The workflows are locked with gh actions-lock."""
     if not repo.has(".github/workflows/actions.lock"):
@@ -5780,11 +5790,9 @@ def check_gh_04(repo: Repo) -> Outcome:
     )
 
 
-@check("GH-05")
+@check("GH-05", "makes_releases")
 def check_gh_05(repo: Repo) -> Outcome:
     """release-tags.json protects the tags v*, and GitHub applies it."""
-    if not repo.makes_releases:
-        return skipped("the project makes no release")
     return ruleset_outcome(
         repo,
         name=".github/rulesets/release-tags.json",
@@ -5902,7 +5910,7 @@ def check_gh_10(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-@check("GH-11", workflows=True)
+@check("GH-11", "workflow_files")
 def check_gh_11(repo: Repo) -> Outcome:
     """GitHub refuses an action that is not pinned to a commit."""
     return enabled_setting(
@@ -5964,11 +5972,9 @@ def check_gh_13(repo: Repo) -> Outcome:
     return failed(f"no active policy restricts the events to {', '.join(sorted(used))}")
 
 
-@check("GH-14")
+@check("GH-14", "makes_releases")
 def check_gh_14(repo: Repo) -> Outcome:
     """Releases are immutable."""
-    if not repo.makes_releases:
-        return skipped("the project makes no release")
     return enabled_setting(
         repo, "immutable-releases", "enabled", expected=True, what="immutable releases"
     )
