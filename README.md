@@ -166,7 +166,7 @@ A skill runs with your rights, so look before you install one, this one too:
 | --- | --- | --- | --- |
 | **Runs** | `git`; `gitleaks` when you have it; `gh` with `--github`. Never the code of your project | `git ls-remote` | the commands of the plan you agreed to: `make setup`, `make check`, `gh` |
 | **Reaches** | nothing; with `--github`, the API of GitHub through your own `gh`, only to read | github.com: the tags of the actions you use | GitHub, PyPI or npm to see whether a name is free, and what your own tools download |
-| **Writes** | nothing | the workflow files you name; nothing with `--check` | the files of the plan |
+| **Writes** | nothing; with `--write-baseline`, the table `[baseline]` of `.kanon.toml` | the workflow files you name; nothing with `--check` | the files of the plan |
 
 - The skill is text: Markdown, templates and two Python scripts that import nothing outside the standard
   library. It has no install script and no telemetry, and it downloads no code of its own.
@@ -222,6 +222,27 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
 Without a name the audit uses `core`, and says so when `starter` would do.
+
+### Configuration
+
+A file `.kanon.toml` at the root keeps the choices of the project, for you, your agent and CI:
+
+```toml
+profile = "core"
+exclude = ["templates/*"]
+
+[skip]
+GH-13 = "one maintainer, who reviews nothing of their own"
+
+[baseline]
+DOC-03 = 2
+```
+
+- **`[skip]`** holds the rules that do not apply, each with its reason: without one the audit refuses the file.
+- **`[baseline]`** is for a project with a history. `audit.py --write-baseline` notes how many problems each
+  rule has today; they show as *known* and do not fail CI until a rule finds more. So the audit can guard new
+  work from the first day, and the old findings wait for their turn.
+- The command line wins: `--profile` replaces the profile, `--skip` and `--exclude` add to the file.
 
 ## 🧪 Results
 

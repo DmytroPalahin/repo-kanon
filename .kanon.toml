@@ -1,0 +1,9 @@
+# How repo-kanon audits this repository: make audit reads it, here and in CI.
+profile = "strict"
+# What is not this repository's own: the templates name files of the projects they are copied
+# into, and the evals start from projects that have faults on purpose.
+exclude = ["skills/repo-kanon/assets/*", "evals/*/files/*"]
+
+# The rules that do not apply, each with the reason the report shows
+[skip]
+SEC-11 = "the skill has no dependency, and a release is the archive of its own files"

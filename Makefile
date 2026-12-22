@@ -16,19 +16,12 @@ VERSION ?=
 RANGE  ?= origin/main..HEAD
 # coverage: more options for pytest-cov, as CI gives for the summary of a run
 COVERAGE_ARGS ?=
-# audit: the profile of repo-kanon the repository follows: starter, core or strict
-PROFILE ?= strict
-# audit: more options, e.g. --github, or --skip 'GH-13: the reason, which the report shows'
+# audit: more options, e.g. --github. The profile, and what is left out, are in .kanon.toml
 AUDIT_ARGS ?=
 # validate: the Claude Code command line; CI runs it with npx at a fixed version
 CLAUDE ?= claude
 # the skill, as a release ships it
 SKILL  := skills/repo-kanon
-# audit: what is not this repository's own: the templates name files of the projects they
-# are copied into, and the evals start from projects that have faults on purpose
-AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*' --exclude 'evals/*/files/*'
-# audit: SEC-11 asks for an SBOM in each release
-AUDIT_SKIP := --skip 'SEC-11: the skill has no dependency, and a release is the archive of its own files'
 # validate: the problems of the JSON report, but the warning on CLAUDE.md. One line: GNU Make 4
 # keeps a backslash-newline inside quotes, where jq cannot read it, and Make 3.81 drops it
 VALIDATE_JQ := ([.. | objects | (.errors // empty)[]] + [.. | objects | select(.warnings) | (.file // "") as $$file | .warnings[] | select($$file | endswith("/CLAUDE.md") | not)]) as $$problems | ($$problems | length == 0) or ($$problems | debug | false)
@@ -102,7 +95,7 @@ clean: ## Remove build outputs and caches
 	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache evals/results
 
 audit: ## Check the repository against the rules of repo-kanon, with its own script (GitHub too with AUDIT_ARGS=--github)
-	python3 $(SKILL)/scripts/audit.py --profile $(PROFILE) --fail-on must $(AUDIT_EXCLUDE) $(AUDIT_SKIP) $(AUDIT_ARGS)
+	python3 $(SKILL)/scripts/audit.py --fail-on must $(AUDIT_ARGS)
 
 github-settings: ## Apply the settings kept on GitHub only: description, topics, merge methods, security (needs gh)
 	@# the labels the issue forms apply, which GitHub does not create by itself (GH-17)

@@ -16,9 +16,7 @@ VERSION ?=
 RANGE  ?= origin/main..HEAD
 # coverage: more options for pytest-cov, as CI gives for the summary of a run
 COVERAGE_ARGS ?=
-# audit: the profile of repo-kanon the repository follows: starter, core or strict
-PROFILE ?= {{PROFILE}}
-# audit: more options, e.g. --github, or --skip 'GH-13: the reason, which the report shows'
+# audit: more options, e.g. --github. The profile, and what is left out, are in .kanon.toml
 AUDIT_ARGS ?=
 # the repository on GitHub: github-settings, rulesets and rulesets-check talk to it
 REPO   ?= {{REPO}}
@@ -78,7 +76,7 @@ clean: ## Remove build outputs and caches
 	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache
 
 audit: ## Check the repository against the rules of repo-kanon (tools/kanon_audit.py; GitHub too with AUDIT_ARGS=--github)
-	python3 tools/kanon_audit.py --profile $(PROFILE) --fail-on must $(AUDIT_ARGS)
+	python3 tools/kanon_audit.py --fail-on must $(AUDIT_ARGS)
 
 github-settings: ## Apply the settings kept on GitHub only: description, topics, merge methods, security (needs gh)
 	@# the labels the issue forms apply, which GitHub does not create by itself (GH-17)

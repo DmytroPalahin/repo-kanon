@@ -307,7 +307,7 @@ def constants(call: ast.Call) -> list[object]:
 @pytest.mark.parametrize(
     ("script", "programs", "writes"),
     [
-        ("audit.py", {"git", "gh", "gitleaks"}, set()),
+        ("audit.py", {"git", "gh", "gitleaks"}, {"write_text"}),
         ("pin_actions.py", {"git"}, {"write_bytes"}),
     ],
 )
@@ -342,6 +342,21 @@ def test_a_script_runs_and_writes_what_the_readme_says(script, programs, writes)
         if name
     }
     assert not imported & NETWORK
+
+
+def test_the_audit_writes_its_baseline_and_nothing_else():
+    tree, calls = calls_of("audit.py")
+    writer = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "write_baseline"
+    )
+    written = [call for call in ast.walk(writer) if isinstance(call, ast.Call)]
+    everywhere = [call for call in calls if called_name(call) in WRITES]
+    assert len(everywhere) == 1
+    assert everywhere[0] in written
+    # and only when the option asks for it
+    assert sum(called_name(call) == "write_baseline" for call in calls) == 1
 
 
 def test_the_audit_only_reads_github():

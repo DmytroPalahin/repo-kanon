@@ -58,28 +58,28 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Level:** should · **Profile:** strict
 - **Why:** A required check that no job reports any more leaves every pull request waiting for ever, and nothing says why.
 - **Check:** CI reads `.github/rulesets/*.json` and `.github/workflows/ci.yml` on every pull request: every required status check is the `name` of a job, the workflow runs on every pull request without a path filter, each ruleset is `active`, and the ruleset of release tags forbids `deletion`, `update` and `non_fast_forward`.
-- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and `assets/kanon.toml` to `.kanon.toml`, and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
 
 ## TST-09 · The workflows keep promises that no run checks
 
 - **Level:** should · **Profile:** strict
 - **Why:** The release workflow runs twice a year, on a tag that cannot be moved: its mistakes are found too late.
 - **Check:** CI reads the workflows on every pull request and fails unless: every action is pinned to a 40-character commit hash, every workflow starts with `permissions: {}`, every job has `timeout-minutes`, the last job of CI needs every other job, the release runs on a version tag only, waits for the jobs of CI, checks the tag before it builds, uses no cache, and attests every file it publishes.
-- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and `assets/kanon.toml` to `.kanon.toml`, and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
 
 ## TST-10 · The hooks and the templates keep their shape
 
 - **Level:** should · **Profile:** strict
 - **Why:** A hook that no longer starts fails nothing; a form that loses a section still opens.
 - **Check:** CI reads `.pre-commit-config.yaml` (the three hook types are installed, the commit message is checked at `commit-msg`, the tests run at `pre-push`), the issue forms (each has Problem, Proposal, Done when; only Problem is required) and the template of a pull request (its four parts).
-- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and `assets/kanon.toml` to `.kanon.toml`, and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead.
 
 ## TST-11 · Links between the documents are checked without the network
 
 - **Level:** should · **Profile:** strict
 - **Why:** A renamed file or heading breaks a link at once; the weekly link check finds it days later.
 - **Check:** CI follows every relative link of the Markdown files to its file, and every `#anchor` to a heading, with the anchors computed as GitHub writes them.
-- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead. External addresses stay with lychee (DOC-12). Templates whose links name files of another repository are left out with `--exclude`.
+- **Fix:** Copy `scripts/audit.py` of repo-kanon to `tools/kanon_audit.py` and `assets/kanon.toml` to `.kanon.toml`, and run `make audit` in the Lint job of CI (`assets/github/workflows/ci.yml` does): the script checks this, and is tested in repo-kanon. A project that prefers its own test of the same promise keeps it instead. External addresses stay with lychee (DOC-12). Templates whose links name files of another repository are left out with `--exclude`.
 
 ## TST-12 · The changelog and the commit validator have tests
 

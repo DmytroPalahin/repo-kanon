@@ -31,9 +31,9 @@ flowchart LR
   agent -->|reads first| skill[SKILL.md]
   skill -->|a section when needed| refs[references/: the rules]
   agent -->|runs| audit[scripts/audit.py]
-  audit -->|reads files and git| repo[(The repository)]
+  audit -->|"reads files and git, writes only its baseline"| repo[(The repository)]
   audit -.->|only reads, with --github| github[(GitHub)]
-  audit -->|pass, fail, manual, skip| agent
+  audit -->|"pass, fail, known, manual, skip"| agent
   agent -->|copies and adapts| assets[assets/: templates]
   assets --> repo
   agent -->|runs| pin[scripts/pin_actions.py]
@@ -83,7 +83,8 @@ an agent does). [CONTRIBUTING.md](../CONTRIBUTING.md#a-new-rule-or-a-change-to-o
 | Release | on a version tag | a publication, until CI passed on the tagged commit |
 
 The repository is held to its own standard: the **Lint** job runs `make audit`, the skill's audit in the
-strict profile, with the templates and the projects of the evals left out.
+strict profile, with the templates and the projects of the evals left out. Its settings are in
+[`.kanon.toml`](../.kanon.toml), which any repository may have ([ADR-0004](adr/0004-the-baseline-counts-problems.md)).
 
 ## 🚀 CI/CD
 

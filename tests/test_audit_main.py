@@ -118,7 +118,7 @@ def test_the_json_report(capsys, model_root):
     assert data["version"] == audit.VERSION
     assert Path(data["root"]) == model_root.resolve()
     assert (data["profile"], data["github"], data["unreadable"]) == ("core", None, {})
-    assert list(data["counts"]) == ["fail", "pass", "manual", "skip"]
+    assert list(data["counts"]) == ["fail", "known", "pass", "manual", "skip"]
     assert sum(data["counts"].values()) == len(data["results"]) == 117 - STRICT_RULES
     first = data["results"][0]
     assert first == {
@@ -137,7 +137,13 @@ def test_the_strict_profile_checks_every_rule(capsys, model_root):
     data = json.loads(out)
     assert code == 0
     assert len(data["results"]) == 117
-    assert data["counts"] == {"fail": 2, "pass": 71, "manual": 25, "skip": 19}
+    assert data["counts"] == {
+        "fail": 2,
+        "known": 0,
+        "pass": 71,
+        "manual": 25,
+        "skip": 19,
+    }
     failing = sorted(item["id"] for item in data["results"] if item["status"] == "fail")
     assert failing == ["FLOW-07", "SEC-08"]
 
@@ -259,7 +265,7 @@ def test_skip_keeps_the_rule_in_the_report_without_checking_it(capsys, model_roo
     results = results_of(
         capsys, str(model_root), "--only", "structure", "--skip", "lay-01, LAY-02"
     )
-    nothing = ("skip", "left out with --skip: no reason given")
+    nothing = ("skip", "left out: no reason given")
     assert results["LAY-01"] == results["LAY-02"] == nothing
     assert results["LAY-03"][0] == "pass"
 
@@ -277,13 +283,13 @@ def test_skip_shows_the_reason_and_may_be_repeated(capsys, model_root):
     results = results_of(capsys, *argv)
     assert results["LAY-01"] == (
         "skip",
-        "left out with --skip: a flat layout, by choice",
+        "left out: a flat layout, by choice",
     )
-    assert results["LAY-02"][1] == "left out with --skip: no reason given"
+    assert results["LAY-02"][1] == "left out: no reason given"
     code, out, _ = run(capsys, *argv)
     assert code == 0
-    assert "Left out with --skip: LAY-01, LAY-02." in out
-    assert "| - skip | left out with --skip: a flat layout, by choice |" in out
+    assert "Left out: LAY-01, LAY-02." in out
+    assert "| - skip | left out: a flat layout, by choice |" in out
 
 
 def test_skip_does_not_bring_back_a_rule_that_only_leaves_out(capsys, model_root):

@@ -1,6 +1,6 @@
 ---
 name: repo-kanon
-description: Audits a GitHub repository against 117 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Core and strict profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
+description: Audits a GitHub repository against 117 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Three profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
 license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
 metadata:
@@ -49,8 +49,11 @@ With no clear mode, audit first and offer to set up.
 Take the profile the user names. Otherwise look at the history: emoji subjects, signed
 commits or a `docs/adr/` folder mean the project already lives by strict. When the audit says
 that `starter` fits (few files, or one person who commits), propose it: a short list gets done.
-Else use core. Say which profile you chose and why, and what the next one adds. The Makefile records it (`PROFILE ?= …`) so that `make audit`
-keeps using it.
+Else use core. Say which profile you chose and why, and what the next one adds.
+
+A `.kanon.toml` in the repository has already chosen: its profile, its rules left out and their
+reasons are the user's decisions, so keep them. Without one, the setup writes it, and
+`make audit` keeps using it.
 
 ## The path
 
@@ -100,8 +103,11 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --profile core --github
 folder's path. Leave out `--github` when gh is missing, not signed in, or the repository is
 not on GitHub: the settings then show as `manual`. `--github` only reads.
 
+Leave out `--profile` when the repository has a `.kanon.toml`: the option would win over it.
+
 Useful options: `--only ci,security` or `--only CI-11`, `--skip 'GH-13: reason'` (a rule the
-user declined: the report keeps it as skipped, with their reason), `--commits-since REV`
+user declined: the report keeps it as skipped, with their reason; to keep it for good, write it
+under `[skip]` in `.kanon.toml`), `--commits-since REV`
 (history before REV is accepted as it is), `--exclude 'skills/*/assets/*'` (templates whose
 links name files of another repository), `--json` for a program, `--fail-on must` for CI.
 
@@ -109,6 +115,8 @@ Read the report like this:
 
 - `fail`: open `references/<section>.md` at that rule, and use its **Why** to explain and its
   **Fix** to plan.
+- `known`: it fails, and the `[baseline]` of `.kanon.toml` accepts that for now. Name these in
+  the report, but do not plan them unless the user asks.
 - `manual`: the script cannot judge it (a setting without `--github`, a judgement such as small
   commits). Run the **Check** of the rule yourself, or ask the user.
 - `skip`: the rule does not apply, and the detail says why. Mention it when the user might
@@ -146,6 +154,11 @@ Present the plan before any change, ordered `must`, then `should`, then `nice`:
    for everyone and some are hard to undo, so they get their own confirmation in step 5.
 4. **Rules left out**, each with its reason: it does not apply, the plan does not offer it, or
    the user prefers another way.
+
+When a project with a history has more failures than the user wants to fix now, offer the
+baseline: after the changes they agreed to, `audit.py --write-baseline` notes what is left in
+`.kanon.toml`, and CI fails only for what gets worse. It is their decision; name the `must`
+rules it would accept.
 5. **What only the user can do**: uploading the social preview, a trusted publisher on PyPI or
    npm, a signing key, notifications.
 
@@ -176,6 +189,7 @@ Copy the templates to these places, each only when a rule of the chosen profile 
 | `assets/AGENTS.md` | `AGENTS.md`, and a `CLAUDE.md` holding the single line `@AGENTS.md` |
 | `assets/tools/commit_msg.py`, `changelog.py` | `tools/`, unchanged |
 | `scripts/audit.py` | `tools/kanon_audit.py`, unchanged |
+| `assets/kanon.toml` | `.kanon.toml`, with the profile and, under `[skip]`, each rule the user declined and why |
 
 Then:
 
