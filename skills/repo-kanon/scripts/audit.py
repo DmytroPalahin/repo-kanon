@@ -3221,7 +3221,8 @@ def check_qa_08(repo: Repo) -> Outcome:
 @check("QA-09", "workflow_files")
 def check_qa_09(repo: Repo) -> Outcome:
     problems: list[str] = []
-    if not repo.runs("actionlint", "actionlint-docker", "actionlint-system"):
+    names = "actionlint actionlint-docker actionlint-system arbitre jactionlint"
+    if not repo.runs(*names.split()):
         problems.append("no actionlint hook")
     if not repo.runs("zizmor", "zizmor-action"):
         problems.append("no zizmor hook")

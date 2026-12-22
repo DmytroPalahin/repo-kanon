@@ -64,8 +64,19 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository has workflows
 - **Why:** A workflow runs with a token of the repository. A wrong expression or an injectable `run` step is a hole, not a style issue.
-- **Check:** The `actionlint` and `zizmor` hooks are in `.pre-commit-config.yaml`, and `shellcheck` is installed so that actionlint also reads the `run` steps. In `core`, a job of CI may run them instead.
+- **Check:** The `actionlint` hook, or its fork `arbitre` (once called `jactionlint`), and the `zizmor` hook are in `.pre-commit-config.yaml`, and `shellcheck` is installed so that actionlint also reads the `run` steps. In `core`, a job of CI may run them instead.
 - **Fix:** Add both hooks. An exception goes in `.github/actionlint.yaml` or `.github/zizmor.yml` with a comment that says why and when to remove it.
+- **New syntax:** the last release of actionlint, 1.7.12, is of 30 March 2026 and refuses what GitHub added later. In `.github/actionlint.yaml`, the first three go under `paths: <workflow>: ignore:`
+
+  | The workflow has | The exception |
+  | --- | --- |
+  | `uses: $/…` for a workflow | `'reusable workflow call "\$/.+" at "uses" is not following the format'` |
+  | `uses: $/…` for an action | `'specifying action "\$/.+" in invalid format because ref is missing'` |
+  | `cache-mode` | `'unexpected key "cache-mode" for ".+" section'` |
+  | a new runner, as `ubuntu-26.04` | `self-hosted-runner: {labels: [ubuntu-26.04]}`, at the top of the file |
+  | a step with `background`, `wait`, `wait-all`, `cancel` or `parallel` | none: it would also hide a step with neither `run` nor `uses`. Use `arbitre`, which reads them, in a `repo: local` hook |
+
+- **Source:** [Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), [releases of actionlint](https://github.com/rhysd/actionlint/releases), [arbitre](https://github.com/jdx/arbitre)
 
 ## QA-10 · Shell scripts pass shellcheck
 

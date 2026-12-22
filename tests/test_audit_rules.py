@@ -2012,3 +2012,18 @@ def test_sec_01_wants_the_hash_in_an_action_of_the_repository(make_repo, outcome
     )
     status, detail = outcome(root, "SEC-01")
     assert (status, "action.yml:4 actions/checkout@v7.0.1" in detail) == ("fail", True)
+
+
+@pytest.mark.parametrize("tool", ["actionlint", "arbitre", "jactionlint"])
+def test_qa_09_accepts_the_fork_of_actionlint(make_repo, outcome, tool):
+    root = make_repo(
+        {
+            ".github/workflows/ci.yml": using("actions/checkout@v7.0.1"),
+            ".pre-commit-config.yaml": (
+                "repos:\n  - repo: local\n    hooks:\n"
+                f"      - id: {tool}\n        entry: {tool}\n        language: system\n"
+                "      - id: zizmor\n        entry: zizmor\n        language: system\n"
+            ),
+        }
+    )
+    assert outcome(root, "QA-09")[0] == "pass"
