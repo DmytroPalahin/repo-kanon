@@ -1,0 +1,118 @@
+"""Odd and hostile repositories: the audit ends soon, does not crash, and says what it could not read.
+
+The audit runs on the code of strangers. Each input here once held it for minutes, filled the
+memory or ended it with a traceback. It runs as its own process, so that a new one of its kind
+fails a test and does not stop the suite.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+
+import pytest
+
+import audit
+
+SECONDS = 20  # each takes less than one; a busy machine of CI needs room
+LARGEST = 60_000  # characters of a report
+PACKAGE = {
+    "tests/test_a.py": "def test_a():\n    pass\n",
+    "pyproject.toml": '[build-system]\n[project]\nname = "x"\nrequires-python = ">=3.9"\n',
+}
+DEEP = "[" * 1000
+
+
+def ci(*lines: str) -> dict[str, str]:
+    script = "".join(f"          {line}\n" for line in lines)
+    head = "on: push\njobs:\n  a:\n    steps:\n      - run: |\n"
+    return {".github/workflows/ci.yml": head + script}
+
+
+HOSTILE = {
+    "a pair in a list": {"lefthook.yml": "pre-commit:\n  jobs: [a: b]\n"},
+    "wrong brackets": {
+        ".github/workflows/ci.yml": "on: push\nx: [}]\ny: {]}\nz: [:]\njobs: {}\n"
+    },
+    "a list that never ends": {
+        ".github/workflows/ci.yml": "on: [\n" + "  a,\n" * 40_000,
+        "pyproject.toml": "x = [\n" + '"a",\n' * 40_000,
+    },
+    "a line of spaces": ci("turbo" + " " * 20_000 + "!"),
+    "a very long line": PACKAGE | ci("pytest " + "A" * 500_000),
+    "a file of empty lines": PACKAGE | ci("tox") | {"tox.ini": "\n" * 60_000},
+    "a range without end": (
+        PACKAGE | ci("tox") | {"tox.ini": "[tox]\nenv_list = py3.{9-8000000000}\n"}
+    ),
+    "more commands than re remembers": (
+        PACKAGE
+        | {"Makefile": "".join(f"t{i}:\n\techo {i}\n" for i in range(700))}
+        | ci(*(f"command {i}" for i in range(1500)))
+    ),
+    "deep YAML": {
+        "lefthook.yml": f"pre-commit: {DEEP}\n",
+        ".github/workflows/ci.yml": "".join(" " * i + "a:\n" for i in range(3000)),
+    },
+    "deep TOML": dict.fromkeys(
+        ("pyproject.toml", "ruff.toml"), f"x = {DEEP}{']' * 1000}\n"
+    ),
+    "deep JSON": (
+        ci("turbo run test")
+        | dict.fromkeys(
+            ("package.json", "packages/a/package.json", ".simple-git-hooks.json"), DEEP
+        )
+    ),
+    "half a character": {
+        ".github/workflows/ci.yml": 'on: push\njobs:\n  "a \\ud800":\n    steps:\n      - uses: x/y@main\n'
+    },
+}
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_the_audit_ends_soon_and_without_a_traceback(make_repo, name):
+    root = make_repo(HOSTILE[name])
+    result = subprocess.run(
+        [sys.executable, "-I", audit.__file__, str(root), "--json"],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=SECONDS,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (0, "")
+    assert len(result.stdout) < LARGEST
+    assert json.loads(result.stdout)["results"]
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("x: [a: b, c]", [{"a": "b"}, "c"]),
+        ("x: [a: [1, 2]]", [{"a": [1, 2]}]),
+        ("x: {a: b, c}", {"a": "b", "c": None}),
+        ("x: [a, }, b]", ["a", "b"]),
+        ("x: [\n  a,  # one\n  'b]',\n  c\n]", ["a", "b]", "c"]),
+    ],
+)
+def test_a_flow_collection_is_read_to_its_end(text, value):
+    assert audit.parse_yaml(text) == {"x": value}
+
+
+def test_a_file_that_is_too_deep_is_named(make_repo, capsys):
+    root = make_repo({".github/workflows/ci.yml": f"on: {DEEP}\n"})
+    assert audit.main([str(root)]) == 0
+    assert (
+        "- `.github/workflows/ci.yml` is nested too deep to read"
+        in capsys.readouterr().out
+    )
+
+
+def test_a_terminal_without_a_character_gets_its_number(make_repo):
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8=0", audit.__file__, str(make_repo({}))],
+        capture_output=True,
+        env={"PYTHONIOENCODING": "ascii", "PATH": "/usr/bin:/bin"},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert b"\\u2717 fail" in result.stdout

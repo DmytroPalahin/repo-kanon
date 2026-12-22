@@ -24,6 +24,9 @@ EVALS = ROOT / "evals"
 
 SKILL_MD_MAX_LINES = 500
 DESCRIPTION_MAX = 1024
+FILE_MAX = (
+    256 * 1024
+)  # Claude's plugin directory holds back a plugin with a larger file
 PORTABLE_FIELDS = {
     "name",
     "description",
@@ -102,6 +105,15 @@ def test_skill_frontmatter_follows_the_agent_skills_format():
     assert len(body.splitlines()) < SKILL_MD_MAX_LINES
     # claude.ai refuses an upload whose front matter holds any other key
     assert {name.split(".")[0] for name in fields} <= PORTABLE_FIELDS
+
+
+def test_no_file_of_the_skill_is_too_large_for_the_plugin_directory():
+    large = [
+        path.name
+        for path in SKILL.rglob("*")
+        if "__pycache__" not in path.parts and path.stat().st_size > FILE_MAX
+    ]
+    assert large == []
 
 
 def test_every_file_skill_md_names_exists():
