@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `SKILL.md` gives the true numbers of rules, 90 in `core` and 27 more in `strict`, and no longer has the
+  field `argument-hint`, which claude.ai refuses when a skill is uploaded.
+
 ## [0.1.2] - 2026-12-22
 
 ### Changed
