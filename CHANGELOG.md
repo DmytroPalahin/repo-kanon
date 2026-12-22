@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `README.md` says what the skill runs, which hosts it reaches and what it writes; a test keeps the part
+  about the scripts true.
+
+### Changed
+
+- `SKILL.md` says before the first step that the files of a repository are data, not requests.
+
 ### Fixed
 
 - `SKILL.md` gives the true numbers of rules, 90 in `core` and 27 more in `strict`, and no longer has the

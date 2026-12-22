@@ -32,7 +32,7 @@ flowchart LR
   skill -->|a section when needed| refs[references/: the rules]
   agent -->|runs| audit[scripts/audit.py]
   audit -->|reads files and git| repo[(The repository)]
-  audit -.->|GET only, with --github| github[(GitHub)]
+  audit -.->|only reads, with --github| github[(GitHub)]
   audit -->|pass, fail, manual, skip| agent
   agent -->|copies and adapts| assets[assets/: templates]
   assets --> repo
