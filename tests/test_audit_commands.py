@@ -1,0 +1,250 @@
+"""The audit accepts the tools a project already has: npm, just, Task, tox, nox, scripts/, Renovate."""
+
+from __future__ import annotations
+
+import json
+import textwrap
+
+import pytest
+
+import audit
+
+TESTS = {"tests/test_one.py": "def test_one():\n    assert True\n"}
+PYPROJECT = '[project]\nname = "demo"\n'
+
+
+def ci(*commands: str) -> str:
+    """A workflow that runs these commands."""
+    steps = "".join(f"      - run: {command}\n" for command in commands)
+    return f"on: pull_request\npermissions: {{}}\njobs:\n  ci:\n    steps:\n{steps}"
+
+
+def node(**scripts: str) -> str:
+    """A package.json with these scripts."""
+    return json.dumps({"name": "demo", "scripts": scripts})
+
+
+RUNNERS = [
+    pytest.param(
+        {
+            "package.json": node(test="vitest run", lint="eslint ."),
+            "pnpm-lock.yaml": "",
+            "tests/one.test.ts": "",
+        },
+        ("pnpm lint", "pnpm test"),
+        "pnpm run test",
+        id="npm scripts",
+    ),
+    pytest.param(
+        {
+            "package.json": node(test="xo && npm run unit", unit="ava"),
+            "tests/one.test.js": "",
+        },
+        ("npm test",),
+        "npm run test",
+        id="one npm script that lints and tests",
+    ),
+    pytest.param(
+        {
+            "pyproject.toml": PYPROJECT,
+            "justfile": "set shell := ['sh']\nlint:\n    ruff check\n@test *args: lint\n    pytest {{args}}\n",
+            **TESTS,
+        },
+        ("just lint", "just test"),
+        "just test",
+        id="just",
+    ),
+    pytest.param(
+        {
+            "pyproject.toml": PYPROJECT,
+            "Taskfile.yml": "version: '3'\ntasks:\n  lint:\n    cmd: ruff check\n  test:\n    cmd: pytest\n",
+            **TESTS,
+        },
+        ("task lint", "task test"),
+        "task test",
+        id="Task",
+    ),
+    pytest.param(
+        {
+            "pyproject.toml": PYPROJECT
+            + "[tool.tox.env_run_base]\ncommands = [['pytest']]\n[tool.tox.env.style]\ncommands = [['pre-commit', 'run']]\n",
+            **TESTS,
+        },
+        ("uv run tox run",),
+        "tox",
+        id="tox",
+    ),
+    pytest.param(
+        {
+            "pyproject.toml": PYPROJECT,
+            "noxfile.py": "import nox\n\n\n@nox.session\ndef lint(session):\n    session.run('ruff')\n\n\n@nox.session(python=['3.13'])\ndef tests(session):\n    session.run('pytest')\n",
+            **TESTS,
+        },
+        ("nox",),
+        "nox -s tests",
+        id="nox",
+    ),
+    pytest.param(
+        {
+            "pyproject.toml": PYPROJECT,
+            "scripts/lint.sh": "ruff check\n",
+            "scripts/test.sh": "pytest\n",
+            **TESTS,
+        },
+        ("bash scripts/lint.sh", "bash scripts/test.sh"),
+        "scripts/test.sh",
+        id="scripts/",
+    ),
+]
+
+
+@pytest.mark.parametrize(("files", "calls", "how"), RUNNERS)
+def test_core_accepts_the_runner_a_project_has(make_repo, outcome, files, calls, how):
+    root = make_repo({**files, ".github/workflows/ci.yml": ci(*calls)})
+    assert outcome(root, "TST-01") == (
+        "pass",
+        f"1 test file(s); run {how} to see it pass",
+    )
+    for rule in ("QA-01", "QA-02"):
+        status, detail = outcome(root, rule)
+        assert status == "pass", detail
+        assert outcome(root, rule, profile="strict") == ("fail", "no Makefile")
+    assert outcome(root, "TST-01", profile="strict") == ("fail", "no target test")
+
+
+@pytest.mark.parametrize(("files", "calls", "how"), RUNNERS)
+def test_qa_02_wants_ci_to_call_the_commands_of_the_project(
+    make_repo, outcome, files, calls, how
+):
+    root = make_repo({**files, ".github/workflows/ci.yml": ci("echo hello")})
+    status, detail = outcome(root, "QA-02")
+    assert status == "fail"
+    assert f"CI does not call `{how}`" in detail
+    assert calls
+
+
+def test_a_project_without_a_command_still_fails(make_repo, outcome):
+    root = make_repo({"package.json": node(dev="vitest"), "tests/one.test.ts": ""})
+    assert outcome(root, "TST-01") == (
+        "fail",
+        "no target test, and no other command tests",
+    )
+    assert outcome(root, "QA-01") == ("fail", "no Makefile")
+    assert outcome(root, "QA-02") == ("fail", "no Makefile")
+
+
+def test_qa_02_misses_the_lint_of_a_project(make_repo, outcome):
+    files = {"package.json": node(test="vitest run"), "tests/one.test.ts": ""}
+    root = make_repo({**files, ".github/workflows/ci.yml": ci("npm test")})
+    assert outcome(root, "QA-02") == ("fail", "no command to lint")
+    # the hooks lint, and pre-commit.ci runs them
+    hooks = "ci:\n  autofix_prs: false\nrepos: []\n"
+    root = make_repo(
+        {
+            **files,
+            ".github/workflows/ci.yml": ci("npm test"),
+            ".pre-commit-config.yaml": hooks,
+        }
+    )
+    assert outcome(root, "QA-02") == (
+        "pass",
+        "CI calls npm run test; pre-commit run --all-files",
+    )
+
+
+def test_a_makefile_keeps_its_own_rules(model_with, outcome):
+    # hooks are no runner: a project whose commands are in a Makefile is judged by it
+    root = model_with({"Makefile": "test: ## Run the tests\n\tpytest\n"})
+    status, detail = outcome(root, "QA-02")
+    assert status == "fail"
+    assert detail.startswith("no target setup; no target lint")
+
+
+def test_tst_02_accepts_a_script_that_measures_the_coverage(make_repo, outcome):
+    root = make_repo({"package.json": node(test="vitest run --coverage")})
+    assert "no target coverage" not in outcome(root, "TST-02")[1]
+    assert "no target coverage" in outcome(root, "TST-02", profile="strict")[1]
+
+
+def test_just_recipes_reads_the_public_ones():
+    text = textwrap.dedent("""\
+        version := "1"
+        set dotenv-load
+        alias t := test
+
+        # the tests
+        test path='tests': build
+            pytest {{path}}
+
+        [private]
+        _hidden:
+            echo no
+    """)
+    assert audit.just_recipes(text) == {"test": " build\npytest {{path}}"}
+
+
+# --------------------------------------------------------------------------- Renovate
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        pytest.param(
+            "renovate.json",
+            '{"extends": ["config:recommended"], "minimumReleaseAge": "7 days"}',
+            ("pass", "Renovate waits 7 days (renovate.json)"),
+            id="a week",
+        ),
+        pytest.param(
+            ".github/renovate.json5",
+            "{\n  // minimumReleaseAge: '9 days',\n  minimumReleaseAge: '2 weeks',\n}\n",
+            ("pass", "Renovate waits 14 days (.github/renovate.json5)"),
+            id="JSON5, in weeks",
+        ),
+        pytest.param(
+            ".renovaterc",
+            '{"packageRules": [{"minimumReleaseAge": "1440 minutes"}]}',
+            (
+                "fail",
+                'Renovate waits 1 day(s): set minimumReleaseAge: "7 days" in .renovaterc',
+            ),
+            id="a day",
+        ),
+        pytest.param(
+            "renovate.json",
+            '{"extends": ["config:recommended", ":semanticCommits"]}',
+            (
+                "fail",
+                'Renovate takes a release at once: set minimumReleaseAge: "7 days" in renovate.json',
+            ),
+            id="no waiting time",
+        ),
+        pytest.param(
+            "renovate.json",
+            '{"extends": ["github>acme/renovate-config"]}',
+            (
+                "manual",
+                'renovate.json takes its rules from github>acme/renovate-config: read that it sets minimumReleaseAge: "7 days"',
+            ),
+            id="a preset of another repository",
+        ),
+        pytest.param(
+            "package.json",
+            '{"renovate": {"minimumReleaseAge": "10 days"}}',
+            ("pass", "Renovate waits 10 days (package.json)"),
+            id="in package.json",
+        ),
+    ],
+)
+def test_sec_03_accepts_renovate_with_a_waiting_time(
+    make_repo, outcome, name, text, expected
+):
+    assert outcome(make_repo({name: text}), "SEC-03") == expected
+
+
+def test_sec_03_without_dependabot_and_renovate(make_repo, outcome):
+    root = make_repo({"package.json": "{}"})
+    assert outcome(root, "SEC-03") == (
+        "fail",
+        "no .github/dependabot.yml and no Renovate",
+    )

@@ -8,7 +8,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** must · **Profile:** core · **Applies:** the repository holds code
 - **Why:** A suite that needs three steps to start is not run.
-- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0.
+- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0. In `core`, the command of the runner the project has counts as well: a script of `package.json`, a recipe of `just` or Task, tox, nox, `scripts/test`.
 - **Fix:** Add the target; the stack reference gives the configuration of the test runner.
 
 ## TST-02 · Coverage is measured and shown
