@@ -41,6 +41,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The audit no longer hangs, fills the memory or ends with a traceback on an odd file: a list with a pair such as
+  `[a: b]` in YAML, a list that is never closed, hundreds of commands, text nested a thousand deep. What it
+  cannot read is named in the report.
 - A task that turbo, nx, lerna, pnpm, yarn or npm runs in every package of a monorepo is followed into the
   scripts of the packages (QA-09 to QA-12, TST-02).
 - DOC-06 does not apply to a project that releases nothing, in `starter` and `core`.
