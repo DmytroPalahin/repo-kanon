@@ -328,6 +328,9 @@ a history it reports first and changes only what you agree to.
 **Do I have to follow all 123 rules?** No. `starter` has 26 and `core` has 96, a rule that does not fit your
 project is skipped with the reason, and you can ask for one section or one rule.
 
+**Where do the rules come from?** Each one ends with its source: a page of GitHub, of the tool or of a standard.
+Where a rule is a choice of this project, it says so.
+
 **Does the audit send my code anywhere?** No. The script reads the files on your machine. With `--github` it
 also reads the settings of the repository, through your own `gh`. The table of
 [what it runs, reaches and writes](#-what-it-runs-reaches-and-writes) has the details.

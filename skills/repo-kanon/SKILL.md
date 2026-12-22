@@ -118,7 +118,7 @@ Read the report like this:
   reason and its fix, the ones a stranger can abuse before the others. Start your answer to the
   user the same way: these five in your own words, then how many more there are. Not the table.
 - `fail`: open `references/<section>.md` at that rule, and use its **Why** to explain and its
-  **Fix** to plan.
+  **Fix** to plan. Its **Source** is the page to give a user who doubts the rule.
 - `known`: it fails, and the `[baseline]` of `.kanon.toml` accepts that for now. Name these in
   the report, but do not plan them unless the user asks.
 - `manual`: the script cannot judge it (a setting without `--github`, a judgement such as small

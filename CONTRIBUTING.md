@@ -57,7 +57,7 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 | Path | What it holds |
 | --- | --- |
 | `skills/repo-kanon/SKILL.md` | what the agent reads first: the modes, the profiles, the path from audit to report |
-| `skills/repo-kanon/references/` | the catalogue: every rule with its **Why**, **Check** and **Fix**, one file per section |
+| `skills/repo-kanon/references/` | the catalogue: every rule with its **Why**, **Check**, **Fix** and **Source**, one file per section |
 | `skills/repo-kanon/assets/` | the templates the skill copies into a repository |
 | `skills/repo-kanon/scripts/` | `audit.py` and `pin_actions.py`: the standard library of Python 3.9 only |
 | `tools/` | copies of `assets/tools/`, which this repository runs on itself |
@@ -67,7 +67,8 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 ### A new rule, or a change to one
 
 1. **The catalogue**: the rule in `references/<section>.md`, with its level, its profile, **Why**,
-   **Check** and **Fix**. The **Why** is for a person who has never heard of the problem.
+   **Check**, **Fix** and **Source**. The **Why** is for a person who has never heard of the problem. The
+   **Source** is a page you opened that says so, or the words "a choice of this project".
 2. **The audit**: its line in `RULES_TABLE` and its check in `scripts/audit.py`. A rule the script cannot
    judge returns `manual` with what to look at; one that does not apply returns `skip` with the reason.
 3. **The templates**: whatever `assets/` needs so that a repository set up by the skill passes the rule.

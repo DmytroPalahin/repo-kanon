@@ -476,3 +476,23 @@ def test_the_skill_names_the_rules_of_each_reference():
     for rule in audit.RULES:
         ids.setdefault(rule.rule_id.partition("-")[0], []).append(rule.rule_id)
     assert dict(ranges) == {min(group): max(group) for group in ids.values()}
+
+
+def test_every_rule_says_where_it_comes_from():
+    """A page it rests on, or the plain word that it is a choice of this project."""
+    named: dict[str, list[str]] = {}
+    for path in REFERENCES.glob("*.md"):
+        for block in re.split(r"^## ", path.read_text("utf-8"), flags=re.MULTILINE)[1:]:
+            if re.match(r"[A-Z]+-\d{2} · ", block):
+                rule = block.partition(" ")[0]
+                named[rule] = re.findall(
+                    r"^- \*\*Source:\*\* (.+)$", block, re.MULTILINE
+                )
+    assert set(named) == {rule.rule_id for rule in audit.RULES}
+    wrong = {
+        rule: lines
+        for rule, lines in named.items()
+        if len(lines) != 1
+        or not re.search(r"\]\(https://|^a choice of this project", lines[0])
+    }
+    assert wrong == {}
