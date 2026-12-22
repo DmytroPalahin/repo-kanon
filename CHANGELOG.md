@@ -25,6 +25,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `make github-settings` of the template allows three.
 - `make actions-policy` in the template of the `Makefile`: GitHub refuses a run started by an event that no
   workflow uses (GH-13).
+- Every rule names its source: the page of GitHub, of a tool or of a standard it rests on, or that it is a choice
+  of this project.
+- A line of the report, and `osps_baseline` in `--json`, for level 1 of the OSPS Baseline 2026.08.28: how many of its
+  24 requirements are met by rules that pass, how many wait behind a rule that fails, and how many a person has to
+  read. The new reference `osps-baseline.md` has the table.
 
 ### Changed
 
