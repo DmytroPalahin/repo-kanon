@@ -22,7 +22,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** should · **Profile:** core · **Applies:** a package (one that others install) that declares a range of runtime versions; an application or a tooling project runs on the one version of `.python-version` or `.nvmrc`
 - **Why:** A package that says it supports three versions and is tested on one supports one.
-- **Check:** The matrix of the Test job lists every minor version the manifest allows (`requires-python`, `engines.node`), with `fail-fast: false`.
+- **Check:** The matrix of the Test job lists every minor version the manifest allows (`requires-python`, `engines.node`), with `fail-fast: false`. It may be in any workflow, and list its versions under a key or in the entries of `include`.
 - **Fix:** Write the matrix, and add a test that compares it with the manifest.
 
 ## TST-04 · A fixed bug has the test that reproduces it

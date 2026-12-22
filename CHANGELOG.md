@@ -15,6 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `.github/`, at the root or in `docs/`, and with `--github` in the repository `.github` of the owner.
 - The audit reads a changelog named `CHANGES.md`, `HISTORY.md` or `RELEASE-NOTES.md`, and no longer says that
   the latest release is 0.0.0 when a project has no changelog: it compares the version with the latest tag.
+- CI-02 accepts in `core` a token that can only read, and jobs that each state their permissions; `strict`
+  still asks for `permissions: {}`.
+- CI-10 fails a workflow on `pull_request_target` or `workflow_run` that fetches the code of a pull request.
+  In `core`, one that does not is left to a person: a labeler runs no code of a fork.
+- TST-03 reads the versions of `include`, and finds the matrix in any workflow. The workflow of CI is the one
+  that runs the tests, when none is named `ci.yml` or CI.
 
 ## [0.1.2] - 2026-12-22
 

@@ -17,7 +17,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** must · **Profile:** core
 - **Why:** Every step of every job holds the token. A compromised action can only do what the token allows.
-- **Check:** Every workflow starts with `permissions: {}`, and each job lists the scopes it needs (`contents: read` for most).
+- **Check:** Every workflow starts with `permissions: {}`, and each job lists the scopes it needs (`contents: read` for most). In `core`, a workflow whose token can only read passes too (`permissions: contents: read`), and so does one whose every job states its own permissions; `strict` asks for the line itself.
 - **Fix:** Add the line at the top, then the smallest `permissions` block to each job. The repository default is set to read-only too (`github-settings.md`, GH-10).
 
 ## CI-03 · Every job has a time limit
@@ -73,7 +73,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** must · **Profile:** core
 - **Why:** `pull_request_target` and `workflow_run` hold the secrets and a write token. Checking out the code of a fork there and running it is the "pwn request" behind several supply-chain attacks.
-- **Check:** No workflow uses `pull_request_target`; a `workflow_run` workflow treats artifacts as data and runs none of their content; no checkout sets `allow-unsafe-pr-checkout` (zizmor: `dangerous-triggers`). Since 2 December 2026 GitHub blocks `pull_request_target` by default in public repositories, and `actions/checkout` v7 refuses the code of a fork under these triggers.
+- **Check:** No workflow that runs on `pull_request_target` or `workflow_run` fetches the code of a pull request (a checkout of its head, `gh pr checkout`) without a condition that keeps forks out. One that does not is read by a person: it treats the title, the branch and the artifacts as data and runs none of their content. `strict` accepts no `pull_request_target` at all. In both profiles no checkout sets `allow-unsafe-pr-checkout` (zizmor: `dangerous-triggers`). Since 2 December 2026 GitHub blocks `pull_request_target` by default in public repositories, and `actions/checkout` v7 refuses the code of a fork under these triggers.
 - **Fix:** Use `pull_request`. A workflow that really needs the trigger (labelling, comments) checks out nothing from the pull request, and is allowed by an Actions policy scoped to that one file.
 
 ## CI-11 · A release is built from a version tag, after CI passes, without a cache
