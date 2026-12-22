@@ -111,6 +111,7 @@ def test_the_json_report(capsys, model_root):
         "profile",
         "github",
         "counts",
+        "excluded",
         "unreadable",
         "results",
     ]

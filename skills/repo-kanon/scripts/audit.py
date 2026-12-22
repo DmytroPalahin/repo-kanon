@@ -350,6 +350,7 @@ NODE_RUNNERS = r"npm|pnpm|yarn|bun|nr"
 GIT_HOOKS = ("pre-commit", "prepare-commit-msg", "commit-msg", "pre-push")
 LEFTHOOK_FILES = ("lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml")
 LAST_MINOR = 99  # of Python 3, in a range of tox
+COMMAND_NAME = re.compile(r"[\w:.@/+-]{1,80}")
 LONGEST_LINE = 2000  # of a script: what follows says nothing about its commands
 STAGED = re.compile(r"\b(?:lint|nano)-staged\b")
 STAGED_FILE = re.compile(
@@ -1620,6 +1621,7 @@ class Repo:
         self.since: str | None = since
         self.exclude: tuple[str, ...] = exclude
         self.baseline: dict[str, int] = {}  # of .kanon.toml: {rule: problems accepted}
+        self.hidden: int = 0  # how many files --exclude leaves out
         self._texts: dict[str, str] = {}
         self._yaml: dict[str, object] = {}
         # files that exist but cannot be read: the rules that read them are unreliable
@@ -1671,12 +1673,16 @@ class Repo:
                 for path in self.root.rglob("*")
                 if path.is_file() and ".git" not in path.relative_to(self.root).parts
             }
-        return sorted(
-            name
-            for name in names
-            if (self.root / name).is_file()
-            and not any(fnmatch.fnmatch(name, pattern) for pattern in self.exclude)
+        found: list[str] = sorted(
+            name for name in names if (self.root / name).is_file()
         )
+        kept: list[str] = [
+            name
+            for name in found
+            if not any(fnmatch.fnmatch(name, pattern) for pattern in self.exclude)
+        ]
+        self.hidden = len(found) - len(kept)
+        return kept
 
     @functools.cached_property
     def file_set(self) -> frozenset[str]:
@@ -2041,7 +2047,13 @@ class Repo:
         ]
         just: str = self.read(self.has("justfile", "Justfile", ".justfile"))
         found += [
-            Command("just", name, f"just {name}", word.format("just", name), body)
+            Command(
+                "just",
+                name,
+                f"just {name}",
+                word.format("just", re.escape(name)),
+                body,
+            )
             for name, body in just_recipes(just).items()
         ]
         tasks: str | None = self.has("Taskfile.yml", "Taskfile.yaml")
@@ -2050,7 +2062,7 @@ class Repo:
                 "Taskfile",
                 name,
                 f"task {name}",
-                word.format("task", name),
+                word.format("task", re.escape(name)),
                 json.dumps(body),
             )
             for name, body in as_dict(
@@ -2094,7 +2106,8 @@ class Repo:
         if self.precommit is not None:
             hooks = "pre-commit run --all-files"
             found.append(Command("hooks", "lint", hooks, r"\bpre-commit\b|\bprek\b"))
-        return found
+        # the report tells people to run these: a name that is more than a name is none
+        return [item for item in found if COMMAND_NAME.fullmatch(item.name)]
 
     def offered(self, role: str) -> Command | None:
         """The command that tests, lints or measures the coverage: by its name, else by what it runs."""
@@ -3400,11 +3413,11 @@ def check_tst_01(repo: Repo) -> Outcome:
     how: str = "make test"
     if "test" not in repo.makefile.targets:
         command: Command | None = repo.offered("test")
-        direct: str | None = next(
-            (line for line, _ in repo.checking if TEST_RUNNER.search(line)), None
+        direct: re.Match[str] | None = next(
+            filter(None, (TEST_RUNNER.search(line) for line, _ in repo.checking)), None
         )
         if repo.profile != "strict" and command is None and direct:
-            how = direct
+            how = f"{direct[0]} as CI does"  # its line may hold anything
         elif repo.profile == "strict" or command is None:
             other: str = (
                 "" if repo.profile == "strict" else ", and no other command tests"
@@ -6388,9 +6401,15 @@ def counts(results: list[Result]) -> dict[str, int]:
     }
 
 
+def plain(text: str, limit: int = LONGEST_LINE) -> str:
+    """Text of the repository as one line, so that it cannot start a line of its own."""
+    line: str = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text)
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+
+
 def cell(text: str) -> str:
     """Text that fits in a cell of a Markdown table."""
-    return text.replace("|", "\\|").replace("\n", " ")
+    return plain(text).replace("|", "\\|")
 
 
 def beyond(profile: str) -> str:
@@ -6469,12 +6488,6 @@ def explained(rule: Rule) -> list[str]:
     return [f"Why, and how to fix it: {url}/{rule.section}.md#{anchor}"]
 
 
-def shortened(text: str, limit: int = 240) -> str:
-    """A text that fits in a line or two; the table has all of it."""
-    line: str = text.replace("\n", " ")
-    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
-
-
 def first_screen(results: list[Result]) -> list[str]:
     """What to do first, each with its reason and its fix, then the ids of the rest."""
     failures: list[Result] = sorted(
@@ -6486,7 +6499,7 @@ def first_screen(results: list[Result]) -> list[str]:
     for number, result in enumerate(failures[:FIRST], start=1):
         rule: Rule = result.rule
         lines.append(f"{number}. **{rule.rule_id}** ({rule.level}) {rule.title}")
-        found: list[str] = [f"Found: {shortened(result.detail)}", *explained(rule)]
+        found: list[str] = [f"Found: {plain(result.detail, 240)}", *explained(rule)]
         lines += [f"   - {line}" for line in found]
     rest: list[str] = [
         f"{level}: {', '.join(ids)}"
@@ -6543,7 +6556,8 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     if repo.unreadable:
         lines += ["", "## Files the audit could not read", ""]
         lines += [
-            f"- `{name}` is {why}" for name, why in sorted(repo.unreadable.items())
+            f"- `{plain(name)}` is {plain(why)}"
+            for name, why in sorted(repo.unreadable.items())
         ]
         lines += [
             "",
@@ -6563,6 +6577,9 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     ]
     if left_out:
         lines += ["", f"Left out: {', '.join(left_out)}."]
+    if repo.hidden:
+        globs: str = plain(", ".join(repo.exclude), 240)
+        lines += ["", f"Files not read: {repo.hidden}, left out by {globs}."]
     solved: list[str] = [
         result.rule.rule_id
         for result in results
@@ -6603,6 +6620,7 @@ def json_report(repo: Repo, results: list[Result]) -> str:
             "profile": repo.profile,
             "github": repo.github.name if repo.github else None,
             "counts": counts(results),
+            "excluded": {"globs": repo.exclude, "files": repo.hidden},
             "unreadable": repo.unreadable,
             "results": [
                 {
