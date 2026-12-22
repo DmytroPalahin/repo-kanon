@@ -99,5 +99,5 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core
 - **Why:** A blanket `# noqa`, `# type: ignore` or `eslint-disable` hides the next mistake on that line too.
-- **Check:** `git grep -nE '#\s*noqa\s*$|#\s*type:\s*ignore\s*$|eslint-disable(-next-line)?\s*$'` prints nothing, and the linter is set to refuse blanket ignores (Ruff `PGH`, ESLint `--report-unused-disable-directives`).
+- **Check:** `git grep -nE '#\s*noqa\s*$|#\s*type:\s*ignore\s*$|eslint-disable(-next-line)?\s*$'` prints nothing, and the linter is set to refuse blanket ignores (Ruff `PGH`, ESLint `--report-unused-disable-directives`), when the project uses it. In `core` the flat configuration of ESLint is enough: it warns by default.
 - **Fix:** Name the rule in the comment, or fix the code. With the strict profile, a new entry in the ignore list of the linter needs a line of explanation in the pull request.

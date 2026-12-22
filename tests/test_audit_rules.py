@@ -1279,7 +1279,7 @@ def test_qa_12_node_tools_through_the_package_manager(make_repo, outcome):
 
 
 def test_qa_14_node_needs_eslint_to_report_unused_directives(make_repo, outcome):
-    root = make_repo({"package.json": "{}"})
+    root = make_repo({"package.json": '{"devDependencies": {"eslint": "^10"}}'})
     assert outcome(root, "QA-14") == (
         "fail",
         "ESLint does not report unused disable directives",

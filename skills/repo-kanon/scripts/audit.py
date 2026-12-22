@@ -3349,21 +3349,30 @@ def check_qa_14(repo: Repo) -> Outcome:
     ]
     if ignores:
         problems.append(f"blanket ignores: {listing(ignores)}")
-    if repo.python and repo.has("pyproject.toml"):
-        select: list[object] = as_list(
-            dig(repo.pyproject, "tool", "ruff", "lint", "select")
-        ) or as_list(dig(repo.pyproject, "tool", "ruff", "select"))
+    ruff: dict[str, object] = as_dict(dig(repo.pyproject, "tool", "ruff")) or load_toml(
+        repo.read(repo.has("ruff.toml", ".ruff.toml"))
+    )
+    if repo.python and (ruff or repo.runs("ruff")):
+        select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
+            ruff.get("select")
+        )
         if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
             problems.append("Ruff does not select PGH, which refuses a blanket noqa")
-    if repo.node:
-        configs: str = repo.read("package.json") + "".join(
-            repo.read(name) for name in repo.files if "eslint.config" in name
-        )
-        if not re.search(
+    flat: list[str] = [name for name in repo.files if "eslint.config" in name]
+    configs: str = repo.read("package.json") + "".join(map(repo.read, flat))
+    # without ESLint there is nothing to set, and QA-12 asks for a linter; the flat
+    # configuration of ESLint 9 warns by default, which is enough in core
+    by_default: bool = repo.profile != "strict" and bool(flat)
+    if (
+        repo.node
+        and (flat or "eslint" in configs or repo.runs("eslint"))
+        and not by_default
+        and not re.search(
             r"reportUnusedDisableDirectives|report-unused-disable-directives|biome",
             configs,
-        ):
-            problems.append("ESLint does not report unused disable directives")
+        )
+    ):
+        problems.append("ESLint does not report unused disable directives")
     return verdict(problems)
 
 

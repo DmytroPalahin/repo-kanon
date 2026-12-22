@@ -328,6 +328,22 @@ def test_tox_tests_the_versions_and_the_built_package(
         assert outcome(root, name, profile="strict")[0] == "fail"
 
 
+@pytest.mark.parametrize(
+    ("files", "status"),
+    [
+        ({"package.json": "{}"}, "pass"),
+        ({"package.json": '{"scripts": {"lint": "eslint ."}}'}, "fail"),
+        ({"package.json": "{}", "eslint.config.js": ""}, "pass"),
+        ({"pyproject.toml": "[project]\n"}, "pass"),
+        ({"pyproject.toml": "[tool.ruff]\nline-length = 100\n"}, "fail"),
+        ({"pyproject.toml": "", "ruff.toml": '[lint]\nselect = ["PGH"]\n'}, "pass"),
+        ({"pyproject.toml": "", "ruff.toml": '[lint]\nselect = ["E"]\n'}, "fail"),
+    ],
+)
+def test_qa_14_asks_the_linters_a_project_uses(make_repo, outcome, files, status):
+    assert outcome(make_repo(files), "QA-14")[0] == status
+
+
 def test_doc_06_waits_for_the_first_release(make_repo, outcome, git):
     root = make_repo({"package.json": '{"private": true}'}, message="✨ feat: x")
     status, detail = outcome(root, "DOC-06")
