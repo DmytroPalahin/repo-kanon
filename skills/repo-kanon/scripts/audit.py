@@ -2458,17 +2458,29 @@ def check_lay_01(repo: Repo) -> Outcome:
     return passed(f"top-level folders: {', '.join(tops)}" if tops else "no folder yet")
 
 
+# where a project names the library that reads its .env
+ENV_USERS = ("pyproject.toml", "requirements.txt", "package.json")
+
+
 @check("LAY-02")
 def check_lay_02(repo: Repo) -> Outcome:
     """.gitignore names what never belongs in a commit, and no tracked file matches it."""
     text: str = repo.read(".gitignore")
     if not text:
         return failed(".gitignore is missing")
-    groups: dict[str, tuple[str, ...]] = {
-        "the operating system": (".DS_Store", "Thumbs.db"),
-        "the editors": (".idea", ".vscode", ".swp"),
-        "secrets": (".env",),
-    }
+    groups: dict[str, tuple[str, ...]] = {}
+    if repo.profile == "strict":
+        # in core these two may live in the global ignore file of each person
+        groups["the operating system"] = (".DS_Store", "Thumbs.db")
+        groups["the editors"] = (".idea", ".vscode", ".swp")
+    if (
+        repo.profile == "strict"
+        or any(path.rpartition("/")[2].startswith(".env") for path in repo.files)
+        or any(
+            "dotenv" in repo.read(name) for name in ENV_USERS if name in repo.file_set
+        )
+    ):
+        groups["secrets"] = (".env",)
     if repo.python:
         groups["Python"] = ("__pycache__", ".venv")
     if repo.node:
@@ -3677,10 +3689,20 @@ def check_doc_01(repo: Repo) -> Outcome:
     problems: list[str] = []
     if not headings(text=text):
         problems.append("no title")
-    if repo.runnable and not re.search(
-        r"quick ?start|getting started|install|usage|how to use", titles
+    # in core a block of code to copy is a start as well
+    shown: bool = repo.profile != "strict" and bool(
+        re.search(r"^\s*(?:```|~~~|\.\. code|\$ )", text, flags=re.MULTILINE)
+    )
+    if (
+        repo.runnable
+        and not shown
+        and not re.search(
+            r"quick ?start|getting started|install|usage|how to use", titles
+        )
     ):
         problems.append("no quick start")
+    if repo.profile != "strict":
+        return verdict(problems, "check by eye that the start works when pasted")
     if repo.env_names and not re.search(r"config|setting|environment", titles):
         problems.append("no section on the configuration")
     if "contributing" not in text.lower():
@@ -3741,6 +3763,12 @@ def check_doc_03(repo: Repo) -> Outcome:
     return verdict([f"says nothing of {', '.join(missing)}"] if missing else [], where)
 
 
+PRIVATE_REPORT = (
+    r"security/advisories|privately|private (?:vulnerability )?report|@[\w-]+\.\w+"
+    r"|\be-?mail\b|hackerone\.com|bugcrowd\.com|huntr\.|tidelift\.com/security"
+)
+
+
 @check("DOC-04")
 def check_doc_04(repo: Repo) -> Outcome:
     """SECURITY.md gives the scope, the versions, the private report, the delay and the protections."""
@@ -3750,12 +3778,14 @@ def check_doc_04(repo: Repo) -> Outcome:
     parts: dict[str, str] = {
         "the scope": r"scope",
         "the supported versions": r"supported",
-        "a private way to report": r"security/advisories/new|privately|@[\w-]+\.\w+",
+        "a private way to report": PRIVATE_REPORT,
         "the delay of the first answer": r"within\s+(a|an|one|two|three|\d+)\s+\w*\s*(hour|day|week|business)",
         "how the repository is protected": r"protect",
     }
     if repo.makes_releases and repo.release_workflow:
         parts["how to verify a release"] = r"attestation|verify"
+    if repo.profile != "strict":
+        parts = {"a private way to report": PRIVATE_REPORT}
     missing: list[str] = [
         part for part, pattern in parts.items() if not re.search(pattern, text.lower())
     ]

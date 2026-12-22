@@ -1439,7 +1439,7 @@ def test_doc_14_translations_in_step(model_with, outcome):
 def test_doc_04_a_release_needs_the_way_to_verify_it(model_with, outcome):
     release = "on:\n  push:\n    tags: [v*]\njobs: {}\n"
     root = model_with({".github/workflows/release.yml": release})
-    status, detail = outcome(root, "DOC-04")
+    status, detail = outcome(root, "DOC-04", profile="strict")
     assert status == "fail"
     assert "how to verify a release" in detail
 
