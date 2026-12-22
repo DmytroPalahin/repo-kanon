@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Coveralls or a threshold for the coverage (TST-02), and a changelog of any form or the notes of GitHub
   Releases (DOC-06). The skill adds no second tool next to one of these. `strict` asks for what it did.
 - CI-01 asks for `workflow_dispatch` in `strict` only.
+- Three rules ask in `core` for what their reason names, and no longer for details: a private way to report in
+  `SECURITY.md` (DOC-04), a title and a start in the README (DOC-01), the files of the language in `.gitignore`
+  (LAY-02).
 
 ### Fixed
 
