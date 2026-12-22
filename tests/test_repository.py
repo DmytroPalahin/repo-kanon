@@ -108,7 +108,11 @@ def test_skill_frontmatter_follows_the_agent_skills_format():
 
 
 def test_no_file_of_the_skill_is_too_large_for_the_plugin_directory():
-    large = [path.name for path in SKILL.rglob("*") if path.stat().st_size > FILE_MAX]
+    large = [
+        path.name
+        for path in SKILL.rglob("*")
+        if "__pycache__" not in path.parts and path.stat().st_size > FILE_MAX
+    ]
     assert large == []
 
 
