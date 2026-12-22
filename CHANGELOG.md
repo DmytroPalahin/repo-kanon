@@ -16,6 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   about it. The templates hold a policy to start from; the skill asks the owner first.
 - SEC-15: the files that steer agents (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/`, …) have an owner in
   `CODEOWNERS` and hide no invisible character.
+- SEC-13: a new release waits a day or more before uv, Poetry, npm, pnpm, Yarn or Bun installs it. pnpm from
+  11.0 and Yarn from 4.15 do so by themselves; for the others the reference has the line to add. The template of
+  `pyproject.toml` waits for three days.
+- SEC-14: a person confirms each publication to a registry, as the reviewer of an environment or with npm's
+  staged publishing. A job that runs `npm stage publish` now counts as one that publishes.
+- GH-21, a **nice** to have: a person without write access keeps only a few pull requests open.
+  `make github-settings` of the template allows three.
 
 ## [0.2.0] - 2026-12-22
 
