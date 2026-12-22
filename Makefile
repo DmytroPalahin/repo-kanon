@@ -18,6 +18,8 @@ RANGE  ?= origin/main..HEAD
 COVERAGE_ARGS ?=
 # audit: more options, e.g. --github. The profile, and what is left out, are in .kanon.toml
 AUDIT_ARGS ?=
+# field: --rule DOC-06 for the details of one rule, --profile starter, --against v0.1.3
+FIELD_ARGS ?=
 # validate: the Claude Code command line; CI runs it with npx at a fixed version
 CLAUDE ?= claude
 # the skill, as a release ships it
@@ -92,10 +94,13 @@ update: ## Update the rev of the pre-commit hooks and the versions of uv.lock, a
 	$(UV) lock --upgrade
 
 clean: ## Remove build outputs and caches
-	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache evals/results
+	rm -rf dist htmlcov .coverage .pytest_cache .ruff_cache .field evals/results
 
 audit: ## Check the repository against the rules of repo-kanon, with its own script (GitHub too with AUDIT_ARGS=--github)
 	python3 $(SKILL)/scripts/audit.py --fail-on must $(AUDIT_ARGS)
+
+field: ## Compare the audit with the one of the last release on the repositories of tools/field.txt (needs the network)
+	python3 tools/field.py $(FIELD_ARGS)
 
 github-settings: ## Apply the settings kept on GitHub only: description, topics, merge methods, security (needs gh)
 	@# the labels the issue forms apply, which GitHub does not create by itself (GH-17)

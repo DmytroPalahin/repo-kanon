@@ -248,3 +248,106 @@ def test_sec_03_without_dependabot_and_renovate(make_repo, outcome):
         "fail",
         "no .github/dependabot.yml and no Renovate",
     )
+
+
+# --------------------------------------------------------------------------- monorepos and tox
+
+
+@pytest.mark.parametrize(
+    ("line", "names"),
+    [
+        ("turbo run lint test --filter=x", ["lint", "test"]),
+        ("turbo lint", ["lint"]),
+        ("pnpm -r --parallel run lint", ["lint"]),
+        ("pnpm --filter ./packages/* test", ["test"]),
+        ("nx run-many -t lint,test", ["lint", "test"]),
+        ("nx affected --target=build", ["build"]),
+        ("lerna run test", ["test"]),
+        ("npm run lint --workspaces", ["lint"]),
+        ("npm test -ws", ["test"]),
+        ("yarn workspaces foreach -A run lint", ["lint"]),
+        ("pnpm lint", []),
+        ("echo turbocharged", []),
+    ],
+)
+def test_a_task_of_every_package_is_found(line, names):
+    assert audit.workspace_tasks(line) == names
+
+
+@pytest.mark.parametrize(
+    ("text", "versions"),
+    [
+        ("[tox]\nenv_list = py310, py314, lint\n", ["3.10", "3.14"]),
+        ("[tox]\nenvlist =\n    py3.{13,12}\n    style\n", ["3.12", "3.13"]),
+        ("[tox]\nenvlist = py{27,39,310}\n", ["3.9", "3.10"]),
+        ("[tox]\nenvlist = py3{10,11}-{a,b}\n", ["3.10", "3.11"]),
+        ("[tox]\nenvlist = py3.{10-12}\n", ["3.10", "3.11", "3.12"]),
+        ('env_list = ["3.10", "py314", "lint"]\n', ["3.10", "3.14"]),
+        ("[tox]\nenvlist = py27, lint\n", []),
+        ("[testenv]\ndeps = pytest\n", []),
+    ],
+)
+def test_the_versions_of_tox_are_read(text, versions):
+    assert audit.tox_versions(text) == versions
+
+
+PACKAGE = '[build-system]\n[project]\nname = "demo"\nrequires-python = ">=3.10"\n'
+TOX_IN_CI = "on: push\njobs:\n  a:\n    steps:\n      - run: {}\n"
+
+
+@pytest.mark.parametrize(
+    ("command", "tox", "statuses"),
+    [
+        ("tox run", "[tox]\nenvlist = py310, py314\n", ("pass", "pass")),
+        ("tox run", "[tox]\nenvlist = py312, py314\n", ("fail", "pass")),
+        ("tox run -e py310", "[tox]\nenvlist = py310\n", ("fail", "fail")),
+        (
+            "tox",
+            "[tox]\nenvlist = py310\n[testenv]\nusedevelop = true\n",
+            ("pass", "fail"),
+        ),
+        (
+            "tox",
+            "[tox]\nenvlist = py310\n[testenv]\npackage = editable\n",
+            ("pass", "fail"),
+        ),
+    ],
+)
+def test_tox_tests_the_versions_and_the_built_package(
+    make_repo, outcome, command, tox, statuses
+):
+    root = make_repo(
+        {
+            "pyproject.toml": PACKAGE,
+            "tox.ini": tox,
+            ".github/workflows/ci.yml": TOX_IN_CI.format(command),
+        }
+    )
+    assert tuple(outcome(root, name)[0] for name in ("TST-03", "TST-06")) == statuses
+    for name in ("TST-03", "TST-06"):
+        assert outcome(root, name, profile="strict")[0] == "fail"
+
+
+@pytest.mark.parametrize(
+    ("files", "status"),
+    [
+        ({"package.json": "{}"}, "pass"),
+        ({"package.json": '{"scripts": {"lint": "eslint ."}}'}, "fail"),
+        ({"package.json": "{}", "eslint.config.js": ""}, "pass"),
+        ({"pyproject.toml": "[project]\n"}, "pass"),
+        ({"pyproject.toml": "[tool.ruff]\nline-length = 100\n"}, "fail"),
+        ({"pyproject.toml": "", "ruff.toml": '[lint]\nselect = ["PGH"]\n'}, "pass"),
+        ({"pyproject.toml": "", "ruff.toml": '[lint]\nselect = ["E"]\n'}, "fail"),
+    ],
+)
+def test_qa_14_asks_the_linters_a_project_uses(make_repo, outcome, files, status):
+    assert outcome(make_repo(files), "QA-14")[0] == status
+
+
+def test_doc_06_waits_for_the_first_release(make_repo, outcome, git):
+    root = make_repo({"package.json": '{"private": true}'}, message="✨ feat: x")
+    status, detail = outcome(root, "DOC-06")
+    assert (status, detail[:24]) == ("skip", "nothing is released yet:")
+    assert outcome(root, "DOC-06", profile="strict")[0] == "fail"
+    git(root, "tag", "v1.0.0")
+    assert outcome(root, "DOC-06")[0] == "manual"

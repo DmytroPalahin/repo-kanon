@@ -76,8 +76,28 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 
 Keep `SKILL.md` under 500 lines: detail goes in a reference, which the agent reads when it needs it. The
 scripts run on the `python3` of the person who uses the skill, from 3.9, with nothing installed
-([ADR 0002](docs/adr/0002-scripts-use-the-standard-library-only.md)). `tools/` holds copies: change the file
-in `assets/tools/`, then copy it; a test compares them.
+([ADR 0002](docs/adr/0002-scripts-use-the-standard-library-only.md)). `commit_msg.py` and `changelog.py` in `tools/` are
+copies: change the file in `assets/tools/`, then copy it; a test compares them.
+
+### The audit on real projects
+
+A check that is right about the templates can still be wrong about a project that works in its own way. Two
+things guard against that:
+
+- **`tests/test_audit_projects.py`** holds six small projects, written for the test: Python with tox,
+  TypeScript, Go, Rust, a monorepo and a site without releases. Each list of failures there is one that
+  somebody has looked at. When a layout fools the audit, add it to one of them.
+- **`make field`** audits the repositories of [`tools/field.txt`](tools/field.txt) at fixed commits, with the
+  last release and with your copy, and counts the rules that changed their mind. Run it when you change a
+  check, and before a release. It needs the network once, so CI does not run it.
+
+```bash
+make field
+make field FIELD_ARGS='--rule DOC-06'            # what both versions say, to compare with the files
+```
+
+A failure that appears there is a question to the audit, not to the project: open the files before you
+believe it, and name no project as a bad example.
 
 ### The evals
 

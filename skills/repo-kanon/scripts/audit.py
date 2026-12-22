@@ -357,6 +357,22 @@ SECRET_SEARCH = re.compile(
 )
 GUIDE = re.compile(r"^(?:(?:docs?|\.github)/(?:[\w-]+/)*)?[\w.-]+\.(?:md|rst|txt)$")
 # a command that takes the version of a tool from the lock file
+# a task that a tool runs in every package of a monorepo: turbo run lint test, pnpm -r build
+WORKSPACE_TASK = re.compile(
+    r"\b(?:turbo\b(?:\s+run)?|lerna\s+run|nx\s+(?:run-many|affected)\s+(?:-t|--targets?)[= ]?"
+    r"|pnpm\s+(?:-r|--recursive|(?:-F|--filter)[= ]\S+)(?:\s+(?:run|--\w[\w-]*))*"
+    r"|yarn\s+workspaces\s+(?:foreach\s+.*?)?run)\s*((?:\s*,?\s*\w[\w:.]*(?:-\w+)*)+)"
+    r"|\bnpm\s+(?:run\s+)?(\w[\w:.-]*)\s+(?:.*\s)?(?:--workspaces|-ws)\b"
+)
+# tox for every environment, not `tox -e lint`; and a tox that tests the source tree
+TOX_ALL = re.compile(
+    r"^(?!.*\binstall\b)(?!\w+\s*=\s)(?:.*\s)?tox(?!\S)(?!.*\s(?:-e|-f|-m|--?env)\b)"
+)
+TOX_SOURCE = re.compile(
+    r"^\s*(?:skip_?sdist|no_package|use_?develop|skip_install)\s*=\s*(?:true|1)\b"
+    r"|^\s*package\s*=\s*[\"']?(?:editable|skip|external)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
 LOCKED = re.compile(
     r"(?:^|&&|;)\s*(?:uv run|poetry run|pdm run|hatch run|pnpm|npm|npx|yarn|bun|bunx)\b"
 )
@@ -1567,6 +1583,15 @@ def runs_in(node: object) -> list[str]:
     return found
 
 
+def workspace_tasks(line: str) -> list[str]:
+    """The scripts a line runs in every package of a monorepo: turbo run lint test gives two."""
+    return [
+        name
+        for groups in WORKSPACE_TASK.findall(line)
+        for name in re.findall(r"\w[\w:.-]*", " ".join(groups))
+    ]
+
+
 class Repo:
     """What the checks read: the files, the history and, with --github, GitHub."""
 
@@ -1610,6 +1635,11 @@ class Repo:
     def out(self, *args: str) -> str:
         """The output of a git command, empty when it fails."""
         return self.git(*args) or ""
+
+    @functools.cached_property
+    def is_shallow(self) -> bool:
+        """Whether the clone holds a part of the history only, or none."""
+        return self.out("rev-parse", "--is-shallow-repository").strip() != "false"
 
     @functools.cached_property
     def is_git(self) -> bool:
@@ -2168,6 +2198,27 @@ class Repo:
         found += [self.read(name) for name in self.files if STAGED_FILE.match(name)]
         return "\n".join(found)
 
+    @functools.cached_property
+    def package_scripts(self) -> dict[str, list[str]]:
+        """{script: what it runs} over the packages of a monorepo, without the root."""
+        found: dict[str, list[str]] = {}
+        for name in self.files:
+            if name.endswith("/package.json") and "node_modules/" not in name:
+                try:
+                    data: object = json.loads(self.read(name))
+                except ValueError:
+                    continue  # often a broken file that a test needs
+                for key, body in as_dict(dig(data, "scripts")).items():
+                    found.setdefault(key, []).append(text_of(body))
+        return found
+
+    @functools.cached_property
+    def tox(self) -> str:
+        """The configuration of tox, when CI runs every environment of it."""
+        if not any(TOX_ALL.search(line) for line, _ in self.checking):
+            return ""
+        return self.read("tox.ini") or self.read("tox.toml")
+
     def unfold(self, text: str) -> list[tuple[str, bool]]:
         """The lines of a script and of all it calls; True when the tools come from the lock file."""
         lines: list[tuple[str, bool]] = []
@@ -2184,6 +2235,13 @@ class Repo:
                 if STAGED.search(line) and "lint-staged" not in seen:
                     seen.add("lint-staged")
                     waiting.append((self.staged, True))
+                for name in workspace_tasks(line):
+                    if f"packages: {name}" not in seen:
+                        seen.add(f"packages: {name}")
+                        waiting += [
+                            (text, locked)
+                            for text in self.package_scripts.get(name, [])
+                        ]
                 for command in self.commands:
                     if command.how not in seen and re.search(command.call, line):
                         seen.add(command.how)
@@ -3291,21 +3349,30 @@ def check_qa_14(repo: Repo) -> Outcome:
     ]
     if ignores:
         problems.append(f"blanket ignores: {listing(ignores)}")
-    if repo.python and repo.has("pyproject.toml"):
-        select: list[object] = as_list(
-            dig(repo.pyproject, "tool", "ruff", "lint", "select")
-        ) or as_list(dig(repo.pyproject, "tool", "ruff", "select"))
+    ruff: dict[str, object] = as_dict(dig(repo.pyproject, "tool", "ruff")) or load_toml(
+        repo.read(repo.has("ruff.toml", ".ruff.toml"))
+    )
+    if repo.python and (ruff or repo.runs("ruff")):
+        select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
+            ruff.get("select")
+        )
         if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
             problems.append("Ruff does not select PGH, which refuses a blanket noqa")
-    if repo.node:
-        configs: str = repo.read("package.json") + "".join(
-            repo.read(name) for name in repo.files if "eslint.config" in name
-        )
-        if not re.search(
+    flat: list[str] = [name for name in repo.files if "eslint.config" in name]
+    configs: str = repo.read("package.json") + "".join(map(repo.read, flat))
+    # without ESLint there is nothing to set, and QA-12 asks for a linter; the flat
+    # configuration of ESLint 9 warns by default, which is enough in core
+    by_default: bool = repo.profile != "strict" and bool(flat)
+    if (
+        repo.node
+        and (flat or "eslint" in configs or repo.runs("eslint"))
+        and not by_default
+        and not re.search(
             r"reportUnusedDisableDirectives|report-unused-disable-directives|biome",
             configs,
-        ):
-            problems.append("ESLint does not report unused disable directives")
+        )
+    ):
+        problems.append("ESLint does not report unused disable directives")
     return verdict(problems)
 
 
@@ -3338,6 +3405,27 @@ def check_tst_01(repo: Repo) -> Outcome:
     return verdict(
         problems, f"{len(repo.test_files)} test file(s); run {how} to see it pass"
     )
+
+
+def tox_versions(text: str) -> list[str]:
+    """The versions of Python in the env_list of tox: py310, py3.{14,13}, py3.{10-14}."""
+    match: re.Match[str] | None = re.search(
+        r"^\s*env_?list\s*=(.*(?:\n[ \t]+.*)*)", text, flags=re.MULTILINE
+    )
+    found: set[int] = set()
+    for three, group, single in re.findall(
+        r"(?:\bpy|[\"'])(3?)\.?(?:\{([^}]*)\}|(\d+))", match[1] if match else ""
+    ):
+        for part in (group or (single if three else "")).split(","):
+            if not three and not part.strip().startswith("3"):
+                continue  # py{27,310}
+            # 10, 310, 3.10, or the range 10-14
+            ends: list[int] = [
+                int(number) for number in re.findall(r"(?:3\.?)?(\d+)", part)
+            ]
+            if ends:
+                found.update(range(min(ends), max(ends) + 1))
+    return [f"3.{number}" for number in sorted(found)]
 
 
 def branches_measured(repo: Repo) -> bool:
@@ -3437,6 +3525,9 @@ def check_tst_03(repo: Repo) -> Outcome:
         return skipped("the manifest declares no oldest version")
     found: tuple[list[str], dict[str, object]] | None = matrix_versions(repo=repo)
     if found is None:
+        by_tox: list[str] = tox_versions(repo.tox) if repo.profile != "strict" else []
+        if lowest[1] in by_tox:
+            return passed(f"tox tests {', '.join(by_tox)}")
         return failed(
             f"the manifest allows {declared}, and CI has no matrix of versions"
         )
@@ -3497,6 +3588,8 @@ def check_tst_06(repo: Repo) -> Outcome:
     )
     if pattern.search(repo.ci_commands):
         return passed()
+    if repo.profile != "strict" and repo.tox and not TOX_SOURCE.search(repo.tox):
+        return passed("tox builds the package and installs it before the tests")
     return failed("CI does not install the built package alone to run it")
 
 
@@ -3827,6 +3920,12 @@ def check_doc_05(repo: Repo) -> Outcome:
 def notes_on_github(repo: Repo) -> Outcome:
     """In core, without a changelog: the releases of GitHub may hold the notes."""
     missing: Outcome = failed("CHANGELOG.md is missing")
+    if not (repo.makes_releases or repo.builds_package):
+        missing = (
+            manual("no CHANGELOG.md, and a shallow clone does not show the releases")
+            if repo.is_shallow
+            else skipped("nothing is released yet: the first release needs its notes")
+        )
     if repo.github is None:
         return (
             manual("no CHANGELOG.md: are the notes in the releases of GitHub? --github")
@@ -6301,7 +6400,7 @@ def starter_fits(repo: Repo) -> str:
     """Why the profile starter would do for this project, or nothing."""
     if len(repo.files) <= SMALL_PROJECT:
         return f"This project has {len(repo.files)} file(s)"
-    if repo.out("rev-parse", "--is-shallow-repository").strip() != "false":
+    if repo.is_shallow:
         return ""  # a part of the history does not say who works here
     authors: list[list[str]] = [
         line.casefold().split("\t")

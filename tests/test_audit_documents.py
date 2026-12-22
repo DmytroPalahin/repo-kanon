@@ -186,7 +186,13 @@ def test_doc_06_accepts_the_notes_of_github_releases(
 
 def test_doc_06_a_page_about_releases_is_not_a_changelog(make_repo, outcome):
     page = "# Releases\n\n## Release cycle\n\nOne a month.\n"
-    root = make_repo({"docs/releases.md": page, "HISTORY.md": "# How it began\n"})
+    root = make_repo(
+        {
+            "package.json": "{}",  # a package, which needs its notes
+            "docs/releases.md": page,
+            "HISTORY.md": "# How it began\n",
+        }
+    )
     assert outcome(root, "DOC-06") == ("fail", "CHANGELOG.md is missing")
 
 
