@@ -1,47 +1,164 @@
-# repo-kanon
+<p align="center">
+  <img src="docs/assets/icon.png" width="112" alt="The logo of repo-kanon: the Greek letter kappa above a measuring rod">
+</p>
 
-[![CI](https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml/badge.svg)](https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/DmytroPalahin/repo-kanon/badge)](https://scorecard.dev/viewer/?uri=github.com/DmytroPalahin/repo-kanon)
-[![License: MIT](https://img.shields.io/github/license/DmytroPalahin/repo-kanon)](LICENSE)
+<h1 align="center">repo-kanon</h1>
 
-![repo-kanon: a standard for GitHub repositories, as an agent skill](docs/assets/social-preview.png)
+<p align="center">
+  <strong>Your GitHub repository, set up the way a careful maintainer would.</strong><br>
+  An agent skill that audits it against <strong>117 explained rules</strong>, fixes what is missing, and tells you why.
+</p>
 
-An agent skill that audits a GitHub repository against **117 explained rules** and sets it up to that
-standard: CI/CD, supply-chain security, rulesets, pre-commit, documents, and the path of a change from an
-issue to a release. It does the work, says what it does, and explains why each rule exists.
+<p align="center">
+  <a href="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml"><img src="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/DmytroPalahin/repo-kanon/releases/latest"><img src="https://img.shields.io/github/v/release/DmytroPalahin/repo-kanon?label=release" alt="Latest release"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/DmytroPalahin/repo-kanon"><img src="https://api.scorecard.dev/projects/github.com/DmytroPalahin/repo-kanon/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/DmytroPalahin/repo-kanon/attestations"><img src="https://img.shields.io/badge/provenance-attested-brightgreen" alt="Build provenance: attested"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/DmytroPalahin/repo-kanon" alt="License: MIT"></a>
+  <br>
+  <a href="#-what-it-covers"><img src="https://img.shields.io/badge/rules-117-f2b632?labelColor=0b1020" alt="117 rules"></a>
+  <a href="#-quick-start"><img src="https://img.shields.io/badge/Claude%20Code-plugin-f2b632?logo=claude&labelColor=0b1020" alt="Claude Code plugin"></a>
+  <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-open%20format-f2b632?labelColor=0b1020" alt="Agent Skills, the open format"></a>
+  <a href="#-the-scripts-on-their-own"><img src="https://img.shields.io/badge/python-3.9%2B%2C%20no%20dependencies-f2b632?logo=python&logoColor=white&labelColor=0b1020" alt="Python 3.9 or newer, no dependencies"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-f2b632?labelColor=0b1020" alt="Pull requests welcome"></a>
+</p>
+
+<p align="center">
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-what-it-covers">What it covers</a> ·
+  <a href="#-commands">Commands</a> ·
+  <a href="#-results">Results</a> ·
+  <a href="#-questions">Questions</a>
+</p>
+
+```bash
+npx skills add DmytroPalahin/repo-kanon
+```
+
+<p align="center">
+  <img src="docs/assets/before-after.png" width="880" alt="The audit of one project before and after the skill. Before: 20 rules fail, 0 pass. After one run: 4 fail, 15 pass. Fixed, among others: read-only tokens, time limits, script injection, pinned actions, Dependabot, publishing without a stored token.">
+</p>
+
+<p align="center">
+  <sub>A real run on the project of <a href="evals/harden-ci-keep-tools">evals/harden-ci-keep-tools</a>: the CI and supply-chain rules of the core profile. <a href="#-results">How it was measured</a></sub>
+</p>
+
+## 🎯 Why
+
+A good repository needs the same things every time: a CI that cannot be hijacked, pinned actions, a protected
+`main`, documents, a release that can be verified. Each takes an evening to look up, and is easy to get wrong.
+
+- **It does the work.** Not a checklist: the files are written, the actions pinned, the checks run.
+- **It explains.** Each rule says why it matters, how to check it and how to fix it.
+- **It respects your project.** Your tools and conventions stay; it fills in what is missing.
+- **It asks first.** No setting on GitHub, no push and no release without your yes.
 
 *κανών* (kanon), Greek: a measuring rod; a rule; a standard.
 
-## ✨ What it does
+## ⚡ Quick start
 
-Ask your agent to *"check my repository"* or *"set this repo up properly"*. The skill then:
+**1. Install it**, in Claude Code, Cursor, Codex, OpenCode or
+[any other agent that reads skills](https://github.com/vercel-labs/skills/blob/main/docs/agents.md):
 
-1. **Looks** at what is there: the stack, package or application, releases, public or private, the
-   conventions already in place. It never replaces a convention the project already has.
-2. **Audits** with a script that needs nothing but Python 3.9: every rule passes, fails, needs a human
-   (`manual`), or does not apply (`skip`, with the reason).
-3. **Plans**: the files to add, the files to change and why, the GitHub settings to change, the rules left out.
-4. **Applies** the files from its templates, adapted to the project, and pins every action to a commit it
-   resolved itself.
-5. **Changes GitHub settings** (rulesets, secret scanning, code scanning, merge methods) only after you say
-   yes, one group at a time.
-6. **Verifies** by running the checks it added, and **reports** what is left for you to do by hand.
+```bash
+npx skills add DmytroPalahin/repo-kanon
+```
+
+**2. Open your repository** in the agent and ask:
 
 ```text
-$ python3 skills/repo-kanon/scripts/audit.py --profile core --only ci,security
-
-✗ fail 19 · ✓ pass 0 · ? manual 0 · - skip 3
-
-## To fix, most important first
-
-1. **CI-02** (must) The token can do nothing unless a job asks
-1. **CI-03** (must) Every job has a time limit
-1. **CI-09** (must) No value from an event is pasted into a script
-1. **CI-10** (must) No privileged trigger runs code from a pull request
-1. **SEC-01** (must) Every action is pinned to a full commit hash
-1. **SEC-06** (must) Packages are published without a stored token
-…
+What is my repository missing?
 ```
+
+**3. Read the plan.** Nothing has changed yet. When you like it, say *"set it up"*.
+
+You need `git` and Python 3.9 or newer; for the settings that live on GitHub, also the
+[`gh`](https://cli.github.com/) command line, signed in.
+
+<details>
+<summary><b>As a Claude Code plugin</b></summary>
+
+```text
+/plugin marketplace add DmytroPalahin/repo-kanon
+/plugin install repo-kanon@repo-kanon
+```
+
+As a plugin, the command is `/repo-kanon:repo-kanon`.
+
+</details>
+
+<details>
+<summary><b>By hand, from a verified release</b></summary>
+
+Download `repo-kanon.zip` from the
+[latest release](https://github.com/DmytroPalahin/repo-kanon/releases/latest) and check where it came from:
+
+```bash
+gh attestation verify repo-kanon.zip --repo DmytroPalahin/repo-kanon
+```
+
+Unpack it into the skills folder of your agent (`~/.claude/skills/` for Claude Code), or upload it where
+claude.ai manages skills.
+
+</details>
+
+## ✨ How it works
+
+```mermaid
+flowchart LR
+    look["Look<br/>at what is there"] --> audit["Audit<br/>117 rules"]
+    audit --> plan["Plan<br/>what changes, and why"]
+    plan --> apply["Apply<br/>files, from templates"]
+    apply --> ask{"Your yes?"}
+    ask -- yes --> settings["Change settings<br/>on GitHub"]
+    ask -- no --> verify["Verify<br/>run the checks"]
+    settings --> verify
+    verify --> report["Report<br/>what is left for you"]
+```
+
+This is what it changes in a workflow, from the run in the picture above (shortened):
+
+```diff
+ on:
+   push:
+-  pull_request_target:
++    branches: [main]
++  pull_request:
+
+-permissions: write-all
++permissions: {}
+
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
+
+-        run: echo "Testing ${{ github.event.pull_request.title }}"
++        env:
++          TITLE: ${{ github.event.pull_request.title }}
++        run: echo "Testing $TITLE"
+```
+
+And this is how it explains the last one:
+
+> **CI-09 · No value from an event is pasted into a script** (must)
+>
+> **Why:** A title, a branch name or a comment is written by whoever opens the pull request. Inside `run:`,
+> `${{ … }}` is pasted before the shell reads it, so a title can become a command.
+>
+> **Fix:** Pass the value through `env:` and use it as a quoted shell variable.
+
+### What it never does without asking
+
+- change a setting of GitHub, a ruleset, an environment, a secret or a label;
+- commit, push, create a repository, or open or merge a pull request;
+- create, move or delete a tag, or publish a release: a release always gets its own yes;
+- delete a file you wrote, or replace a tool or a convention the project already uses;
+- install a `gh` extension.
+
+And it never weakens a check (no new lint ignore, no `--no-verify`), never rewrites published history, and
+never commits a secret.
 
 ## 🧭 What it covers
 
@@ -56,36 +173,17 @@ $ python3 skills/repo-kanon/scripts/audit.py --profile core --only ci,security
 | [The path of a change](skills/repo-kanon/references/workflow.md) | 16 | issue → branch → pull request, Conventional Commits, SemVer, triage |
 | [Settings on GitHub](skills/repo-kanon/references/github-settings.md) | 20 | rulesets, secret scanning, private vulnerability reporting, labels |
 
-Each rule has an ID that never changes (`CI-09`), a level (**must**, **should**, **nice**), and three parts:
-**Why** it matters, how to **Check** it, and how to **Fix** it. A
-[guide](skills/repo-kanon/references/presentation.md) puts together how the page of a repository looks and
-how a project is kept: the `.github` folder, labels, releases, and a weekly routine of upkeep.
+Each rule has an ID that never changes (`CI-09`) and a level: **must**, **should** or **nice**. A
+[guide](skills/repo-kanon/references/presentation.md) puts together how the page of a repository looks and how
+a project is kept: the `.github` folder, labels, releases, and a weekly routine of upkeep.
 
-## 📦 Install
+| Stack | Templates | Status |
+| --- | --- | --- |
+| Python | uv, ruff, ty, pytest, trusted publishing to PyPI | tried on pilot repositories |
+| TypeScript | pnpm, `tsc`, ESLint or Biome, Vitest, trusted publishing to npm | tried on one library |
+| Anything else | the rules that do not depend on the language | the rest is skipped, with the reason |
 
-**Claude Code**, as a plugin:
-
-```text
-/plugin marketplace add DmytroPalahin/repo-kanon
-/plugin install repo-kanon@repo-kanon
-```
-
-**Any agent that reads skills** (Claude Code, Cursor, Codex, Gemini CLI and others), with the
-[skills](https://github.com/vercel-labs/skills) command line:
-
-```bash
-npx skills add DmytroPalahin/repo-kanon
-```
-
-**By hand**: download `repo-kanon.zip` from the
-[latest release](https://github.com/DmytroPalahin/repo-kanon/releases/latest), check where it came from
-with `gh attestation verify repo-kanon.zip --repo DmytroPalahin/repo-kanon`, and unpack it into your
-agent's skills folder (`~/.claude/skills/` for Claude Code), or upload it where claude.ai manages skills.
-
-The skill needs `git` and Python 3.9 or newer. To read and change the settings that live on GitHub, it
-needs the [`gh`](https://cli.github.com/) command line, signed in.
-
-## 🚀 Use
+## 🚀 Commands
 
 Talk to your agent as you would to a colleague, or call the skill by name:
 
@@ -97,8 +195,6 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | `/repo-kanon CI-09` | one rule: explain it, check it, fix it |
 | `/repo-kanon setup strict` | the strict profile below |
 
-As a Claude Code plugin, the command is `/repo-kanon:repo-kanon`.
-
 ### Profiles
 
 | | `core` | `strict` |
@@ -107,16 +203,41 @@ As a Claude Code plugin, the command is `/repo-kanon:repo-kanon`.
 | Rules | 90 | all 117 |
 | Adds | | emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
-### What it never does without asking
+## 🧪 Results
 
-- change a setting of GitHub, a ruleset, an environment, a secret or a label;
-- commit, push, create a repository, or open or merge a pull request;
-- create, move or delete a tag, or publish a release: a release always gets its own yes;
-- delete a file you wrote, or replace a tool or a convention the project already uses;
-- install a `gh` extension.
+The same agent did the same tasks with the skill and without it (December 2026, Claude Opus 5.5, one run per
+case):
 
-And it never weakens a check (no new lint ignore, no `--no-verify`), never rewrites published history, and
-never commits a secret.
+| | Before | Agent alone | Agent with repo-kanon |
+| --- | ---: | ---: | ---: |
+| Criteria met, all four cases | | 42 of 46 | **46 of 46** |
+| Rules that pass, one project with insecure workflows | 0 | 7 | **15** |
+| Rules that fail, the same project | 20 | 12 | **4** |
+
+Most of the gap is in scope: with the skill, the setups add the documents, rulesets, GitHub settings and
+checks that agents tend to leave out. Two things to keep in mind: one run per case is a small sample, and the
+last two rows are counted by the skill's own audit, which knows only its own rules.
+
+<details>
+<summary><b>How it was measured, and how to run it yourself</b></summary>
+
+[`evals/`](evals) holds three cases: a Python package set up from nothing, insecure workflows hardened
+without touching the project's own tools, and a TypeScript library. Each starts from a small project in
+`files/`, and its graders say what a good result looks like. The fourth case was an audit of a pilot
+repository, which is not published.
+
+```bash
+claude plugin eval . --scaffold --runs 1
+```
+
+The last two rows are the CI and supply-chain rules of the core profile (`--only ci,security`) on the project
+of `harden-ci-keep-tools`. Two more rules need a person to look, and two do not apply. The four that still
+fail were reported with the reason: pre-commit, which that project does not use, `gh actions-lock`, which was
+not installed, the build attestation and Scorecard.
+
+</details>
+
+The repository follows its own rules: `make audit` runs the skill on itself in CI.
 
 ## 🔧 The scripts on their own
 
@@ -132,36 +253,32 @@ python3 skills/repo-kanon/scripts/pin_actions.py .github/workflows
 python3 skills/repo-kanon/scripts/pin_actions.py --check .github/workflows
 ```
 
-## 🧰 Stacks
+## 💬 Questions
 
-| Stack | Templates | Status |
-| --- | --- | --- |
-| Python | uv, ruff, ty, pytest, trusted publishing to PyPI | tried on pilot repositories |
-| TypeScript | pnpm, `tsc`, ESLint or Biome, Vitest, trusted publishing to npm | tried on one library |
-| Anything else | the rules that do not depend on the language | the rest is skipped, with the reason |
+**Will it replace my tools?** No. If you use Black, flake8 or Jest, they stay. The skill adds what is
+missing around them.
 
-## 🧪 How it is tested
+**Is it for a new project or an old one?** Both. In an empty folder it sets everything up; in a project with
+a history it reports first and changes only what you agree to.
 
-[`evals/`](evals) holds the cases that `claude plugin eval` runs: a Python package set up from nothing,
-insecure workflows hardened without touching the project's own tools, and a TypeScript library. Each case
-starts from a small project in `files/`, and its graders say what a good result looks like.
+**Do I have to follow all 117 rules?** No. `core` has 90, a rule that does not fit your project is skipped with
+the reason, and you can ask for one section or one rule.
 
-```bash
-claude plugin eval . --scaffold --runs 1
-```
+**Does the audit send my code anywhere?** No. The script reads the files on your machine. With `--github` it
+also reads the settings of the repository, through your own `gh`.
 
-In the first round (December 2026, Claude Opus 5.5, one run per case), the agent with the skill met 46 of
-46 criteria and the same agent without it 42 of 46. Most of the gap is in scope: with the skill, the
-setups add the documents, rulesets, GitHub settings and checks that agents tend to leave out.
-
-The repository follows its own rules: `make audit` runs the skill on itself in CI.
+Something else? See [SUPPORT.md](SUPPORT.md).
 
 ## 🤝 Contributing
 
-Bug reports, new rules and new stacks are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up
-the repository and how a rule travels from the catalogue to the audit, the templates and the evals;
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) shows how the parts fit together. Questions: see
-[SUPPORT.md](SUPPORT.md). Security issues go to the private form of [SECURITY.md](SECURITY.md).
+Bug reports, new rules and new stacks are welcome.
+
+| Document | What it holds |
+| --- | --- |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | how to set up the repository, and how a rule travels from the catalogue to the audit |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how the parts fit together |
+| [CHANGELOG.md](CHANGELOG.md) | what changed in each version |
+| [SECURITY.md](SECURITY.md) | the private form for security issues |
 
 ## 📄 License
 

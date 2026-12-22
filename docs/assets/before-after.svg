@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1020"/><stop offset="1" stop-color="#16213b"/></linearGradient></defs>
+  <rect x="1.5" y="1.5" width="1277" height="637" rx="22" fill="url(#bg)" stroke="#2c3a5c" stroke-width="3"/>
+  <g><circle cx="38" cy="36" r="8" fill="#ff5f57"/><circle cx="64" cy="36" r="8" fill="#febc2e"/><circle cx="90" cy="36" r="8" fill="#28c840"/></g>
+  <text x="640" y="43" font-family="Menlo" font-size="19" fill="#93a0b8" text-anchor="middle">the audit of one project, before and after the skill</text>
+  <line x1="2" y1="70" x2="1278" y2="70" stroke="#2c3a5c" stroke-width="2"/>
+  <text x="60" y="138" font-family="Avenir Next" font-weight="600" font-size="24" fill="#93a0b8">Before</text>
+  <text x="60" y="244" font-family="Avenir Next" font-weight="700" font-size="112" fill="#ff7b72">20</text>
+  <text x="60" y="284" font-family="Avenir Next" font-weight="600" font-size="24" fill="#ffffff">rules fail</text>
+  <text x="60" y="318" font-family="Avenir Next" font-size="22" fill="#93a0b8">0 pass</text>
+  <path d="M220 206 h42 m-14 -13 l14 13 l-14 13" fill="none" stroke="#f2b632" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="300" y="138" font-family="Avenir Next" font-weight="600" font-size="24" fill="#93a0b8">After one run</text>
+  <text x="300" y="244" font-family="Avenir Next" font-weight="700" font-size="112" fill="#7ee787">4</text>
+  <text x="300" y="284" font-family="Avenir Next" font-weight="600" font-size="24" fill="#ffffff">rules fail</text>
+  <text x="300" y="318" font-family="Avenir Next" font-size="22" fill="#93a0b8">15 pass</text>
+  <text x="60" y="382" font-family="Avenir Next" font-size="20" fill="#93a0b8">before</text>
+  <rect x="60.0" y="394" width="15.6" height="18" rx="4" fill="#f2b632"/><rect x="78.6" y="394" width="368.4" height="18" rx="4" fill="#ff7b72"/>
+  <text x="60" y="450" font-family="Avenir Next" font-size="20" fill="#93a0b8">after</text>
+  <rect x="60.0" y="462" width="275.6" height="18" rx="4" fill="#7ee787"/><rect x="338.6" y="462" width="34.1" height="18" rx="4" fill="#f2b632"/><rect x="375.7" y="462" width="71.3" height="18" rx="4" fill="#ff7b72"/>
+  <circle cx="67" cy="516" r="7" fill="#7ee787"/><text x="82" y="523" font-family="Avenir Next" font-size="19" fill="#93a0b8">pass</text>
+  <circle cx="153" cy="516" r="7" fill="#f2b632"/><text x="168" y="523" font-family="Avenir Next" font-size="19" fill="#93a0b8">needs a person</text>
+  <circle cx="333" cy="516" r="7" fill="#ff7b72"/><text x="348" y="523" font-family="Avenir Next" font-size="19" fill="#93a0b8">fail</text>
+  <line x1="506" y1="104" x2="506" y2="602" stroke="#2c3a5c" stroke-width="2"/>
+  <text x="540" y="128" font-family="Menlo" font-size="19" fill="#f2b632">CI-02</text><text x="626" y="128" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">The token can do nothing unless a job asks</text><text x="1204" y="128" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="128" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="177" font-family="Menlo" font-size="19" fill="#f2b632">CI-03</text><text x="626" y="177" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">Every job has a time limit</text><text x="1204" y="177" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="177" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="226" font-family="Menlo" font-size="19" fill="#f2b632">CI-04</text><text x="626" y="226" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">Checkout does not keep the token on disk</text><text x="1204" y="226" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="226" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="275" font-family="Menlo" font-size="19" fill="#f2b632">CI-09</text><text x="626" y="275" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">No value from an event is pasted into a script</text><text x="1204" y="275" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="275" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="324" font-family="Menlo" font-size="19" fill="#f2b632">CI-10</text><text x="626" y="324" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">No privileged trigger runs code from a pull request</text><text x="1204" y="324" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="324" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="373" font-family="Menlo" font-size="19" fill="#f2b632">SEC-01</text><text x="626" y="373" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">Every action is pinned to a full commit hash</text><text x="1204" y="373" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="373" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="422" font-family="Menlo" font-size="19" fill="#f2b632">SEC-03</text><text x="626" y="422" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">Dependabot updates every ecosystem, after a cooldown</text><text x="1204" y="422" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="422" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="471" font-family="Menlo" font-size="19" fill="#f2b632">SEC-06</text><text x="626" y="471" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">Packages are published without a stored token</text><text x="1204" y="471" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="471" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="520" font-family="Menlo" font-size="19" fill="#f2b632">SEC-09</text><text x="626" y="520" font-family="Avenir Next" font-weight="500" font-size="20.5" fill="#ffffff">Secrets reach only the step that needs them</text><text x="1204" y="520" font-family="Menlo" font-size="23" fill="#ff7b72" text-anchor="end">✗</text><text x="1246" y="520" font-family="Menlo" font-size="23" fill="#7ee787" text-anchor="end">✓</text>
+  <text x="540" y="575" font-family="Avenir Next" font-size="20" fill="#93a0b8">and 6 more fixed; the 4 left are reported, each with its reason</text>
+</svg>
