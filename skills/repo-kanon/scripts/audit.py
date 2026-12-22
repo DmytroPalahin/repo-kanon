@@ -299,6 +299,23 @@ LICENSE_NAME = re.compile(
     flags=re.IGNORECASE,
 )
 
+# the code of a pull request, in a checkout or in a command
+PR_HEAD = re.compile(
+    r"github\.head_ref|pull_request\.(?:head|merge_commit_sha)|workflow_run\.(?:head_|pull_requests)"
+    r"|refs/pull/|\bgh pr checkout\b|\bpull/[^\n]{1,80}?/(?:head|merge)\b"
+)
+# a condition that keeps the code of a fork out
+OWN_CODE_ONLY = re.compile(
+    r"workflow_run\.event\s*[!=]=|head_repository\.(?:full_name|fork)|head\.repo\.(?:full_name|fork)"
+)
+VERSION_KEY = re.compile(r"python|node|^py$")
+PRIVILEGED = ("pull_request_target", "workflow_run")
+TEST_COMMAND = re.compile(
+    r"\b(?:pytest|tox|nox|vitest|jest|mocha|ava|rspec|gotestsum|gradlew?|mvnw?)\b"
+    r"|\b(?:npm|pnpm|yarn|bun|deno|vp|go|cargo|hatch|just|make|rake|task|uv run|bundle exec)\b"
+    r"[^\n;|&]*?\b(?:test\w*|check|ci|spec|nextest)\b"
+)
+
 PR_TEMPLATE = re.compile(
     r"^(?:\.github/|docs/)?pull_request_template(?:/[^/]+)?(?:\.(?:md|txt))?$",
     flags=re.IGNORECASE,
@@ -1662,7 +1679,7 @@ class Repo:
 
     @functools.cached_property
     def ci_workflow(self) -> str | None:
-        """The workflow of CI: ci.yml, else the one named CI, else one that runs on pull requests."""
+        """The workflow of CI: ci.yml, else the one named CI, else the one that tests pull requests."""
         named: str | None = self.has(
             ".github/workflows/ci.yml", ".github/workflows/ci.yaml"
         )
@@ -1671,13 +1688,21 @@ class Repo:
         for name in self.workflow_files:
             if text_of(self.workflow(name).get("name")) == "CI":
                 return name
+        on_pull_requests: list[str] = [
+            name
+            for name in self.workflow_files
+            if "pull_request" in triggers(self.workflow(name))
+        ]
         return next(
             (
                 name
-                for name in self.workflow_files
-                if "pull_request" in triggers(self.workflow(name))
+                for name in on_pull_requests
+                if any(
+                    TEST_COMMAND.search(text_of(step.get("run")))
+                    for _, step in steps_of(self.workflow(name))
+                )
             ),
-            None,
+            on_pull_requests[0] if on_pull_requests else None,
         )
 
     @functools.cached_property
@@ -2797,13 +2822,26 @@ def check_tst_02(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
+def versions_in(matrix: dict[str, object]) -> list[str]:
+    """The versions of Python or Node of a matrix: a list under a key, or in the entries of include."""
+    found: list[str] = []
+    for holder in (matrix, *map(as_dict, as_list(matrix.get("include")))):
+        for key, value in holder.items():
+            if VERSION_KEY.search(key):
+                found += [text_of(item) for item in as_list(value) or [value]]
+    return list(dict.fromkeys(found))
+
+
 def matrix_versions(repo: Repo) -> tuple[list[str], dict[str, object]] | None:
-    """The versions of the test matrix of CI and its strategy."""
-    for job in jobs_of(repo.workflow(repo.ci_workflow)).values():
-        strategy: dict[str, object] = as_dict(job.get("strategy"))
-        for key, values in as_dict(strategy.get("matrix")).items():
-            if re.search(r"python|node", key) and isinstance(values, list):
-                return [text_of(value) for value in values], strategy
+    """The versions the tests run on and the strategy of their job: in CI, else in another workflow."""
+    names: list[str] = [name for name in (repo.ci_workflow,) if name]
+    names += [name for name in repo.workflow_files if name not in names]
+    for name in names:
+        for job in jobs_of(repo.workflow(name)).values():
+            strategy: dict[str, object] = as_dict(job.get("strategy"))
+            versions: list[str] = versions_in(as_dict(strategy.get("matrix")))
+            if versions:
+                return versions, strategy
     return None
 
 
@@ -2829,6 +2867,17 @@ def check_tst_03(repo: Repo) -> Outcome:
             f"the manifest allows {declared}, and CI has no matrix of versions"
         )
     versions, strategy = found
+    if any("${{" in version for version in versions):
+        return manual("the matrix is computed: read which versions it tests")
+    # 3.14t, 3.15-dev and pypy-3.11 are tested too, and need no classifier of their own
+    stable: set[str] = {
+        version for version in versions if re.fullmatch(r"\d+(\.\d+)*", version)
+    }
+    tested: set[str] = {
+        match[0]
+        for version in versions
+        if (match := re.search(r"^\d+(\.\d+)*", version))
+    }
     problems: list[str] = []
     if not any(
         version == lowest[1] or version.split(".")[0] == lowest[1]
@@ -2844,7 +2893,7 @@ def check_tst_03(repo: Repo) -> Outcome:
         for item in as_list(dig(repo.pyproject, "project", "classifiers"))
         if re.search(r"Python :: 3\.\d+$", text_of(item))
     }
-    if classifiers and classifiers != set(versions):
+    if classifiers and not stable <= classifiers <= tested:
         problems.append(
             f"the classifiers name {', '.join(sorted(classifiers))}, the matrix tests {', '.join(versions)}"
         )
@@ -4024,17 +4073,36 @@ def check_ci_01(repo: Repo) -> Outcome:
 
 
 def permission_problems(repo: Repo) -> list[str]:
-    """Workflows that do not start with permissions: {}."""
-    return [
-        f"{name} does not start with permissions: {{}}"
-        for name in repo.workflow_files
-        if repo.workflow(name).get("permissions") != {}
-    ]
+    """Workflows whose token can do more than a job asked for.
+
+    In strict each one starts with permissions: {}. In core a token that can only read is
+    fine too, and so are jobs that each state what they need.
+    """
+    problems: list[str] = []
+    for name in repo.workflow_files:
+        workflow: dict[str, object] = repo.workflow(name)
+        top: object = workflow.get("permissions")
+        if top == {}:
+            continue
+        problem: str = f"{name} does not start with permissions: {{}}"
+        if repo.profile == "strict":
+            problems.append(problem)
+        elif top is None:
+            silent: list[str] = [
+                job_id
+                for job_id, job in jobs_of(workflow).items()
+                if "permissions" not in job
+            ]
+            if silent:
+                problems.append(f"{problem}, and {', '.join(silent)} states none")
+        elif "write" in permissions_of(workflow).values():
+            problems.append(f"{name} gives every job a token that can write")
+    return problems
 
 
 @check("CI-02")
 def check_ci_02(repo: Repo) -> Outcome:
-    """Every workflow starts with permissions: {}."""
+    """The token can do nothing, or only read, unless a job asks for more."""
     if not repo.workflow_files:
         return skipped("no workflow")
     return verdict(permission_problems(repo=repo))
@@ -4202,32 +4270,67 @@ def check_ci_09(repo: Repo) -> Outcome:
     )
 
 
+def fork_checkouts(workflow: dict[str, object]) -> list[str]:
+    """The steps that fetch the code of a pull request, without a condition that keeps forks out."""
+    found: list[str] = []
+    for job, step in steps_of(workflow):
+        conditions: str = " ".join(
+            text_of(holder.get("if")) for holder in (jobs_of(workflow)[job], step)
+        )
+        fetched: str = json.dumps([step.get("run"), step.get("with")])
+        is_checkout: bool = "checkout" in text_of(step.get("uses")) or bool(
+            re.search(
+                r"\bgh pr checkout\b|\bgit (?:fetch|pull|checkout|clone)\b", fetched
+            )
+        )
+        if (
+            is_checkout
+            and PR_HEAD.search(f"{fetched} {json.dumps(step.get('env'))}")
+            and not OWN_CODE_ONLY.search(conditions)
+        ):
+            found.append(step_label(job=job, step=step))
+    return found
+
+
 @check("CI-10")
 def check_ci_10(repo: Repo) -> Outcome:
-    """No pull_request_target, and no checkout of a fork under a privileged trigger."""
+    """No privileged trigger fetches the code of a pull request; strict has no pull_request_target."""
     if not repo.workflow_files:
         return skipped("no workflow")
-    problems: list[str] = [
-        f"{name} runs on pull_request_target"
-        for name in repo.workflow_files
-        if "pull_request_target" in triggers(repo.workflow(name))
-    ]
-    problems += [
-        f"{name} sets allow-unsafe-pr-checkout"
-        for name in repo.workflow_files
-        if "allow-unsafe-pr-checkout" in repo.read(name)
-    ]
-    runs: list[str] = [
-        name
-        for name in repo.workflow_files
-        if "workflow_run" in triggers(repo.workflow(name))
-    ]
+    problems: list[str] = []
+    targets: list[str] = []
+    runs: list[str] = []
+    for name in repo.workflow_files:
+        workflow: dict[str, object] = repo.workflow(name)
+        used: list[str] = [event for event in PRIVILEGED if event in triggers(workflow)]
+        if "allow-unsafe-pr-checkout" in repo.read(name):
+            problems.append(f"{name} sets allow-unsafe-pr-checkout")
+        if not used:
+            continue
+        steps: list[str] = fork_checkouts(workflow)
+        if steps:
+            problems.append(
+                f"{name} runs on {used[0]} and fetches the code of a pull request ({listing(steps)})"
+            )
+        elif "pull_request_target" in used and repo.profile == "strict":
+            problems.append(f"{name} runs on pull_request_target")
+        elif "pull_request_target" in used:
+            targets.append(name)
+        else:
+            runs.append(name)
+    if problems:
+        return verdict(problems)
+    if targets:
+        return manual(
+            f"{', '.join(targets)} runs on pull_request_target without the code of the pull "
+            "request: read that no step runs its title, its branch or its artifacts"
+        )
     note: str = (
         f"read {', '.join(runs)} by hand: a workflow_run treats artifacts as data"
         if runs
         else ""
     )
-    return verdict(problems, note)
+    return passed(note)
 
 
 def release_problems(repo: Repo) -> list[str]:
