@@ -583,6 +583,8 @@ CLAUDE.local.md
 /repo-kanon-workspace/
 # the results that `claude plugin eval` writes next to the cases
 /evals/results/
+# the repositories that tools/field.py audits
+/.field/
 
 # ---- .gitkeep (must stay last: a later rule would override it) ----
 !.gitkeep

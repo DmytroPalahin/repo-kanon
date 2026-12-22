@@ -1,0 +1,18 @@
+# The repositories that tools/field.py audits, each at a fixed commit. They are here because they are
+# different and well kept: a failure that surprises their maintainers is a question to the audit.
+https://github.com/BurntSushi/ripgrep 3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f
+https://github.com/anthropics/skills c82f95bc9d46711013adb11f692bcd915f559ce0
+https://github.com/charmbracelet/gum b4a8eceee6552a61d683934ff736b998e3d4c80b
+https://github.com/colinhacks/zod a68a1aee7b3b4c189bac19680dd6f0a1ac9e9e9f
+https://github.com/encode/httpx e347fb5e93b91f7cf63a575f595f33db8d90fe20
+https://github.com/fastapi/typer 22c3b597b15ea3d154108adaff709ac3de299fcb
+https://github.com/google/gson e44a74aa314719656369f5f6773fe0d358f8a8cd
+https://github.com/obra/superpowers 522986dabe61efd8bee711a6ffe30df679cf6195
+https://github.com/pallets/click 656c391b60c93f2cb052967f7e9c66a8d678900d
+https://github.com/psf/requests 76dfda3dbbe33933fa68700320ad889a3b97aa6a
+https://github.com/rails/thor e0c1effe644a13fea2c307d1b88935908cc5eb07
+https://github.com/sharkdp/bat 4e78c0abd4c23af348396be3d15739d7038fbe0c
+https://github.com/sindresorhus/ky 1feef4d0774c3704a5bf1e36f3c9f4e10367b72a
+https://github.com/spf13/cobra 7e347144575b042e329f09a3d14110197f6d293a
+https://github.com/unjs/ofetch 1dbc37fd1ceab832fc7c90cad81b1091c95ba563
+https://github.com/vitejs/vite 9bf54fbb0d5b51cafc6032c589d466df2a3f1021
