@@ -178,6 +178,7 @@ GH-17 nice core The labels the forms apply exist
 GH-18 should strict One command applies every setting of this file
 GH-19 nice core Every label says what it is for
 GH-20 nice strict The owner gives defaults to every repository
+GH-21 nice core An outsider keeps only a few pull requests open
 """
 
 # what no script can see: the detail of a rule left to a person
@@ -6129,6 +6130,21 @@ def check_gh_20(repo: Repo) -> Outcome:
     if found or ".GITHUB" in names:
         return passed(", ".join(found) or ".github/")
     return failed(f"{owner}/.github holds no community file at its root")
+
+
+@check("GH-21")
+def check_gh_21(repo: Repo) -> Outcome:
+    only_public(repo)
+    data = repo.described
+    if (
+        data.get("has_pull_requests") is False
+        or data.get("pull_request_creation_policy") == "collaborators_only"
+    ):
+        return passed("only collaborators open pull requests")
+    cap = as_dict(repo.ask("interaction-limits/pulls/creation-cap"))
+    if cap.get("enabled") is not True:
+        return failed("a person without write access may open any number")
+    return passed(f"{said(cap, 'max_open_pull_requests')} at most")
 
 
 # ==== the report

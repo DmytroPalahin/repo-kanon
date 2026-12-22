@@ -87,6 +87,10 @@ GOOD_ANSWERS: dict[str, tuple[int, object]] = {
             ]
         },
     ),
+    "interaction-limits/pulls/creation-cap": (
+        200,
+        {"enabled": True, "max_open_pull_requests": 3, "include_drafts": True},
+    ),
     "community/profile": (200, {"health_percentage": 100, "files": {}}),
     "labels?per_page=100": (
         200,
@@ -165,6 +169,7 @@ GITHUB_RULES = [
     "GH-17",
     "GH-19",
     "GH-20",
+    "GH-21",
     "FLOW-14",
     "FLOW-15",
     "FLOW-16",
@@ -619,7 +624,10 @@ def test_gh_09_private_repository_without_code_security(
 
 @pytest.mark.parametrize(
     "rule",
-    ["DOC-05", "SEC-04", "SEC-08", "GH-08", "GH-12", "GH-15", "GH-16", "GH-20"],
+    [
+        *("DOC-05", "SEC-04", "SEC-08"),
+        *("GH-08", "GH-12", "GH-15", "GH-16", "GH-20", "GH-21"),
+    ],
 )
 def test_rules_of_public_repositories_skip_a_private_one(
     outcome, model_root, fake_github, rule

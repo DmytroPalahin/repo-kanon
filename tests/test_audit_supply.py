@@ -221,3 +221,45 @@ def test_staged_publishing_is_publishing(make_repo, outcome):
         "fail",
         ".github/workflows/npm.yml: publish lacks id-token: write",
     )
+
+
+# --------------------------------------------------------------------------- GH-21
+
+CAP = "interaction-limits/pulls/creation-cap"
+
+
+@pytest.mark.parametrize(
+    ("repository", "cap", "expected"),
+    [
+        ({}, {"enabled": True, "max_open_pull_requests": 3}, ("pass", "3 at most")),
+        (
+            {},
+            {"enabled": False, "max_open_pull_requests": 1},
+            ("fail", "a person without write access may open any number"),
+        ),
+        (
+            {"pull_request_creation_policy": "collaborators_only"},
+            {"enabled": False},
+            ("pass", "only collaborators open pull requests"),
+        ),
+        (
+            {"has_pull_requests": False},
+            {"enabled": False},
+            ("pass", "only collaborators open pull requests"),
+        ),
+    ],
+)
+def test_gh_21_limits_the_open_pull_requests(
+    make_repo, outcome, fake_github, repository, cap, expected
+):
+    answers = {"": (200, {"private": False, **repository}), CAP: (200, cap)}
+    root = make_repo({"README.md": "# Demo\n"})
+    assert outcome(root, "GH-21", github=fake_github(answers)) == expected
+
+
+def test_gh_21_says_when_the_limit_is_not_readable(make_repo, outcome, fake_github):
+    github = fake_github({"": (200, {"private": False}), CAP: (403, "Forbidden")})
+    assert outcome(make_repo({"README.md": "# Demo\n"}), "GH-21", github=github) == (
+        "manual",
+        f"GitHub answered 403 to {CAP}: Forbidden",
+    )
