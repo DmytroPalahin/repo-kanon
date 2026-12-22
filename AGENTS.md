@@ -16,6 +16,7 @@ request.
 | `make test` | the tests only |
 | `make audit` | the skill's own audit of this repository, in the strict profile |
 | `make package` | the skill packed as a release ships it, in `dist/repo-kanon.zip` |
+| `make field` | the audit against the one of the last release, on 16 real repositories |
 | `make validate` | the manifests of the plugin and of the marketplace, checked by Claude Code |
 | `make` | every command, one line each |
 
@@ -30,7 +31,8 @@ again. Never skip a hook with `--no-verify`.
 - **The scripts use the standard library only** and run on Python 3.9: no new import from outside it, no
   syntax newer than 3.9 (ruff targets 3.9, the tests run on 3.9 to 3.15).
 - **`SKILL.md` stays under 500 lines**, and its frontmatter `description` under 1,024 characters.
-- **`tools/` holds copies** of `skills/repo-kanon/assets/tools/`: change the asset, then copy it.
+- **`tools/commit_msg.py` and `tools/changelog.py` are copies** of `skills/repo-kanon/assets/tools/`: change the
+  asset, then copy it. `tools/field.py` is this repository's own.
 - **The version** is in `.claude-plugin/plugin.json`, the `metadata.version` of `SKILL.md` and `VERSION`
   in `audit.py`: change the three together.
 - **`evals/*/files/` are projects with faults on purpose**: the hooks and the audit leave them out; do not
@@ -80,7 +82,7 @@ An agent does none of these unless the person it works for asked for it in the c
 | `skills/repo-kanon/` | the skill: `SKILL.md`, `references/`, `assets/`, `scripts/` |
 | `evals/` | the cases of `claude plugin eval` |
 | `tests/` | the tests of the scripts, of the skill's files and of the cases |
-| `tools/` | the checks of the repository: commit messages, changelog |
+| `tools/` | the checks of the repository: commit messages, changelog, the audit on real repositories |
 | `.claude-plugin/` | the manifests of the plugin and of the marketplace |
 | `docs/ARCHITECTURE.md`, `docs/adr/` | how the project is built, and why |
 | `.github/` | workflows, rulesets, issue forms, Dependabot |
