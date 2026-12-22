@@ -89,6 +89,25 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Check:** `gh api repos/$REPO/dependabot/alerts?state=open`, `gh api repos/$REPO/code-scanning/alerts?state=open` and `gh api repos/$REPO/secret-scanning/alerts?state=open` list no alert older than 7 days. A list that GitHub does not keep, because its feature is off, is the business of GH-06, GH-07 and GH-09.
 - **Fix:** Merge the update Dependabot proposes, or update by hand; fix the code CodeQL points to; revoke a leaked secret first, then close its alert. Dismiss an alert only with its reason: a false positive, or code that never runs. The files of a test or an eval, an old project kept old on purpose, are such code: dismiss their alerts as `not_used`, with a comment that names the fixture, and close the pull requests Dependabot opens for them.
 
+## SEC-13 · A new release waits before it is installed
+
+- **Level:** should · **Profile:** core · **Applies:** a lock file of uv, Poetry, npm, pnpm, Yarn 2 or later, or Bun
+- **Why:** The cooldown of Dependabot (SEC-03) holds back its own pull requests only. A person who runs `npm install`, or an agent that adds a package, takes what was published a minute ago. A day or more gives others the time to find a harmful release, and the registry the time to remove it: pnpm and Yarn wait a day by default.
+- **Check:** The package manager of each lock file waits a day or more. A setting in the repository counts, not one in the home folder of a person: CI does not have it.
+
+  | Package manager | Setting, for 3 days | Waits by itself |
+  | --- | --- | --- |
+  | uv 0.9.17 or later | `exclude-newer = "3 days"` in `[tool.uv]` of `pyproject.toml`, or in `uv.toml` | no |
+  | Poetry 2.4 or later | `min-release-age = 3` in `[solver]` of `poetry.toml` | no |
+  | npm | `min-release-age=3` in `.npmrc` (days) | no |
+  | pnpm | `minimumReleaseAge: 4320` in `pnpm-workspace.yaml` (minutes) | a day, from 11.0 |
+  | Yarn | `npmMinimalAgeGate: 3d` in `.yarnrc.yml` | a day, from 4.15 |
+  | Bun | `minimumReleaseAge = 259200` in `[install]` of `bunfig.toml` (seconds) | no |
+
+  The version of pnpm or Yarn is read from `packageManager` in `package.json`.
+- **Fix:** Add the line of the table; three days is what Dependabot waits by default. With uv, run `uv lock` afterwards: the lock file notes the time to wait, not a date, so it stays valid. A security fix may be younger than that, and its pull request then fails: exempt the one package until it is old enough (`exclude-newer-package = { NAME = false }` in uv, `min-release-age-exclude` in npm and Poetry, `minimumReleaseAgeExclude` in pnpm, `minimumReleaseAgeExcludes` in Bun, `npmPreapprovedPackages` in Yarn).
+- **Source:** [Dependency cooldowns in uv](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns), [npm config](https://docs.npmjs.com/cli/v12/using-npm/config#min-release-age), [Supply chain security of pnpm](https://pnpm.io/supply-chain-security), [Yarn configuration](https://yarnpkg.com/configuration/yarnrc), [bunfig.toml](https://bun.sh/docs/runtime/bunfig), [Poetry configuration](https://python-poetry.org/docs/configuration/)
+
 ## SEC-15 · The files that steer agents have an owner and hide nothing
 
 - **Level:** should · **Profile:** core · **Applies:** the repository holds such files

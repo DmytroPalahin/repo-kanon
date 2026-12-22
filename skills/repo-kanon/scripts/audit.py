@@ -155,6 +155,7 @@ SEC-09 must starter Secrets reach only the step that needs them
 SEC-10 nice strict Hook revisions are frozen to commits
 SEC-11 nice strict Each release has a list of what it contains
 SEC-12 should core No security alert stays open
+SEC-13 should core A new release waits before it is installed
 SEC-15 should core The files that steer agents have an owner and hide nothing
 GH-01 should starter Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
@@ -5529,6 +5530,60 @@ def check_sec_12(repo: Repo) -> Outcome:
     if not read:
         return skipped("GitHub keeps no alert: its security features are off")
     return verdict(problems, f"read: {', '.join(read)}")
+
+
+# who reads a lock file, the unit of the time to wait, and where that time is set
+WAITS = {
+    "uv.lock": "uv d uv.toml:exclude-newer pyproject.toml:tool.uv.exclude-newer",
+    "poetry.lock": "Poetry d poetry.toml:solver.min-release-age",
+    "package-lock.json": "npm d .npmrc:min-release-age",
+    "pnpm-lock.yaml": "pnpm m .npmrc:minimum-release-age pnpm-workspace.yaml:minimumReleaseAge",
+    "yarn.lock": "Yarn m .yarnrc.yml:npmMinimalAgeGate",
+    "bun.lock": "Bun s bunfig.toml:install.minimumReleaseAge",
+}
+# the version from which a release waits for a day without a setting
+WAITS_UNASKED = {"pnpm": (11, 0), "Yarn": (4, 15)}
+
+
+def setting_at(repo: Repo, place: str) -> object:
+    """The value at `file:key.key`, or None."""
+    name, _, keys = place.partition(":")
+    if name.endswith(".toml"):
+        data = load_toml(repo.read(name))
+    elif name == ".npmrc":
+        data = dict(re.findall(r"(?m)^\s*([\w-]+)\s*=\s*(\S+)", repo.read(name)))
+    else:
+        data = repo.yaml(name)
+    return dig(data, *keys.split("."))
+
+
+@check("SEC-13")
+def check_sec_13(repo: Repo) -> Outcome:
+    """Each package manager waits a day or more, by a setting or by its version."""
+    problems: list[str] = []
+    waiting: list[str] = []
+    manager, _, version = said(repo.package_json, "packageManager").partition("@")
+    numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
+    for lock in repo.lock_files:
+        # Yarn 1 cannot wait
+        if lock not in WAITS or "# yarn lockfile v1" in repo.read(lock)[:200]:
+            continue
+        name, unit, *places = WAITS[lock].split()
+        found = [setting_at(repo, place) for place in places]
+        days = max(
+            (in_days(item, unit) for item in found if item is not None), default=-1
+        )
+        if days < 0:
+            unasked = WAITS_UNASKED.get(name)
+            days = int(manager == name.lower() and bool(unasked) and numbers >= unasked)
+        waiting.append(f"{name} waits {days:g} day(s)")
+        if days < 1:
+            file, _, key = places[-1].partition(":")
+            told = waiting[-1] if days else f"{name} takes a release at once"
+            problems.append(f"{told}: set {key} in {file}")
+    if not waiting:
+        return skipped("no lock file of a package manager that can wait")
+    return verdict(problems, ", ".join(waiting))
 
 
 # what an agent reads as instructions, or runs, when somebody opens the repository with it

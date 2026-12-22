@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-repo-kanon is an agent skill that audits a GitHub repository against 120 explained rules and sets it up to
+repo-kanon is an agent skill that audits a GitHub repository against 121 explained rules and sets it up to
 that standard. This repository holds the skill (`skills/repo-kanon/`), its tests and its evals.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) is the manual of this repository; this file is the short version an

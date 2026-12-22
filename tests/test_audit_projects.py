@@ -307,7 +307,7 @@ NO_HOOKS = {"QA-05", "QA-06"}
 # what else is true for one project
 OWN = {
     # hooks and linters are missing, and nothing measures the coverage
-    "python": {"LAY-08", "QA-12", "QA-13", "TST-02"} | RELEASES | NO_HOOKS,
+    "python": {"LAY-08", "QA-12", "QA-13", "SEC-13", "TST-02"} | RELEASES | NO_HOOKS,
     # nobody installs the tarball that npm would publish
     "typescript": {"LAY-08", "QA-13", "TST-02", "TST-06"} | RELEASES,
     # no command: go test and go vet are written in the workflow
@@ -316,7 +316,8 @@ OWN = {
     # no formatter and no type checker; its releases are those of the packages
     "monorepo": {"LAY-08", "QA-12", "QA-13", "QA-14", "TST-02"} | NO_HOOKS,
     # no linter at all
-    "without releases": {"LAY-08", "QA-02", "QA-12", "QA-13", "TST-02"} | NO_HOOKS,
+    "without releases": {"LAY-08", "QA-02", "QA-12", "QA-13", "SEC-13", "TST-02"}
+    | NO_HOOKS,
 }
 
 
