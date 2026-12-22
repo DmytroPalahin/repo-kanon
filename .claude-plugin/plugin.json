@@ -1,6 +1,6 @@
 {
   "name": "repo-kanon",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Audit a GitHub repository and set it up to a high standard: CI/CD, security, rulesets, pre-commit, docs, and the issue and pull request workflow.",
   "author": {
     "name": "Dmytro Palahin",
