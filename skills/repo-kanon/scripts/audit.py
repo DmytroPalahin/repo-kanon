@@ -486,7 +486,7 @@ CL_CATEGORIES = frozenset(
 )
 
 
-# --------------------------------------------------------------------------- the rules
+# ---- the rules
 
 
 @dataclass(frozen=True)
@@ -625,7 +625,7 @@ def verdict(problems: list[str], success: str = "") -> Outcome:
     return failed(listing(problems)) if problems else passed(success)
 
 
-# --------------------------------------------------------------------------- YAML
+# ---- YAML
 
 
 def as_dict(value: object) -> dict[str, object]:
@@ -729,7 +729,7 @@ def flow_quoted(text: str, index: int) -> tuple[object, int]:
 
 def flow_value(text: str, index: int) -> tuple[object, int]:
     """One value of a flow collection: [a, b], {a: b}, a quoted or a plain scalar."""
-    index = skip_spaces(text=text, index=index)
+    index = skip_spaces(text, index)
     if index >= len(text):
         return None, index
     if text[index] in "[{":
@@ -738,24 +738,24 @@ def flow_value(text: str, index: int) -> tuple[object, int]:
         mapping: dict[str, object] = {}
         index += 1
         while True:
-            index = skip_spaces(text=text, index=index)
+            index = skip_spaces(text, index)
             if index >= len(text) or text[index] == closing:
                 return (items if closing == "]" else mapping), index + 1
             if text[index] == ",":
                 index += 1
                 continue
-            item, index = flow_value(text=text, index=index)
-            index = skip_spaces(text=text, index=index)
+            item, index = flow_value(text, index)
+            index = skip_spaces(text, index)
             if closing == "}":
                 value: object = None
                 if index < len(text) and text[index] == ":":
-                    value, index = flow_value(text=text, index=index + 1)
+                    value, index = flow_value(text, index + 1)
                 mapping[text_of(item)] = value
             else:
                 items.append(item)
     if text[index] in "\"'":
-        return flow_quoted(text=text, index=index)
-    return flow_plain(text=text, index=index)
+        return flow_quoted(text, index)
+    return flow_plain(text, index)
 
 
 def balanced(text: str) -> bool:
@@ -870,9 +870,9 @@ class YamlReader:
             while not balanced(text) and self.pos < len(self.lines):
                 text += " " + strip_comment(self.lines[self.pos].strip())
                 self.pos += 1
-            return flow_value(text=text, index=0)[0]
+            return flow_value(text, index=0)[0]
         if text[0] in "\"'":
-            return flow_quoted(text=text, index=0)[0]
+            return flow_quoted(text, index=0)[0]
         parts: list[str] = [strip_comment(text)]
         while self.pos < len(self.lines):
             line: str = self.lines[self.pos]
@@ -916,7 +916,7 @@ def parse_yaml(text: str) -> object:
     return YamlReader(text=text).document()
 
 
-# --------------------------------------------------------------------------- TOML
+# ---- TOML
 
 TOML_TABLE = re.compile(r"^\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$")
 TOML_KEY = re.compile(r"""^([A-Za-z0-9_."' -]+?)\s*=\s*(.*)$""")
@@ -970,7 +970,7 @@ def toml_fallback(text: str) -> dict[str, object]:
         if line.startswith("[["):
             table = {}  # an array of tables: not needed here
         elif header:
-            table = toml_path(root=root, dotted=header[1])
+            table = toml_path(root, header[1])
         elif match := TOML_KEY.match(line):
             value: str = match[2]
             while (
@@ -981,9 +981,7 @@ def toml_fallback(text: str) -> dict[str, object]:
                 value += " " + lines[index]
                 index += 1
             keys: list[str] = [key.strip().strip("\"'") for key in match[1].split(".")]
-            target: dict[str, object] = toml_path(
-                root=table, dotted=".".join(keys[:-1])
-            )
+            target: dict[str, object] = toml_path(table, ".".join(keys[:-1]))
             target[keys[-1]] = toml_value(value)
     return root
 
@@ -1009,14 +1007,14 @@ def parse_toml(text: str) -> dict[str, object]:
     if not text:
         return {}
     if importlib.util.find_spec("tomllib") is None:
-        return toml_fallback(text=text)
+        return toml_fallback(text)
     return as_dict(importlib.import_module("tomllib").loads(text))
 
 
 def load_toml(text: str) -> dict[str, object]:
     """A TOML document, or nothing when it is not valid."""
     try:
-        return parse_toml(text=text)
+        return parse_toml(text)
     except ValueError:
         return {}
 
@@ -1028,7 +1026,7 @@ def dig(data: object, *keys: str) -> object:
     return data
 
 
-# --------------------------------------------------------------------------- Markdown
+# ---- Markdown
 
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 ATX = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -1101,13 +1099,13 @@ def headings(text: str) -> list[tuple[int, int, str]]:
     """(line, level, text) of every heading, ATX or setext."""
     found: list[tuple[int, int, str]] = []
     previous: tuple[int, str] | None = None
-    for number, line in prose_lines(text=text):
+    for number, line in prose_lines(text):
         atx: re.Match[str] | None = ATX.match(line)
         if atx:
             found.append((number, len(atx[1]), atx[2]))
         elif (
             previous
-            and setext_title(text=previous[1])
+            and setext_title(previous[1])
             and re.fullmatch(r"\s{0,3}(=+|-+)\s*", line)
         ):
             found.append((previous[0], 1 if "=" in line else 2, previous[1].strip()))
@@ -1134,8 +1132,8 @@ def anchors(text: str) -> set[str]:
     """Every anchor of a document: its headings, with -1, -2 for repeats, and HTML ids."""
     seen: dict[str, int] = {}
     found: set[str] = set()
-    for _, _, heading in headings(text=text):
-        base: str = slugify(heading=heading)
+    for _, _, heading in headings(text):
+        base: str = slugify(heading)
         candidate: str = base
         while candidate in seen:
             seen[base] += 1
@@ -1148,7 +1146,7 @@ def anchors(text: str) -> set[str]:
 
 def links(text: str) -> Iterator[tuple[int, str]]:
     """(line, target) of every link and image of a document, outside code."""
-    for number, line in prose_lines(text=text):
+    for number, line in prose_lines(text):
         visible: str = CODE_SPAN.sub("", line)
         for pattern in (INLINE_LINK, HTML_LINK):
             for target in pattern.findall(visible):
@@ -1158,7 +1156,7 @@ def links(text: str) -> Iterator[tuple[int, str]]:
             yield number, reference[1]
 
 
-# --------------------------------------------------------------------------- Makefile
+# ---- Makefile
 
 
 @dataclass
@@ -1315,7 +1313,7 @@ def nox_sessions(text: str) -> dict[str, str]:
     }
 
 
-# --------------------------------------------------------------------------- workflows
+# ---- workflows
 
 
 def triggers(workflow: dict[str, object]) -> dict[str, object]:
@@ -1337,7 +1335,7 @@ def steps_of(workflow: dict[str, object]) -> list[tuple[str, dict[str, object]]]
     """(job id, step) of every step of a workflow."""
     return [
         (name, as_dict(step))
-        for name, job in jobs_of(workflow=workflow).items()
+        for name, job in jobs_of(workflow).items()
         for step in as_list(job.get("steps"))
     ]
 
@@ -1361,7 +1359,7 @@ def job_name(job_id: str, job: dict[str, object]) -> str:
     return text_of(job.get("name")) or job_id
 
 
-# --------------------------------------------------------------------------- Keep a Changelog
+# ---- Keep a Changelog
 
 
 def changelog_sections(text: str) -> list[tuple[str, str | None, str]]:
@@ -1384,12 +1382,12 @@ def changelog_sections(text: str) -> list[tuple[str, str | None, str]]:
 
 def released_versions(text: str) -> list[str]:
     """The versions a changelog names in its headings, in its order, whatever their form."""
-    found: list[str] = [version for version, _, _ in changelog_sections(text=text)]
+    found: list[str] = [version for version, _, _ in changelog_sections(text)]
     if any(version != "Unreleased" for version in found):
         return [version for version in found if version != "Unreleased"]
     return [
         match["version"]
-        for _, level, heading in headings(text=text)
+        for _, level, heading in headings(text)
         if level <= RELEASE_LEVEL and (match := RELEASE_HEADING.match(heading))
     ]
 
@@ -1416,7 +1414,7 @@ def is_a_date(text: str) -> bool:
 
 def changelog_problems(text: str) -> list[str]:
     """Every way the changelog departs from Keep a Changelog."""
-    found: list[tuple[str, str | None, str]] = changelog_sections(text=text)
+    found: list[tuple[str, str | None, str]] = changelog_sections(text)
     issues: list[str] = [
         f"'{heading.strip()}' is not a section heading (## [X.Y.Z] - YYYY-MM-DD)"
         for heading in CL_HEADING.findall(text)
@@ -1428,7 +1426,7 @@ def changelog_problems(text: str) -> list[str]:
     for version, date, body in releases:
         if not SEMVER.match(version):
             issues.append(f"[{version}] is not a semantic version")
-        if date is None or not is_a_date(text=date):
+        if date is None or not is_a_date(date):
             issues.append(f"[{version}] has no valid date")
         if not CL_ENTRY.search(body):
             issues.append(f"[{version}] has no entry")
@@ -1452,7 +1450,7 @@ def changelog_problems(text: str) -> list[str]:
     return issues
 
 
-# --------------------------------------------------------------------------- GitHub
+# ---- GitHub
 
 
 class GitHub:
@@ -1539,20 +1537,16 @@ def differs(expected: object, actual: object) -> bool:
     if isinstance(expected, dict):
         live: dict[str, object] = as_dict(actual)
         return not isinstance(actual, dict) or any(
-            differs(expected=value, actual=live.get(key))
-            for key, value in expected.items()
+            differs(value, live.get(key)) for key, value in expected.items()
         )
     if isinstance(expected, list):
         if not isinstance(actual, list) or len(expected) != len(actual):
             return True
-        return any(
-            all(differs(expected=item, actual=other) for other in actual)
-            for item in expected
-        )
+        return any(all(differs(item, other) for other in actual) for item in expected)
     return expected != actual
 
 
-# --------------------------------------------------------------------------- the repository
+# ---- the repository
 
 
 @dataclass(frozen=True)
@@ -1706,7 +1700,7 @@ class Repo:
         if not name:
             return None
         if name not in self._yaml:
-            self._yaml[name] = parse_yaml(text=self.read(name))
+            self._yaml[name] = parse_yaml(self.read(name))
         return self._yaml[name]
 
     def read_json(self, name: str) -> object:
@@ -1746,7 +1740,7 @@ class Repo:
     def pyproject(self) -> dict[str, object]:
         """pyproject.toml."""
         try:
-            return parse_toml(text=self.read("pyproject.toml"))
+            return parse_toml(self.read("pyproject.toml"))
         except ValueError as error:
             self.unreadable["pyproject.toml"] = f"not valid TOML: {error}"
             return {}
@@ -1937,15 +1931,19 @@ class Repo:
                     found.append((name, job_id, job))
         return found
 
+    def step_texts(self, key: str) -> list[str]:
+        """What every step of every workflow has under `run` or `uses`."""
+        return [
+            text_of(step[key])
+            for name in self.workflow_files
+            for _, step in steps_of(self.workflow(name))
+            if step.get(key)
+        ]
+
     @functools.cached_property
     def run_texts(self) -> list[str]:
         """The commands of every run step of every workflow."""
-        return [
-            text_of(step.get("run"))
-            for name in self.workflow_files
-            for _, step in steps_of(self.workflow(name))
-            if step.get("run")
-        ]
+        return self.step_texts("run")
 
     @functools.cached_property
     def ci_commands(self) -> str:
@@ -1971,7 +1969,7 @@ class Repo:
     def makefile(self) -> Makefile:
         """The Makefile."""
         return parse_makefile(
-            text=self.read(self.has("Makefile", "makefile", "GNUmakefile"))
+            self.read(self.has("Makefile", "makefile", "GNUmakefile"))
         )
 
     def make_closure(self, names: Iterable[str]) -> set[str]:
@@ -2101,14 +2099,7 @@ class Repo:
     @functools.cached_property
     def called_in_ci(self) -> set[str]:
         """What the workflows run of the commands of the project, directly or through another one."""
-        text: str = "\n".join(
-            [self.ci_commands]
-            + [
-                text_of(step.get("uses"))
-                for name in self.workflow_files
-                for _, step in steps_of(self.workflow(name))
-            ]
-        )
+        text: str = "\n".join([self.ci_commands, *self.step_texts("uses")])
         if self.precommit and "ci" in self.precommit:
             text += "\npre-commit"  # pre-commit.ci runs the hooks
         called: set[str] = set()
@@ -2252,13 +2243,8 @@ class Repo:
     def checking(self) -> list[tuple[str, bool]]:
         """What the hooks of another manager and the workflows run, down to the last command."""
         _, stages = self.managed_hooks
-        uses: list[str] = [
-            text_of(step.get("uses"))
-            for name in self.workflow_files
-            for _, step in steps_of(self.workflow(name))
-        ]
         texts: list[str] = [line for lines in stages.values() for line in lines]
-        return self.unfold("\n".join(texts + self.run_texts + uses))
+        return self.unfold("\n".join(texts + self.run_texts + self.step_texts("uses")))
 
     def runs(self, *tools: str) -> bool:
         """Whether a hook runs one of these tools; in core another manager or CI may do it."""
@@ -2346,7 +2332,7 @@ class Repo:
                 path
                 for path in names
                 if "changelog" in path.lower()
-                or released_versions(text=self.read(path))
+                or released_versions(self.read(path))
                 or ("/" not in path and not path.lower().endswith(".md"))
             ),
             None,
@@ -2355,7 +2341,7 @@ class Repo:
     @functools.cached_property
     def released(self) -> list[str]:
         """The versions the changelog names, newest first."""
-        return released_versions(text=self.read(self.changelog))
+        return released_versions(self.read(self.changelog))
 
     @functools.cached_property
     def lent(self) -> dict[str, str]:
@@ -2504,8 +2490,8 @@ def private_skip(repo: Repo, what: str = "") -> Outcome | None:
     return None
 
 
-# =========================================================================== the checks
-# --------------------------------------------------------------------------- structure
+# ==== the checks
+# ---- structure
 
 
 @check("LAY-01")
@@ -2759,7 +2745,7 @@ def check_lay_08(repo: Repo) -> Outcome:
     text: str = repo.read("docs/ARCHITECTURE.md")
     if not text:
         return failed("docs/ARCHITECTURE.md is missing")
-    titles: str = " | ".join(heading.lower() for _, _, heading in headings(text=text))
+    titles: str = " | ".join(heading.lower() for _, _, heading in headings(text))
     missing: list[str] = [
         part
         for part, pattern in ARCHITECTURE_PARTS.items()
@@ -2848,7 +2834,7 @@ def third_party_texts(repo: Repo) -> dict[str, str]:
     if lychee:
         texts[lychee] = " ".join(
             text_of(item)
-            for item in as_list(load_toml(text=repo.read(lychee)).get("exclude_path"))
+            for item in as_list(load_toml(repo.read(lychee)).get("exclude_path"))
         )
     return {name: text.replace("\\", "") for name, text in texts.items()}
 
@@ -2856,7 +2842,7 @@ def third_party_texts(repo: Repo) -> dict[str, str]:
 @check("LAY-11")
 def check_lay_11(repo: Repo) -> Outcome:
     """The five files name the same third-party folders."""
-    texts: dict[str, str] = third_party_texts(repo=repo)
+    texts: dict[str, str] = third_party_texts(repo)
     named: dict[str, set[str]] = {
         name: {
             folder
@@ -2909,7 +2895,7 @@ def check_lay_12(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-# --------------------------------------------------------------------------- quality
+# ---- quality
 
 
 @check("QA-01")
@@ -2962,7 +2948,7 @@ def check_qa_02(repo: Repo) -> Outcome:
             and (item.does("test") or item.does("lint"))
         )
         return verdict(
-            own_runner_problems(repo=repo),
+            own_runner_problems(repo),
             f"CI calls {listing(called)}" if called else "no workflow calls them yet",
         )
     targets: dict[str, MakeTarget] = repo.makefile.targets
@@ -3076,7 +3062,7 @@ def check_qa_05(repo: Repo) -> Outcome:
     """The hooks get installed: in strict three kinds, by pre-commit, from make setup."""
     config: dict[str, object] | None = repo.precommit
     if repo.profile != "strict" and (config is not None or repo.managed_hooks[0]):
-        return hooks_installed(repo=repo)
+        return hooks_installed(repo)
     if config is None:
         return failed(".pre-commit-config.yaml is missing")
     kinds: list[str] = [
@@ -3376,7 +3362,7 @@ def check_qa_14(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-# --------------------------------------------------------------------------- tests
+# ---- tests
 
 
 @check("TST-01")
@@ -3459,7 +3445,7 @@ def coverage_known(repo: Repo) -> Outcome:
         problems.append(
             "CI does not show the coverage: a summary of the run, Codecov, a threshold"
         )
-    if repo.python and not problems and not branches_measured(repo=repo):
+    if repo.python and not problems and not branches_measured(repo):
         problems.append("the coverage does not count branches (branch = true)")
     return verdict(problems)
 
@@ -3470,7 +3456,7 @@ def check_tst_02(repo: Repo) -> Outcome:
     if not repo.holds_code:
         return skipped("no code: no manifest")
     if repo.profile != "strict":
-        return coverage_known(repo=repo)
+        return coverage_known(repo)
     problems: list[str] = []
     if "coverage" not in repo.makefile.targets:
         problems.append("no target coverage")
@@ -3523,7 +3509,7 @@ def check_tst_03(repo: Repo) -> Outcome:
     lowest: re.Match[str] | None = re.search(r">=?\s*v?(\d+(?:\.\d+)?)", declared)
     if not lowest:
         return skipped("the manifest declares no oldest version")
-    found: tuple[list[str], dict[str, object]] | None = matrix_versions(repo=repo)
+    found: tuple[list[str], dict[str, object]] | None = matrix_versions(repo)
     if found is None:
         by_tox: list[str] = tox_versions(repo.tox) if repo.profile != "strict" else []
         if lowest[1] in by_tox:
@@ -3679,20 +3665,18 @@ def kept(repo: Repo, problems: list[str], words: str) -> Outcome:
 @check("TST-08")
 def check_tst_08(repo: Repo) -> Outcome:
     """The rulesets name jobs that exist on every pull request."""
-    return kept(repo=repo, problems=ruleset_problems(repo=repo), words=r"rulesets")
+    return kept(repo, ruleset_problems(repo), words=r"rulesets")
 
 
 @check("TST-09")
 def check_tst_09(repo: Repo) -> Outcome:
     """The promises of the workflows hold: pins, permissions, time limits, the gate, the release."""
     problems: list[str] = (
-        unpinned_actions(repo=repo)
-        + permission_problems(repo=repo)
-        + timeout_problems(repo=repo)
+        unpinned_actions(repo) + permission_problems(repo) + timeout_problems(repo)
     )
-    problems += gate_problems(repo=repo) if repo.ci_workflow else ["no CI workflow"]
-    problems += release_problems(repo=repo) if repo.release_workflow else []
-    return kept(repo=repo, problems=problems, words=r"timeout-minutes|permissions")
+    problems += gate_problems(repo) if repo.ci_workflow else ["no CI workflow"]
+    problems += release_problems(repo) if repo.release_workflow else []
+    return kept(repo, problems, words=r"timeout-minutes|permissions")
 
 
 @check("TST-10")
@@ -3707,8 +3691,8 @@ def check_tst_10(repo: Repo) -> Outcome:
         problems.append("the three kinds of hooks are not installed (QA-05)")
     if check_qa_13(repo)[0] == FAIL:
         problems.append("the tests do not run at pre-push (QA-13)")
-    problems += form_problems(repo=repo) + template_problems(repo=repo)
-    return kept(repo=repo, problems=problems, words=r"ISSUE_TEMPLATE|pre-commit-config")
+    problems += form_problems(repo) + template_problems(repo)
+    return kept(repo, problems, words=r"ISSUE_TEMPLATE|pre-commit-config")
 
 
 def link_problems(repo: Repo) -> list[str]:
@@ -3718,10 +3702,8 @@ def link_problems(repo: Repo) -> list[str]:
     for source in repo.files:
         if not source.endswith(".md") or VENDORED.match(source):
             continue
-        for number, target in links(text=repo.read(source)):
-            problem: str | None = link_problem(
-                repo=repo, source=source, target=target, cache=cache
-            )
+        for number, target in links(repo.read(source)):
+            problem: str | None = link_problem(repo, source, target, cache)
             if problem:
                 problems.append(f"{source}:{number} {problem}")
     return problems
@@ -3751,7 +3733,7 @@ def link_problem(
             return f"links to {target}, which does not exist"
     if anchor and resolved.endswith(".md") and resolved in repo.file_set:
         if resolved not in cache:
-            cache[resolved] = anchors(text=repo.read(resolved))
+            cache[resolved] = anchors(repo.read(resolved))
         if urllib.parse.unquote(anchor).lower() not in cache[resolved]:
             return f"links to #{anchor}, which is no heading of {resolved}"
     return None
@@ -3762,7 +3744,7 @@ def check_tst_11(repo: Repo) -> Outcome:
     """Every relative link and anchor of the documents leads somewhere."""
     if not any(name.endswith(".md") for name in repo.files):
         return skipped("no Markdown document")
-    return kept(repo=repo, problems=link_problems(repo=repo), words=r"anchor|slug")
+    return kept(repo, link_problems(repo), words=r"anchor|slug")
 
 
 @check("TST-12")
@@ -3787,7 +3769,7 @@ def check_tst_12(repo: Repo) -> Outcome:
     return verdict([f"no test of the tool of the {what}" for what in missing])
 
 
-# --------------------------------------------------------------------------- documents
+# ---- documents
 
 
 @check("DOC-01")
@@ -3796,9 +3778,9 @@ def check_doc_01(repo: Repo) -> Outcome:
     text: str = repo.readme
     if not text:
         return failed("README.md is missing")
-    titles: str = " | ".join(heading.lower() for _, _, heading in headings(text=text))
+    titles: str = " | ".join(heading.lower() for _, _, heading in headings(text))
     problems: list[str] = []
-    if not headings(text=text):
+    if not headings(text):
         problems.append("no title")
     # in core a block of code to copy is a start as well
     shown: bool = repo.profile != "strict" and bool(
@@ -3906,7 +3888,7 @@ def check_doc_04(repo: Repo) -> Outcome:
 @check("DOC-05")
 def check_doc_05(repo: Repo) -> Outcome:
     """A code of conduct with a contact."""
-    skip: Outcome | None = private_skip(repo=repo)
+    skip: Outcome | None = private_skip(repo)
     if skip:
         return skip
     text, where = repo.community("CODE_OF_CONDUCT.md")
@@ -3963,7 +3945,7 @@ def check_doc_06(repo: Repo) -> Outcome:
         return (
             failed("CHANGELOG.md is missing")
             if repo.profile == "strict"
-            else notes_on_github(repo=repo)
+            else notes_on_github(repo)
         )
     if not name.lower().endswith(".md"):
         return manual(f"{name} is not Markdown: read its format by hand")
@@ -3974,7 +3956,7 @@ def check_doc_06(repo: Repo) -> Outcome:
             or re.search(r"(?i)^#+ .*\bunreleased\b", repo.read(name), re.MULTILINE)
             else failed(f"{name} names no version")
         )
-    problems: list[str] = changelog_problems(text=repo.read(name))
+    problems: list[str] = changelog_problems(repo.read(name))
     checked: bool = (
         any("changelog" in hook.text.lower() for hook in repo.hooks)
         or "changelog" in repo.ci_commands
@@ -4048,7 +4030,7 @@ def check_doc_08(repo: Repo) -> Outcome:
     """Each form asks Problem, Proposal, Done when; only Problem is required."""
     if not repo.issue_forms:
         return failed("no issue form")
-    return verdict(form_problems(repo=repo))
+    return verdict(form_problems(repo))
 
 
 @check("DOC-09")
@@ -4072,9 +4054,7 @@ def template_problems(repo: Repo) -> list[str]:
     text: str = repo.pr_template
     if not text:
         return ["no template of a pull request"]
-    titles: list[str] = [
-        heading.strip().lower() for _, _, heading in headings(text=text)
-    ]
+    titles: list[str] = [heading.strip().lower() for _, _, heading in headings(text)]
     parts = ("what changes", "checks", "what no check covers", "documentation")
     missing: list[str] = [
         part for part in parts if not any(title.endswith(part) for title in titles)
@@ -4085,7 +4065,7 @@ def template_problems(repo: Repo) -> list[str]:
 @check("DOC-10")
 def check_doc_10(repo: Repo) -> Outcome:
     """The template has What changes, Checks, What no check covers, Documentation."""
-    return verdict(template_problems(repo=repo))
+    return verdict(template_problems(repo))
 
 
 @check("DOC-11")
@@ -4136,7 +4116,7 @@ def check_doc_13(repo: Repo) -> Outcome:
         f"{name}:{number}"
         for name in repo.files
         if name.endswith(".md") and not VENDORED.match(name)
-        for number, _, heading in headings(text=repo.read(name))
+        for number, _, heading in headings(repo.read(name))
         if VARIATION in heading
     ]
     return verdict([f"U+FE0F in the headings of {listing(found)}"] if found else [])
@@ -4150,10 +4130,10 @@ def check_doc_14(repo: Repo) -> Outcome:
     ]
     if not translations:
         return skipped("the README exists in one language")
-    shape: list[int] = [level for _, level, _ in headings(text=repo.read("README.md"))]
+    shape: list[int] = [level for _, level, _ in headings(repo.read("README.md"))]
     problems: list[str] = []
     for name in translations:
-        if [level for _, level, _ in headings(text=repo.read(name))] != shape:
+        if [level for _, level, _ in headings(repo.read(name))] != shape:
             problems.append(f"{name} does not have the headings of README.md")
         top: str = "\n".join(repo.read(name).splitlines()[:15])
         problems.extend(
@@ -4204,11 +4184,11 @@ def check_doc_15(repo: Repo) -> Outcome:
     text: str = repo.readme
     if not text:
         return failed("README.md is missing")
-    sections: list[int] = [line for line, level, _ in headings(text=text) if level > 1]
+    sections: list[int] = [line for line, level, _ in headings(text) if level > 1]
     top: str = "\n".join(text.splitlines()[: sections[0] - 1]) if sections else text
     top = without_comments(top)
     problems: list[str] = []
-    images: list[tuple[str, str]] = pictures(text=top)
+    images: list[tuple[str, str]] = pictures(top)
     if not images:
         problems.append(
             "no picture before the first ## heading: a logo, a banner, a screenshot or a demo"
@@ -4257,7 +4237,7 @@ def check_doc_17(repo: Repo) -> Outcome:
     return verdict([f"more than one copy: {listing(twice)}"] if twice else [])
 
 
-# --------------------------------------------------------------------------- workflow
+# ---- workflow
 
 
 @check("FLOW-01")
@@ -4319,7 +4299,7 @@ def merged_pulls(repo: Repo) -> list[dict[str, object]] | None:
 @check("FLOW-02")
 def check_flow_02(repo: Repo) -> Outcome:
     """Each merged pull request closes an issue."""
-    pulls: list[dict[str, object]] | None = merged_pulls(repo=repo)
+    pulls: list[dict[str, object]] | None = merged_pulls(repo)
     if pulls is None:
         return needs_github(repo)
     orphans: list[str] = [
@@ -4336,7 +4316,7 @@ def check_flow_02(repo: Repo) -> Outcome:
 @check("FLOW-03")
 def check_flow_03(repo: Repo) -> Outcome:
     """The branches of merged pull requests are named <type>/<what>."""
-    pulls: list[dict[str, object]] | None = merged_pulls(repo=repo)
+    pulls: list[dict[str, object]] | None = merged_pulls(repo)
     if pulls is not None:
         branches: list[str] = [text_of(pull.get("headRefName")) for pull in pulls]
     else:
@@ -4382,7 +4362,7 @@ def check_flow_04(repo: Repo) -> Outcome:
     problems: list[str] = [
         f"{commit}: {error}"
         for commit, message in repo.recent_commits
-        if (error := commit_error(message=message))
+        if (error := commit_error(message))
     ]
     if not any("commit-msg" in hook.stages for hook in repo.hooks):
         problems.append("no commit-msg hook")
@@ -4429,7 +4409,7 @@ def check_flow_05(repo: Repo) -> Outcome:
     problems: list[str] = [
         f"{commit}: {error}"
         for commit, message in repo.recent_commits
-        if (error := emoji_error(message=message))
+        if (error := emoji_error(message))
     ]
     return verdict(problems, f"{len(repo.recent_commits)} commits read")
 
@@ -4462,17 +4442,17 @@ def check_flow_07(repo: Repo) -> Outcome:
     """The commits of main and the latest release tag are signed, and the ruleset requires it."""
     if not repo.default_ref:
         return skipped("no commit yet")
-    unsigned: list[str] | None = signed_on_github(repo=repo) if repo.github else None
+    unsigned: list[str] | None = signed_on_github(repo) if repo.github else None
     source: str = (
         "are verified by GitHub"
         if unsigned is not None
         else "carry a signature (verified with --github)"
     )
-    unsigned = signed_locally(repo=repo) if unsigned is None else unsigned
+    unsigned = signed_locally(repo) if unsigned is None else unsigned
     problems: list[str] = (
         [f"commits that are not signed: {listing(unsigned)}"] if unsigned else []
     )
-    latest: str = latest_tag(repo=repo)
+    latest: str = latest_tag(repo)
     if latest and not SIGNATURE.search(repo.out("cat-file", "-p", latest)):
         problems.append(f"the tag {latest} is not signed")
     main: dict[str, object] = as_dict(repo.read_json(".github/rulesets/main.json"))
@@ -4555,7 +4535,7 @@ def check_flow_10(repo: Repo) -> Outcome:
         return skipped("the project makes no release")
     name: str = repo.changelog or "a changelog"
     latest: str = repo.released[0] if repo.released else ""
-    tag: str = latest_tag(repo=repo)
+    tag: str = latest_tag(repo)
     problems: list[str] = []
     if latest and not SEMVER.match(latest):
         problems.append(
@@ -4593,7 +4573,7 @@ def check_flow_10(repo: Repo) -> Outcome:
         note = f"{repo.version} is in development after {expected}"
     elif repo.version != expected:
         problems.append(f"the manifest says {repo.version}, {source} is {expected}")
-    repeated: list[str] = repeated_versions(repo=repo)
+    repeated: list[str] = repeated_versions(repo)
     if repeated:
         problems.append(f"the version is written again in {listing(repeated)}")
     return verdict(problems, note)
@@ -4651,7 +4631,7 @@ def check_flow_12(repo: Repo) -> Outcome:
     """The tags of releases are protected by a ruleset."""
     if not repo.makes_releases:
         return skipped("the project makes no release")
-    return verdict(tag_ruleset_problems(repo=repo))
+    return verdict(tag_ruleset_problems(repo))
 
 
 @check("FLOW-13")
@@ -4697,7 +4677,7 @@ def check_flow_14(repo: Repo) -> Outcome:
     """Every open issue has a label."""
     if repo.github is None:
         return needs_github(repo)
-    status, data = listed(repo=repo, kind="issue", state="open", fields="number,labels")
+    status, data = listed(repo, kind="issue", state="open", fields="number,labels")
     if status != OK:
         return unanswered("issue list", status, data)
     issues: list[dict[str, object]] = [as_dict(item) for item in as_list(data)]
@@ -4720,7 +4700,7 @@ def check_flow_15(repo: Repo) -> Outcome:
     if repo.github is None:
         return needs_github(repo)
     status, data = listed(
-        repo=repo, kind="issue", state="closed", fields="number,body,stateReason"
+        repo, kind="issue", state="closed", fields="number,body,stateReason"
     )
     if status != OK:
         return unanswered("issue list", status, data)
@@ -4750,7 +4730,7 @@ def check_flow_16(repo: Repo) -> Outcome:
     """No open pull request is untouched for more than a month."""
     if repo.github is None:
         return needs_github(repo)
-    status, data = listed(repo=repo, kind="pr", state="open", fields="number,updatedAt")
+    status, data = listed(repo, kind="pr", state="open", fields="number,updatedAt")
     if status != OK:
         return unanswered("pr list", status, data)
     pulls: list[dict[str, object]] = [as_dict(item) for item in as_list(data)]
@@ -4771,7 +4751,7 @@ def check_flow_16(repo: Repo) -> Outcome:
     )
 
 
-# --------------------------------------------------------------------------- CI
+# ---- CI
 
 
 @check("CI-01")
@@ -4830,7 +4810,7 @@ def check_ci_02(repo: Repo) -> Outcome:
     """The token can do nothing, or only read, unless a job asks for more."""
     if not repo.workflow_files:
         return skipped("no workflow")
-    return verdict(permission_problems(repo=repo))
+    return verdict(permission_problems(repo))
 
 
 def timeout_problems(repo: Repo) -> list[str]:
@@ -4848,7 +4828,7 @@ def check_ci_03(repo: Repo) -> Outcome:
     """Every job has a time limit."""
     if not repo.workflow_files:
         return skipped("no workflow")
-    return verdict(timeout_problems(repo=repo))
+    return verdict(timeout_problems(repo))
 
 
 @check("CI-04")
@@ -4895,7 +4875,7 @@ def check_ci_05(repo: Repo) -> Outcome:
     """A last job named CI needs every other job and fails unless all succeeded."""
     if repo.ci_workflow is None:
         return failed("no CI workflow")
-    return verdict(gate_problems(repo=repo))
+    return verdict(gate_problems(repo))
 
 
 def concurrency_of(workflow: dict[str, object]) -> tuple[str, object]:
@@ -5013,7 +4993,7 @@ def fork_checkouts(workflow: dict[str, object]) -> list[str]:
             and PR_HEAD.search(f"{fetched} {json.dumps(step.get('env'))}")
             and not OWN_CODE_ONLY.search(conditions)
         ):
-            found.append(step_label(job=job, step=step))
+            found.append(step_label(job, step))
     return found
 
 
@@ -5125,7 +5105,7 @@ def check_ci_11(repo: Repo) -> Outcome:
         return skipped("the project makes no release")
     if not repo.release_workflow:
         return failed("no release workflow")
-    return verdict(release_problems(repo=repo), repo.release_workflow)
+    return verdict(release_problems(repo), repo.release_workflow)
 
 
 @check("CI-12")
@@ -5211,7 +5191,7 @@ def image_references(repo: Repo) -> list[tuple[str, str]]:
 @check("CI-14")
 def check_ci_14(repo: Repo) -> Outcome:
     """Every image is pinned by digest."""
-    images: list[tuple[str, str]] = image_references(repo=repo)
+    images: list[tuple[str, str]] = image_references(repo)
     if not images:
         return skipped("no container, service or docker:// action")
     loose: list[str] = [
@@ -5223,7 +5203,7 @@ def check_ci_14(repo: Repo) -> Outcome:
     )
 
 
-# --------------------------------------------------------------------------- security
+# ---- security
 
 
 def unpinned_actions(repo: Repo) -> list[str]:
@@ -5251,7 +5231,7 @@ def check_sec_01(repo: Repo) -> Outcome:
     """Every action is pinned to a commit hash, its version in a comment."""
     if not repo.workflow_files:
         return skipped("no workflow")
-    problems: list[str] = unpinned_actions(repo=repo)
+    problems: list[str] = unpinned_actions(repo)
     return verdict(
         [f"not pinned to a commit: {listing(problems)}; run scripts/pin_actions.py"]
         if problems
@@ -5307,7 +5287,7 @@ def check_sec_03(repo: Repo) -> Outcome:
     """Dependabot updates every ecosystem, grouped, after a cooldown of a week; or Renovate does."""
     name: str | None = repo.has(".github/dependabot.yml", ".github/dependabot.yaml")
     if name is None:
-        return renovate_outcome(repo=repo) or failed(
+        return renovate_outcome(repo) or failed(
             "no .github/dependabot.yml and no Renovate"
         )
     updates: dict[str, dict[str, object]] = {
@@ -5342,7 +5322,7 @@ def check_sec_03(repo: Repo) -> Outcome:
 def check_sec_04(repo: Repo) -> Outcome:
     """Dependency review fails a pull request that adds a known vulnerability."""
     skip: Outcome | None = private_skip(
-        repo=repo, what=": dependency review needs GitHub Advanced Security"
+        repo, what=": dependency review needs GitHub Advanced Security"
     )
     if skip:
         return skip
@@ -5374,10 +5354,10 @@ def check_sec_04(repo: Repo) -> Outcome:
 @check("SEC-05")
 def check_sec_05(repo: Repo) -> Outcome:
     """The release attests every file, and SECURITY.md shows how to verify one."""
-    if not publishes_files(repo=repo):
+    if not publishes_files(repo):
         return skipped("the project publishes no file")
     skip: Outcome | None = private_skip(
-        repo=repo, what=": attestations need GitHub Enterprise Cloud"
+        repo, what=": attestations need GitHub Enterprise Cloud"
     )
     if skip:
         return skip
@@ -5477,7 +5457,7 @@ def check_sec_07(repo: Repo) -> Outcome:
 @check("SEC-08")
 def check_sec_08(repo: Repo) -> Outcome:
     """Scorecard runs weekly and on main and publishes, for the badge and not as alerts."""
-    skip: Outcome | None = private_skip(repo=repo)
+    skip: Outcome | None = private_skip(repo)
     if skip:
         return skip
     names: list[str] = [
@@ -5560,7 +5540,7 @@ def check_sec_10(repo: Repo) -> Outcome:
 @check("SEC-11")
 def check_sec_11(repo: Repo) -> Outcome:
     """The release publishes and attests an SBOM."""
-    if not publishes_files(repo=repo):
+    if not publishes_files(repo):
         return skipped("the project publishes no file")
     if re.search(
         r"sbom-path|syft|cyclonedx|spdx|sbom-action",
@@ -5608,7 +5588,7 @@ def check_sec_12(repo: Repo) -> Outcome:
     return verdict(problems, f"read: {', '.join(read)}")
 
 
-# --------------------------------------------------------------------------- GitHub settings
+# ---- GitHub settings
 
 
 @check("GH-01")
@@ -5777,7 +5757,7 @@ def ruleset_outcome(repo: Repo, name: str, problems: list[str]) -> Outcome:
         return failed(f"no {name}")
     if repo.github is None:
         return verdict(problems, "the file; GitHub not read (--github)")
-    live: list[str] | None = live_ruleset_problems(repo=repo, name=name, data=data)
+    live: list[str] | None = live_ruleset_problems(repo, name, data)
     if live is None:
         return verdict(problems, "the file; GitHub did not list the rulesets")
     return verdict(problems + live)
@@ -5788,9 +5768,9 @@ def check_gh_04(repo: Repo) -> Outcome:
     """main.json protects the default branch, and GitHub applies it."""
     name = ".github/rulesets/main.json"
     return ruleset_outcome(
-        repo=repo,
-        name=name,
-        problems=main_ruleset_problems(repo=repo, data=as_dict(repo.read_json(name))),
+        repo,
+        name,
+        main_ruleset_problems(repo, as_dict(repo.read_json(name))),
     )
 
 
@@ -5800,9 +5780,9 @@ def check_gh_05(repo: Repo) -> Outcome:
     if not repo.makes_releases:
         return skipped("the project makes no release")
     return ruleset_outcome(
-        repo=repo,
+        repo,
         name=".github/rulesets/release-tags.json",
-        problems=tag_ruleset_problems(repo=repo),
+        problems=tag_ruleset_problems(repo),
     )
 
 
@@ -5862,7 +5842,7 @@ def enabled_setting(
 @check("GH-08")
 def check_gh_08(repo: Repo) -> Outcome:
     """Private vulnerability reporting is on."""
-    return private_skip(repo=repo) or enabled_setting(
+    return private_skip(repo) or enabled_setting(
         repo,
         "private-vulnerability-reporting",
         "enabled",
@@ -5933,7 +5913,7 @@ def check_gh_11(repo: Repo) -> Outcome:
 @check("GH-12")
 def check_gh_12(repo: Repo) -> Outcome:
     """Every outside contributor waits for approval before the workflows run."""
-    return private_skip(repo=repo) or enabled_setting(
+    return private_skip(repo) or enabled_setting(
         repo,
         "actions/permissions/fork-pr-contributor-approval",
         "approval_policy",
@@ -5993,7 +5973,7 @@ def check_gh_14(repo: Repo) -> Outcome:
 @check("GH-15")
 def check_gh_15(repo: Repo) -> Outcome:
     """The community profile is complete."""
-    skip: Outcome | None = private_skip(repo=repo)
+    skip: Outcome | None = private_skip(repo)
     if skip or repo.github is None:
         return skip or needs_github(repo)
     status, data = repo.api("community/profile")
@@ -6015,7 +5995,7 @@ def check_gh_15(repo: Repo) -> Outcome:
 @check("GH-16")
 def check_gh_16(repo: Repo) -> Outcome:
     """The repository has its own social preview."""
-    skip: Outcome | None = private_skip(repo=repo)
+    skip: Outcome | None = private_skip(repo)
     if skip or repo.github is None:
         return skip or needs_github(repo)
     owner, _, name = repo.github.name.partition("/")
@@ -6129,7 +6109,7 @@ def check_gh_19(repo: Repo) -> Outcome:
 @check("GH-20")
 def check_gh_20(repo: Repo) -> Outcome:
     """The public repository OWNER/.github holds the defaults of the owner."""
-    skip: Outcome | None = private_skip(repo=repo)
+    skip: Outcome | None = private_skip(repo)
     if skip or repo.github is None:
         return skip or needs_github(repo)
     owner: str = repo.github.name.partition("/")[0]
@@ -6155,7 +6135,7 @@ def check_gh_20(repo: Repo) -> Outcome:
     return failed(f"{owner}/.github holds no community file at its root")
 
 
-# =========================================================================== the report
+# ==== the report
 
 
 @dataclass(frozen=True)
@@ -6194,7 +6174,7 @@ def selected(rule: Rule, only: list[str], profile: str) -> bool:
 LEFT_OUT = "left out"
 
 
-# --------------------------------------------------------------------------- .kanon.toml
+# ---- .kanon.toml
 
 CONFIG = ".kanon.toml"
 BASELINE_NOTE = """\
@@ -6215,7 +6195,7 @@ class Config:
 
 def read_config(text: str) -> Config:
     """The settings of .kanon.toml. ValueError names everything that is wrong in it."""
-    data: dict[str, object] = parse_toml(text=text)
+    data: dict[str, object] = parse_toml(text)
     errors: list[str] = [
         f"unknown key {key}: it holds profile, exclude, skip and baseline"
         for key in sorted(set(data) - {"profile", "exclude", "skip", "baseline"})
@@ -6326,13 +6306,13 @@ def write_baseline(root: Path, profile: str, baseline: dict[str, int]) -> None:
         if path.is_file()
         else f'# How repo-kanon audits this repository.\nprofile = "{profile}"\n'
     )
-    before: Config = read_config(text=text)
-    kept: str = without_baseline(text=text).rstrip("\n")
+    before: Config = read_config(text)
+    kept: str = without_baseline(text).rstrip("\n")
     if baseline:
         rows: str = "".join(f"{key} = {number}\n" for key, number in baseline.items())
         kept += f"\n\n[baseline]\n{BASELINE_NOTE}{rows}"
     text = kept.lstrip("\n").rstrip("\n") + "\n"
-    if read_config(text=text) != replace(before, baseline=baseline):
+    if read_config(text) != replace(before, baseline=baseline):
         raise ValueError(
             "its [baseline] is not a plain table: remove it, and run again"
         )
@@ -6457,7 +6437,7 @@ def explained(rule: Rule) -> list[str]:
         return [
             f"{name} {' '.join(re.split(SENTENCE, words)[:2])}" for name, words in parts
         ]
-    anchor: str = slugify(heading=f"{rule.rule_id} · {rule.title}")
+    anchor: str = slugify(f"{rule.rule_id} · {rule.title}")
     url: str = RULES_URL.format(version=VERSION)
     return [f"Why, and how to fix it: {url}/{rule.section}.md#{anchor}"]
 
@@ -6479,7 +6459,7 @@ def first_screen(results: list[Result]) -> list[str]:
     for number, result in enumerate(failures[:FIRST], start=1):
         rule: Rule = result.rule
         lines.append(f"{number}. **{rule.rule_id}** ({rule.level}) {rule.title}")
-        found: list[str] = [f"Found: {shortened(result.detail)}", *explained(rule=rule)]
+        found: list[str] = [f"Found: {shortened(result.detail)}", *explained(rule)]
         lines += [f"   - {line}" for line in found]
     rest: list[str] = [
         f"{level}: {', '.join(ids)}"
@@ -6515,7 +6495,7 @@ def must_line(results: list[Result]) -> list[str]:
 
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read: what matters first, then every rule."""
-    totals: dict[str, int] = counts(results=results)
+    totals: dict[str, int] = counts(results)
     source: str = (
         f"GitHub `{repo.github.name}`"
         if repo.github
@@ -6523,7 +6503,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     )
     lines: list[str] = [
         f"# repo-kanon audit of `{repo.root.name}`",
-        *must_line(results=results),
+        *must_line(results),
         "",
         f"Profile **{repo.profile}**, {source}, audit {VERSION}.",
         "",
@@ -6542,7 +6522,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
             "",
             "Fix them first: every rule that reads them reports what it cannot see.",
         ]
-    lines += first_screen(results=results)
+    lines += first_screen(results)
     if beyond(repo.profile):
         lines += ["", f"Not checked: {beyond(repo.profile)} (--profile)."]
     if hint:
@@ -6595,7 +6575,7 @@ def json_report(repo: Repo, results: list[Result]) -> str:
             "root": str(repo.root),
             "profile": repo.profile,
             "github": repo.github.name if repo.github else None,
-            "counts": counts(results=results),
+            "counts": counts(results),
             "unreadable": repo.unreadable,
             "results": [
                 {
@@ -6703,16 +6683,16 @@ def repository_root(path: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     """Audit, print the report, and exit with 1 when a rule of a --fail-on level fails."""
-    options: argparse.Namespace = arguments(argv=argv)
+    options: argparse.Namespace = arguments(argv)
     folder: Path = Path(options.path).resolve()
     if not folder.is_dir():
         sys.stderr.write(f"error: {folder} is not a folder\n")
         return 2
-    root: Path = repository_root(path=folder)
+    root: Path = repository_root(folder)
     github: GitHub | None = None
     if options.github:
         name: str | None = (
-            detect_repository(root=root) if options.github == "auto" else options.github
+            detect_repository(root) if options.github == "auto" else options.github
         )
         if name is None:
             sys.stderr.write(
@@ -6723,7 +6703,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         path: Path = root / CONFIG
         text: str = path.read_text(encoding="utf-8") if path.is_file() else ""
-        config: Config = read_config(text=text)
+        config: Config = read_config(text)
     except (OSError, ValueError) as error:
         sys.stderr.write(f"error: {CONFIG}: {error}\n")
         return 2
@@ -6744,7 +6724,7 @@ def main(argv: list[str] | None = None) -> int:
         for item in ",".join(options.only).split(",")
         if item.strip()
     ]
-    skip: dict[str, str] = {**config.skip, **skip_reasons(values=options.skip)}
+    skip: dict[str, str] = {**config.skip, **skip_reasons(options.skip)}
     levels: set[str] = {level.strip() for level in options.fail_on.split(",")} - {
         "none",
         "",
@@ -6777,9 +6757,7 @@ def main(argv: list[str] | None = None) -> int:
     if errors:
         sys.stderr.write("".join(f"error: {error}\n" for error in errors))
         return 2
-    rules: list[Rule] = [
-        rule for rule in RULES if selected(rule=rule, only=only, profile=profile)
-    ]
+    rules: list[Rule] = [rule for rule in RULES if selected(rule, only, profile)]
     for larger in PROFILES[PROFILES.index(profile) + 1 :]:
         named: list[str] = [
             rule.rule_id
@@ -6793,21 +6771,21 @@ def main(argv: list[str] | None = None) -> int:
             )
     # the size of the project says something only when nobody chose a profile
     chosen: bool = bool(options.profile or config.profile or only)
-    hint: str = "" if chosen else starter_fits(repo=repo)
-    results: list[Result] = run_checks(repo=repo, rules=rules, left_out=skip)
+    hint: str = "" if chosen else starter_fits(repo)
+    results: list[Result] = run_checks(repo, rules, skip)
     if options.write_baseline:
-        repo.baseline = new_baseline(results=results, old=config.baseline)
+        repo.baseline = new_baseline(results, config.baseline)
         try:
-            write_baseline(root=root, profile=profile, baseline=repo.baseline)
+            write_baseline(root, profile, repo.baseline)
         except (OSError, ValueError) as error:
             sys.stderr.write(f"error: {CONFIG}: {error}\n")
             return 2
         sys.stderr.write(f"{CONFIG}: a baseline of {len(repo.baseline)} rule(s)\n")
-    results = with_baseline(results=results, baseline=repo.baseline)
+    results = with_baseline(results, repo.baseline)
     report: str = (
-        json_report(repo=repo, results=results)
+        json_report(repo, results)
         if options.json
-        else markdown_report(repo=repo, results=results, hint=hint)
+        else markdown_report(repo, results, hint)
     )
     sys.stdout.write(report if report.endswith("\n") else report + "\n")
     return (
