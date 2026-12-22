@@ -157,9 +157,13 @@ def test_each_rule_explains_why_how_to_check_and_how_to_fix(part):
 
 def test_the_numbers_of_rules_in_the_documents_are_true():
     total = len(audit.RULES)
+    core = sum(rule.profile == "core" for rule in audit.RULES)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     description = frontmatter(SKILL / "SKILL.md")[0]["description"]
-    assert f"**{total} explained rules**" in readme
+    assert f"<strong>{total} explained rules</strong>" in readme
+    assert f"img.shields.io/badge/rules-{total}-" in readme
+    assert f"| checks {total} rules:" in readme
+    assert f"follow all {total} rules?** No. `core` has {core}," in readme
     assert f"{total} explained rules" in description
     for prefix, file_name in SECTIONS.items():
         count = sum(rule.rule_id.startswith(f"{prefix}-") for rule in audit.RULES)
@@ -169,7 +173,6 @@ def test_the_numbers_of_rules_in_the_documents_are_true():
         )
         assert row, f"README.md has a row for {file_name}"
         assert int(row[1]) == count, file_name
-    core = sum(rule.profile == "core" for rule in audit.RULES)
     assert f"| Rules | {core} | all {total} |" in readme
 
 

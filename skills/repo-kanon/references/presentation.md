@@ -35,7 +35,7 @@ The community profile (`Insights → Community standards`) lists what is missing
 
 The order of DOC-01, with the top of DOC-15 before the first `##`:
 
-1. **The title**, then **the badges** on one line: CI on the default branch, the latest release or the version of the package, the license, and OpenSSF Scorecard for a project that publishes. Five at most; each one links to what it claims.
+1. **The title**, then **the badges**: first the state of the project, five at most (CI on the default branch, the latest release or the version of the package, the license, and OpenSSF Scorecard and the build provenance for a project that publishes). A second line, five at most, may say what the project is: the platform, the runtime, what it works with. Each badge links to what it claims, and the badges of a line share one style. Leave out a counter that is still near zero (stars, downloads): it says the opposite of what it is there for.
 2. **One sentence** on what the project does, and for whom.
 3. **The picture**: a logo or a banner, a screenshot, or a recording of a terminal for a command line ([asciinema](https://github.com/asciinema/asciinema), [VHS](https://github.com/charmbracelet/vhs)). Every image has alt text.
 4. **Why** it exists and what it does differently, then a **quick start** that works when pasted into a fresh clone, **usage**, **configuration**, **the documents**, **contributing**, and **the license**.
