@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The first screen and `--json` say how many files `exclude` left out, and by which globs.
 - The report opens with how many `must` rules pass and with the five failures to fix first, each with what was
   found, the reason and the fix. The list of every failure is now one line of ids; the table and `--json` hold
   the same as before.
@@ -38,6 +39,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Three rules ask in `core` for what their reason names, and no longer for details: a private way to report in
   `SECURITY.md` (DOC-04), a title and a start in the README (DOC-01), the files of the language in `.gitignore`
   (LAY-02).
+
+### Security
+
+- The report quotes no command of the audited repository as something to run, and a control character in a file
+  name or a reason no longer starts a line of its own.
 
 ### Fixed
 
