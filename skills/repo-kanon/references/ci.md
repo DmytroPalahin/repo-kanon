@@ -10,7 +10,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** must · **Profile:** core
 - **Why:** A required check that does not run leaves the pull request waiting for ever; a check that runs on some files only proves nothing about the others.
-- **Check:** `.github/workflows/ci.yml` triggers on `pull_request` and on `push` to the default branch, without `paths` or `paths-ignore`, and can be started by hand (`workflow_dispatch`).
+- **Check:** `.github/workflows/ci.yml` triggers on `pull_request` and on `push` to the default branch, without `paths` or `paths-ignore`. In `strict` it can also be started by hand (`workflow_dispatch`).
 - **Fix:** Start from `assets/github/workflows/ci.yml`. Skip work inside a job, never the whole workflow.
 
 ## CI-02 · The token can do nothing unless a job asks

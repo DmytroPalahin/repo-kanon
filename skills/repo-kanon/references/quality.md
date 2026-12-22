@@ -32,12 +32,12 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 - **Check:** A test collects every `make <target>` written in the Markdown files, the workflows and the hooks, and fails when the `Makefile` has no such target.
 - **Fix:** Add the test from the stack reference.
 
-## QA-05 · pre-commit installs the hooks of a commit, of its message and of a push
+## QA-05 · The Git hooks a project configures get installed
 
 - **Level:** should (must in strict) · **Profile:** core
 - **Why:** A hook that is configured and never installed checks nothing.
-- **Check:** `.pre-commit-config.yaml` sets `default_install_hook_types: [pre-commit, commit-msg, pre-push]` and `minimum_pre_commit_version`, and `make setup` runs `pre-commit install --install-hooks`.
-- **Fix:** Start from `assets/pre-commit-config.yaml`.
+- **Check:** `.pre-commit-config.yaml` sets `default_install_hook_types: [pre-commit, commit-msg, pre-push]` and `minimum_pre_commit_version`, and `make setup` runs `pre-commit install --install-hooks`. In `core`, husky, lefthook and simple-git-hooks do as well when a script such as `prepare` installs them; with pre-commit, the kinds that a hook uses are enough, and a command or a document says `pre-commit install`.
+- **Fix:** Start from `assets/pre-commit-config.yaml`. Keep the manager of hooks the project has: never add pre-commit next to husky or lefthook.
 
 ## QA-06 · The basic hooks read every file
 
@@ -50,7 +50,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** should (must in strict) · **Profile:** core
 - **Why:** Push protection on GitHub reads what is pushed; a hook reads the commit before it exists, and knows more kinds of secret.
-- **Check:** The `gitleaks` hook is in `.pre-commit-config.yaml`.
+- **Check:** The `gitleaks` hook is in `.pre-commit-config.yaml`. In `core`, a hook of another manager may run it, or trufflehog, detect-secrets, ggshield or secretlint.
 - **Fix:** Add `https://github.com/gitleaks/gitleaks` at its latest tag.
 
 ## QA-08 · Configuration files are checked against their schema
@@ -64,35 +64,35 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository has workflows
 - **Why:** A workflow runs with a token of the repository. A wrong expression or an injectable `run` step is a hole, not a style issue.
-- **Check:** The `actionlint` and `zizmor` hooks are in `.pre-commit-config.yaml`, and `shellcheck` is installed so that actionlint also reads the `run` steps.
+- **Check:** The `actionlint` and `zizmor` hooks are in `.pre-commit-config.yaml`, and `shellcheck` is installed so that actionlint also reads the `run` steps. In `core`, a job of CI may run them instead.
 - **Fix:** Add both hooks. An exception goes in `.github/actionlint.yaml` or `.github/zizmor.yml` with a comment that says why and when to remove it.
 
 ## QA-10 · Shell scripts pass shellcheck
 
 - **Level:** should · **Profile:** core · **Applies:** the repository has shell scripts
 - **Why:** Unquoted variables and unchecked `cd` are the classic way a script deletes the wrong folder.
-- **Check:** The `shellcheck` hook is on and `pre-commit run shellcheck --all-files` passes.
+- **Check:** The `shellcheck` hook is on and `pre-commit run shellcheck --all-files` passes. In `core`, a job of CI may run it instead.
 - **Fix:** Add `shellcheck-py/shellcheck-py` and fix the findings rather than disabling them.
 
 ## QA-11 · Markdown is linted with a committed configuration
 
 - **Level:** should · **Profile:** core
 - **Why:** The documents are what a visitor reads first; one style keeps their diffs small.
-- **Check:** `.markdownlint-cli2.yaml` exists and the `markdownlint-cli2` hook passes on every file.
+- **Check:** `.markdownlint-cli2.yaml` exists and the `markdownlint-cli2` hook passes on every file. In `core`, a job of CI may run it instead.
 - **Fix:** Start from `assets/markdownlint-cli2.yaml`.
 
 ## QA-12 · Formatting, linting and types run from the locked versions
 
 - **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository holds code
 - **Why:** The editor, the hook and CI must give the same verdict: three versions of a linter give three.
-- **Check:** The hooks for the language are `repo: local` and start the tools through the package manager (`uv run ruff`, `pnpm exec eslint`), so their versions come from the lock file. A formatter, a linter and a type checker are all present.
+- **Check:** The hooks for the language are `repo: local` and start the tools through the package manager (`uv run ruff`, `pnpm exec eslint`), so their versions come from the lock file. A formatter, a linter and a type checker are all present. In `core`, another manager of hooks (`lint-staged` included) or a job of CI may run them, and plain JavaScript needs no type checker.
 - **Fix:** Follow the stack reference (`python.md`, `typescript.md`).
 
 ## QA-13 · The tests run before a push, not before every commit
 
 - **Level:** should · **Profile:** core
 - **Why:** A hook that takes a minute is skipped with `--no-verify` within a week.
-- **Check:** The hook that runs the test suite has `stages: [pre-push]`.
+- **Check:** The hook that runs the test suite has `stages: [pre-push]`; in `core`, `.husky/pre-push` or `pre-push` of lefthook is the same.
 - **Fix:** Move the hook to the pre-push stage; CI runs the tests again.
 
 ## QA-14 · No rule is switched off without its name and a reason

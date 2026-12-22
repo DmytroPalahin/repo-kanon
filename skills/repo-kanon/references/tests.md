@@ -15,7 +15,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** should · **Profile:** core · **Applies:** the repository holds code
 - **Why:** The number is not the goal: the list of lines no test reaches is.
-- **Check:** `make coverage` reports branch coverage with the missing lines, and the Test job of CI writes the table into the summary of the run.
+- **Check:** `make coverage` reports branch coverage with the missing lines, and the Test job of CI writes the table into the summary of the run. In `core`, any command that measures it counts, and so do Codecov, Coveralls or a threshold that fails CI; the branches may be turned on in `.coveragerc`, `setup.cfg` or `tox.ini`.
 - **Fix:** Turn on branch coverage in the configuration of the test runner. No threshold is required; a project that sets one fails CI below it.
 
 ## TST-03 · The tests run on every version the project supports

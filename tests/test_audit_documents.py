@@ -130,9 +130,58 @@ def test_the_template_of_a_pull_request_may_be_lent(make_repo, repo_of, owner_gi
     "name", ["CHANGES.md", "HISTORY.md", "RELEASE-NOTES.md", "docs/release-notes.md"]
 )
 def test_doc_06_reads_a_changelog_under_another_name(make_repo, outcome, name):
-    status, detail = outcome(make_repo({name: RELEASES}), "DOC-06")
+    root = make_repo({name: RELEASES})
+    versions = len(audit.released_versions(RELEASES))
+    assert versions
+    assert outcome(root, "DOC-06") == ("pass", f"{name}, {versions} release(s)")
+    status, detail = outcome(root, "DOC-06", profile="strict")
     assert status == "fail"
     assert detail.startswith(f"the changelog is {name}; '## Version 1.2.0' is not")
+
+
+def test_doc_06_a_changelog_that_names_its_form_keeps_it(make_repo, outcome):
+    link = "The format is based on [Keep a Changelog](https://keepachangelog.com).\n\n"
+    root = make_repo({"CHANGELOG.md": f"# Changelog\n\n{link}## Version 1.2.0\n"})
+    status, detail = outcome(root, "DOC-06")
+    assert (status, "'## Version 1.2.0' is not" in detail) == ("fail", True)
+    empty = make_repo({"CHANGELOG.md": "# Changelog\n\nSee the site.\n"})
+    assert outcome(empty, "DOC-06") == ("fail", "CHANGELOG.md names no version")
+    young = make_repo({"CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n- A start.\n"})
+    assert outcome(young, "DOC-06")[0] == "pass"
+
+
+@pytest.mark.parametrize(
+    ("releases", "expected"),
+    [
+        pytest.param(
+            [{"tag_name": "v2.0.0", "body": "Faster."}],
+            ("pass", "the notes are in the releases of GitHub, the latest is v2.0.0"),
+            id="notes",
+        ),
+        pytest.param(
+            [{"tag_name": "v2.0.0", "body": " "}],
+            ("fail", "no CHANGELOG.md, and the release v2.0.0 has no notes"),
+            id="a release without notes",
+        ),
+        pytest.param(
+            [{"tag_name": "v2.0.0", "body": "Soon.", "draft": True}],
+            ("fail", "CHANGELOG.md is missing"),
+            id="a draft",
+        ),
+        pytest.param([], ("fail", "CHANGELOG.md is missing"), id="no release"),
+    ],
+)
+def test_doc_06_accepts_the_notes_of_github_releases(
+    make_repo, outcome, fake_github, releases, expected
+):
+    root = make_repo({".github/workflows/release.yml": "on: push\njobs: {}\n"})
+    github = fake_github({"releases?per_page=10": (200, releases)})
+    assert outcome(root, "DOC-06", github=github) == expected
+    assert outcome(root, "DOC-06")[0] == "manual"
+    assert outcome(root, "DOC-06", github=github, profile="strict") == (
+        "fail",
+        "CHANGELOG.md is missing",
+    )
 
 
 def test_doc_06_a_page_about_releases_is_not_a_changelog(make_repo, outcome):
