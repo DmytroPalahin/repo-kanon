@@ -33,6 +33,7 @@ import importlib
 import importlib.util
 import itertools
 import json
+import math
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
@@ -390,14 +391,12 @@ RENOVATE_FILES = words(
     "renovate.json renovate.json5 .github/renovate.json .github/renovate.json5 "
     ".renovaterc .renovaterc.json .renovaterc.json5"
 )
-RENOVATE_AGE = re.compile(
-    r"""minimumReleaseAge["']?\s*:\s*["'](\d+)\s*(minute|hour|day|week|month)s?["']"""
-)
+RENOVATE_AGE = re.compile(r"""minimumReleaseAge["']?\s*:\s*["'](\d+\s*[a-z]+)["']""")
 # presets kept in another repository or package: what they set is not in this one
 RENOVATE_PRESET = re.compile(
     r"""["']((?:github|gitlab|gitea|local|npm)>[^"']+|@[\w-]+(?:/[^"']+)?)["']"""
 )
-DAYS_OF = {"minute": 1 / 1440, "hour": 1 / 24, "day": 1, "week": 7, "month": 30}
+DAYS_OF = {"s": 1 / 86400, "m": 1 / 1440, "h": 1 / 24, "d": 1, "w": 7, "mo": 30}
 VERSION_KEY = re.compile(r"python|node|^py$")
 PRIVILEGED = ("pull_request_target", "workflow_run")
 TEST_COMMAND = re.compile(
@@ -614,6 +613,15 @@ def days_since(value: object) -> float | None:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=dt.timezone.utc)
     return (dt.datetime.now(tz=dt.timezone.utc) - moment).total_seconds() / 86400
+
+
+def in_days(value: object, unit: str = "d") -> float:
+    """A time as days: a number of this unit, or a text such as 3 days, 36h or P3D."""
+    text = text_of(value).lower()
+    if re.match(r"\d{4}-\d\d", text):
+        return math.inf  # a date: nothing newer comes at all
+    parts = re.findall(r"(\d+(?:\.\d+)?)\s*(mo|[smhdw]|$)", text)
+    return sum(float(number) * DAYS_OF[name or unit] for number, name in parts)
 
 
 def plain_name(name: str) -> str:
@@ -1505,8 +1513,9 @@ class GitHub:
     """Read-only requests to GitHub through the gh command line."""
 
     def __init__(self, name: str, root: Path) -> None:
-        self.name: str = name
-        self.root: Path = root
+        self.name = name
+        self.owner = name.partition("/")[0]
+        self.root = root
         self._cache: dict[tuple[str, ...], tuple[int, object]] = {}
 
     def run(self, *args: str) -> tuple[int, object]:
@@ -1665,11 +1674,11 @@ class Repo:
         since: str | None,
         exclude: tuple[str, ...] = (),
     ) -> None:
-        self.root: Path = root
-        self.profile: str = profile
-        self.github: GitHub | None = github
-        self.since: str | None = since
-        self.exclude: tuple[str, ...] = exclude
+        self.root = root
+        self.profile = profile
+        self.github = github
+        self.since = since
+        self.exclude = exclude
         self.baseline: dict[str, int] = {}  # of .kanon.toml: {rule: problems accepted}
         self.hidden: int = 0  # how many files --exclude leaves out
         self._texts: dict[str, str] = {}
@@ -1737,6 +1746,10 @@ class Repo:
     def has(self, *names: str) -> str | None:
         """The first of these files that exists."""
         return next((name for name in names if name in self.file_set), None)
+
+    def matching(self, pattern: re.Pattern[str]) -> list[str]:
+        """The files whose path this pattern matches."""
+        return [name for name in self.files if pattern.match(name)]
 
     def read(self, name: str | None) -> str:
         """The text of a file, or an empty text."""
@@ -1871,28 +1884,18 @@ class Repo:
     @cached_property
     def ecosystems(self) -> set[str]:
         """The Dependabot ecosystems the repository uses."""
-        found: set[str] = set()
-        if self.workflow_files:
-            found.add("github-actions")
-        if "uv.lock" in self.file_set:
-            found.add("uv")
-        elif self.python:
-            found.add("pip")
-        if self.node:
-            found.add("npm")
-        if self.precommit is not None:
-            found.add("pre-commit")
-        if any(
-            re.search(r"(^|/)(Dockerfile|[^/]+\.Dockerfile|Dockerfile\.[^/]+)$", name)
-            for name in self.files
-        ):
-            found.add("docker")
-        if any(
-            re.search(r"(^|/)(docker-)?compose(\.[\w-]+)?\.ya?ml$", name)
-            for name in self.files
-        ):
-            found.add("docker-compose")
-        return found
+        docker = r"(?:^|.*/)(?:Dockerfile|[^/]+\.Dockerfile|Dockerfile\.[^/]+)$"
+        compose = r"(?:^|.*/)(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$"
+        uses = {
+            "github-actions": self.workflow_files,
+            "uv": "uv.lock" in self.file_set,
+            "pip": self.python and "uv.lock" not in self.file_set,
+            "npm": self.node,
+            "pre-commit": self.precommit is not None,
+            "docker": self.matching(re.compile(docker)),
+            "docker-compose": self.matching(re.compile(compose)),
+        }
+        return {name for name, used in uses.items() if used}
 
     @cached_property
     def product_code(self) -> list[str]:
@@ -1924,11 +1927,7 @@ class Repo:
     @cached_property
     def workflow_files(self) -> list[str]:
         """The workflows of .github/workflows/."""
-        return [name for name in self.files if WORKFLOW_FILE.match(name)]
-
-    def workflow(self, name: str | None) -> Data:
-        """A workflow as a mapping."""
-        return self.yaml(name)
+        return self.matching(WORKFLOW_FILE)
 
     @cached_property
     def ci_workflow(self) -> str | None:
@@ -1937,12 +1936,12 @@ class Repo:
         if named:
             return named
         for name in self.workflow_files:
-            if text_of(self.workflow(name).get("name")) == "CI":
+            if text_of(self.yaml(name).get("name")) == "CI":
                 return name
         on_pull_requests = [
             name
             for name in self.workflow_files
-            if "pull_request" in triggers(self.workflow(name))
+            if "pull_request" in triggers(self.yaml(name))
         ]
         return next(
             (
@@ -1950,7 +1949,7 @@ class Repo:
                 for name in on_pull_requests
                 if any(
                     TEST_COMMAND.search(said(step, "run"))
-                    for _, step in steps_of(self.workflow(name))
+                    for _, step in steps_of(self.yaml(name))
                 )
             ),
             on_pull_requests[0] if on_pull_requests else None,
@@ -1965,10 +1964,10 @@ class Repo:
         if named:
             return named
         signs: tuple[Callable[[str], bool], ...] = (
-            lambda name: "tags" in as_dict(triggers(self.workflow(name)).get("push")),
+            lambda name: "tags" in as_dict(triggers(self.yaml(name)).get("push")),
             lambda name: bool(PUBLISH_STEP.search(self.read(name))),
             lambda name: bool(RELEASE_STEP.search(self.read(name))),
-            lambda name: "release" in triggers(self.workflow(name)),
+            lambda name: "release" in triggers(self.yaml(name)),
         )
         return next(
             (name for sign in signs for name in self.workflow_files if sign(name)), None
@@ -1989,7 +1988,7 @@ class Repo:
         return [
             (name, *item)
             for name in self.workflow_files
-            for item in jobs_of(self.workflow(name)).items()
+            for item in jobs_of(self.yaml(name)).items()
         ]
 
     @cached_property
@@ -1998,7 +1997,7 @@ class Repo:
         return [
             (f"{name}: {step_label(job, step)}", step)
             for name in self.workflow_files
-            for job, step in steps_of(self.workflow(name))
+            for job, step in steps_of(self.yaml(name))
         ]
 
     @cached_property
@@ -2244,7 +2243,7 @@ class Repo:
             for value in as_dict(self.package_json.get("lint-staged")).values()
             for command in as_list(value) or [value]
         ]
-        found += [self.read(name) for name in self.files if STAGED_FILE.match(name)]
+        found += map(self.read, self.matching(STAGED_FILE))
         return "\n".join(found)
 
     @cached_property
@@ -2328,15 +2327,14 @@ class Repo:
     @cached_property
     def issue_forms(self) -> list[str]:
         """The issue forms, without config.yml."""
-        return [name for name in self.files if ISSUE_FORM.match(name)]
+        return self.matching(ISSUE_FORM)
 
     @cached_property
     def pr_template(self) -> str:
         """The text of the template of a pull request: of this repository, else lent by its owner."""
-        for name in self.files:
-            if PR_TEMPLATE.match(name):
-                return self.read(name)
-        lent: str | None = next(filter(PR_TEMPLATE.match, self.lent), None)
+        for name in self.matching(PR_TEMPLATE):
+            return self.read(name)
+        lent = next(filter(PR_TEMPLATE.match, self.lent), None)
         return self.lent_text(lent) if lent else ""
 
     @cached_property
@@ -2370,7 +2368,7 @@ class Repo:
     @cached_property
     def license_file(self) -> str | None:
         """The file of the license, at the root."""
-        return next((path for path in self.files if LICENSE_NAME.match(path)), None)
+        return next(iter(self.matching(LICENSE_NAME)), None)
 
     @cached_property
     def changelog(self) -> str | None:
@@ -2410,7 +2408,7 @@ class Repo:
         """
         if self.github is None:
             return {}
-        owner: str = self.github.name.partition("/")[0]
+        owner = self.github.owner
         if self.github.name.lower() == f"{owner}/.github".lower():
             return {}
         path = f"repos/{owner}/.github/git/trees/HEAD?recursive=1"
@@ -2432,10 +2430,8 @@ class Repo:
         """The text of a file of OWNER/.github."""
         if self.github is None:
             return ""
-        owner: str = self.github.name.partition("/")[0]
-        _, data = self.github.run(
-            "api", "--method", "GET", f"repos/{owner}/.github/contents/{path}"
-        )
+        path = f"repos/{self.github.owner}/.github/contents/{path}"
+        _, data = self.github.run("api", "--method", "GET", path)
         try:
             return base64.b64decode(said(data, "content")).decode(errors="replace")
         except ValueError:
@@ -2448,8 +2444,7 @@ class Repo:
             return self.read(own), own
         path: str | None = self.lent.get(plain_name(name))
         if path and self.github:
-            owner: str = self.github.name.partition("/")[0]
-            return self.lent_text(path), f"{owner}/.github: {path}"
+            return self.lent_text(path), f"{self.github.owner}/.github: {path}"
         return "", ""
 
     @cached_property
@@ -3516,7 +3511,7 @@ def matrix_versions(repo: Repo) -> tuple[list[str], Data] | None:
     names = [name for name in (repo.ci_workflow,) if name]
     names += [name for name in repo.workflow_files if name not in names]
     for name in names:
-        for job in jobs_of(repo.workflow(name)).values():
+        for job in jobs_of(repo.yaml(name)).values():
             strategy = as_dict(job.get("strategy"))
             versions = versions_in(as_dict(strategy.get("matrix")))
             if versions:
@@ -3646,7 +3641,7 @@ def ruleset_problems(repo: Repo) -> list[str]:
         return ["no ruleset in .github/rulesets/"]
     jobs = {
         job_name(job_id, job)
-        for job_id, job in jobs_of(repo.workflow(repo.ci_workflow)).items()
+        for job_id, job in jobs_of(repo.yaml(repo.ci_workflow)).items()
     }
     for name in names:
         data = repo.read_json(name)
@@ -3659,7 +3654,7 @@ def ruleset_problems(repo: Repo) -> list[str]:
                 for item in as_list(checks)
                 if (context := said(item, "context")) not in jobs
             )
-    on = triggers(repo.workflow(repo.ci_workflow))
+    on = triggers(repo.yaml(repo.ci_workflow))
     pull = as_dict(on.get("pull_request"))
     if "pull_request" not in on or "paths" in pull or "paths-ignore" in pull:
         problems.append(
@@ -4103,7 +4098,7 @@ def check_doc_12(repo: Repo) -> Outcome:
     if not workflows:
         problems.append("no workflow runs lychee")
     for name in workflows:
-        on = triggers(repo.workflow(name))
+        on = triggers(repo.yaml(name))
         if "pull_request" not in on or "schedule" not in on:
             problems.append(f"{name} does not run on pull requests and on a schedule")
     return verdict(problems)
@@ -4689,7 +4684,7 @@ def check_ci_01(repo: Repo) -> Outcome:
     name = repo.ci_workflow
     if name is None:
         return failed("no workflow runs on pull requests")
-    on = triggers(repo.workflow(name))
+    on = triggers(repo.yaml(name))
     problems: list[str] = []
     if "pull_request" not in on:
         problems.append(f"{name} does not run on pull requests")
@@ -4712,7 +4707,7 @@ def permission_problems(repo: Repo) -> list[str]:
     """
     problems: list[str] = []
     for name in repo.workflow_files:
-        workflow = repo.workflow(name)
+        workflow = repo.yaml(name)
         top: object = workflow.get("permissions")
         if top == {}:
             continue
@@ -4765,7 +4760,7 @@ def check_ci_04(repo: Repo) -> Outcome:
 
 def gate_problems(repo: Repo) -> list[str]:
     """What the last job of CI lacks to gather the others."""
-    jobs = jobs_of(repo.workflow(repo.ci_workflow))
+    jobs = jobs_of(repo.yaml(repo.ci_workflow))
     gate: str | None = next(
         (job_id for job_id, job in jobs.items() if job_name(job_id, job) == "CI"), None
     )
@@ -4803,16 +4798,14 @@ def check_ci_06(repo: Repo) -> Outcome:
     """CI cancels an outdated run of a pull request; the release has its own group and never cancels."""
     if repo.ci_workflow is None:
         return failed("no CI workflow")
-    group, cancel = concurrency_of(repo.workflow(repo.ci_workflow))
+    group, cancel = concurrency_of(repo.yaml(repo.ci_workflow))
     problems: list[str] = []
     if "github.workflow" not in group or "github.ref" not in group:
         problems.append("CI has no concurrency group of github.workflow and github.ref")
     if "pull_request" not in text_of(cancel):
         problems.append("cancel-in-progress is not limited to pull requests")
     if repo.release_workflow:
-        release_group, release_cancel = concurrency_of(
-            repo.workflow(repo.release_workflow)
-        )
+        release_group, release_cancel = concurrency_of(repo.yaml(repo.release_workflow))
         if release_group and release_group == group:
             problems.append("the release shares the concurrency group of CI")
         if release_cancel is True:
@@ -4905,7 +4898,7 @@ def check_ci_10(repo: Repo) -> Outcome:
     targets: list[str] = []
     runs: list[str] = []
     for name in repo.workflow_files:
-        workflow = repo.workflow(name)
+        workflow = repo.yaml(name)
         used = [event for event in PRIVILEGED if event in triggers(workflow)]
         if "allow-unsafe-pr-checkout" in repo.read(name):
             problems.append(f"{name} sets allow-unsafe-pr-checkout")
@@ -4940,7 +4933,7 @@ def check_ci_10(repo: Repo) -> Outcome:
 def release_problems(repo: Repo) -> list[str]:
     """What the release workflow lacks (CI-11)."""
     name: str = repo.release_workflow or ""
-    workflow = repo.workflow(name)
+    workflow = repo.yaml(name)
     on = triggers(workflow)
     problems: list[str] = []
     tags = texts(dig(on, "push", "tags"))
@@ -5007,7 +5000,7 @@ def check_ci_12(repo: Repo) -> Outcome:
     for name in repo.workflow_files:
         if name == repo.release_workflow:
             continue
-        workflow = repo.workflow(name)
+        workflow = repo.yaml(name)
         holders: list[tuple[str, Data]] = [
             ("the workflow", workflow),
             *jobs_of(workflow).items(),
@@ -5052,7 +5045,7 @@ def image_references(repo: Repo) -> list[tuple[str, str]]:
     """(where, image) of every container, service and docker:// action."""
     found: list[tuple[str, str]] = []
     for name in repo.workflow_files:
-        for job_id, job in jobs_of(repo.workflow(name)).items():
+        for job_id, job in jobs_of(repo.yaml(name)).items():
             container: object = job.get("container")
             image: str = (
                 text_of(container)
@@ -5069,7 +5062,7 @@ def image_references(repo: Repo) -> list[tuple[str, str]]:
                     found.append((f"{name}: {job_id}.{service}", image))
         found += [
             (f"{name}: {step_label(job, step)}", said(step, "uses"))
-            for job, step in steps_of(repo.workflow(name))
+            for job, step in steps_of(repo.yaml(name))
             if said(step, "uses").startswith("docker://")
         ]
     return found
@@ -5171,7 +5164,7 @@ def check_ci_15(repo: Repo) -> Outcome:
     problems: list[str] = []
     agents: set[str] = set()
     for name in repo.workflow_files:
-        workflow = repo.workflow(name)
+        workflow = repo.yaml(name)
         for job_id, step in steps_of(workflow):
             if not AGENT_ACTION.match(said(step, "uses")) and not AGENT_COMMAND.search(
                 said(step, "run")
@@ -5246,7 +5239,7 @@ def renovate_outcome(repo: Repo) -> Outcome | None:
         name = "package.json"
         text = json.dumps(repo.package_json["renovate"])
     text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
-    ages = [int(number) * DAYS_OF[unit] for number, unit in RENOVATE_AGE.findall(text)]
+    ages = [in_days(age) for age in RENOVATE_AGE.findall(text)]
     if ages and max(ages) >= COOLDOWN_DAYS:
         return passed(f"Renovate waits {max(ages):g} days ({name})")
     wanted = f'minimumReleaseAge: "{COOLDOWN_DAYS} days"'
@@ -5300,7 +5293,7 @@ def check_sec_03(repo: Repo) -> Outcome:
 @check("SEC-04")
 def check_sec_04(repo: Repo) -> Outcome:
     only_public(repo, ": dependency review needs GitHub Advanced Security")
-    jobs = jobs_of(repo.workflow(repo.ci_workflow))
+    jobs = jobs_of(repo.yaml(repo.ci_workflow))
     reviewing = [
         job_id
         for job_id, job in jobs.items()
@@ -5331,7 +5324,7 @@ def check_sec_05(repo: Repo) -> Outcome:
         return skipped("the project publishes no file")
     only_public(repo, ": attestations need GitHub Enterprise Cloud")
     problems: list[str] = []
-    for job_id, job in jobs_of(repo.workflow(repo.release_workflow)).items():
+    for job_id, job in jobs_of(repo.yaml(repo.release_workflow)).items():
         if "actions/attest" not in json.dumps(job):
             continue
         scopes = permissions_of(job)
@@ -5376,20 +5369,20 @@ def check_sec_06(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-def environments_of(repo: Repo) -> list[str]:
-    """The environments of the jobs that publish, and of those of the release workflow."""
-    values = [
-        job.get("environment")
-        for name, job_id, job in repo.jobs
-        if name == repo.release_workflow or (name, job_id, job) in repo.publishes
-    ]
-    named = {said(item, "name") or text_of(item) for item in values if item}
-    return sorted(named)
+def environment_of(job: Data) -> str:
+    """The environment a job runs in, or an empty name."""
+    return said(job, "environment", "name") or said(job, "environment")
 
 
 @check("SEC-07")
 def check_sec_07(repo: Repo) -> Outcome:
-    environments = environments_of(repo)
+    # the jobs that publish, and those of the release workflow
+    found = {
+        environment_of(job)
+        for name, job_id, job in repo.jobs
+        if name == repo.release_workflow or (name, job_id, job) in repo.publishes
+    }
+    environments = sorted(found - {""})
     if not environments and not repo.publishes:
         return skipped("no job publishes to a registry from an environment")
     if not environments:
@@ -5424,7 +5417,7 @@ def check_sec_08(repo: Repo) -> Outcome:
     if not names:
         return failed("no workflow runs ossf/scorecard-action")
     text = repo.read(names[0])
-    on = triggers(repo.workflow(names[0]))
+    on = triggers(repo.yaml(names[0]))
     problems: list[str] = (
         []
         if {"schedule", "push"} <= set(on)
@@ -5458,7 +5451,7 @@ def check_sec_09(repo: Repo) -> Outcome:
         return skipped("no workflow uses a secret")
     problems = [f"{name} passes secrets: inherit" for name in inherit]
     for name in using:
-        workflow = repo.workflow(name)
+        workflow = repo.yaml(name)
         holders: list[tuple[str, object]] = [("the workflow", workflow.get("env"))]
         holders += [
             (f"job {job_id}", job.get("env"))
@@ -5897,7 +5890,7 @@ def check_gh_13(repo: Repo) -> Outcome:
             "no policy readable at actions/policies: Settings > Actions > Policies"
         )
     used = {
-        event for name in repo.workflow_files for event in triggers(repo.workflow(name))
+        event for name in repo.workflow_files for event in triggers(repo.yaml(name))
     }
     policies: list[object] = (
         as_list(as_dict(data).get("policies"))
@@ -6041,7 +6034,7 @@ def check_gh_19(repo: Repo) -> Outcome:
 @check("GH-20")
 def check_gh_20(repo: Repo) -> Outcome:
     only_public(repo)
-    owner: str = repo.online.name.partition("/")[0]
+    owner = repo.online.owner
     path = f"repos/{owner}/.github"
     status, data = repo.online.run("api", "--method", "GET", path)
     if status == NOT_FOUND:
