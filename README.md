@@ -105,17 +105,14 @@ claude.ai manages skills.
 
 ## ✨ How it works
 
-```mermaid
-flowchart LR
-    look["Look<br/>at what is there"] --> audit["Audit<br/>117 rules"]
-    audit --> plan["Plan<br/>what changes, and why"]
-    plan --> apply["Apply<br/>files, from templates"]
-    apply --> ask{"Your yes?"}
-    ask -- yes --> settings["Change settings<br/>on GitHub"]
-    ask -- no --> verify["Verify<br/>run the checks"]
-    settings --> verify
-    verify --> report["Report<br/>what is left for you"]
-```
+| Step | What the skill does | What changes |
+| --- | --- | --- |
+| **1. Look** | reads the stack, the releases and the conventions already in place | nothing |
+| **2. Audit** | checks 117 rules: each passes, fails, needs a person, or does not apply | nothing |
+| **3. Plan** | lists the files to add or change, and why, and the rules it leaves out | nothing |
+| **4. Apply** | writes the files from its templates, adapted to your project | files on your machine |
+| **5. Ask** | proposes the settings of GitHub, one group at a time | settings, only after your yes |
+| **6. Verify** | runs the checks it added, and reports what is left for you | nothing |
 
 This is what it changes in a workflow, from the run in the picture above (shortened):
 

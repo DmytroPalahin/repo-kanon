@@ -162,7 +162,7 @@ def test_the_numbers_of_rules_in_the_documents_are_true():
     description = frontmatter(SKILL / "SKILL.md")[0]["description"]
     assert f"<strong>{total} explained rules</strong>" in readme
     assert f"img.shields.io/badge/rules-{total}-" in readme
-    assert f"Audit<br/>{total} rules" in readme
+    assert f"| checks {total} rules:" in readme
     assert f"follow all {total} rules?** No. `core` has {core}," in readme
     assert f"{total} explained rules" in description
     for prefix, file_name in SECTIONS.items():
