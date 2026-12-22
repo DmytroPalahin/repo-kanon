@@ -272,3 +272,57 @@ def test_sec_03_without_dependabot_and_renovate(make_repo, outcome):
 )
 def test_a_task_of_every_package_is_found(line, names):
     assert audit.workspace_tasks(line) == names
+
+
+@pytest.mark.parametrize(
+    ("text", "versions"),
+    [
+        ("[tox]\nenv_list = py310, py314, lint\n", ["3.10", "3.14"]),
+        ("[tox]\nenvlist =\n    py3.{13,12}\n    style\n", ["3.12", "3.13"]),
+        ("[tox]\nenvlist = py{27,39,310}\n", ["3.9", "3.10"]),
+        ("[tox]\nenvlist = py3{10,11}-{a,b}\n", ["3.10", "3.11"]),
+        ("[tox]\nenvlist = py3.{10-12}\n", ["3.10", "3.11", "3.12"]),
+        ('env_list = ["3.10", "py314", "lint"]\n', ["3.10", "3.14"]),
+        ("[tox]\nenvlist = py27, lint\n", []),
+        ("[testenv]\ndeps = pytest\n", []),
+    ],
+)
+def test_the_versions_of_tox_are_read(text, versions):
+    assert audit.tox_versions(text) == versions
+
+
+PACKAGE = '[build-system]\n[project]\nname = "demo"\nrequires-python = ">=3.10"\n'
+TOX_IN_CI = "on: push\njobs:\n  a:\n    steps:\n      - run: {}\n"
+
+
+@pytest.mark.parametrize(
+    ("command", "tox", "statuses"),
+    [
+        ("tox run", "[tox]\nenvlist = py310, py314\n", ("pass", "pass")),
+        ("tox run", "[tox]\nenvlist = py312, py314\n", ("fail", "pass")),
+        ("tox run -e py310", "[tox]\nenvlist = py310\n", ("fail", "fail")),
+        (
+            "tox",
+            "[tox]\nenvlist = py310\n[testenv]\nusedevelop = true\n",
+            ("pass", "fail"),
+        ),
+        (
+            "tox",
+            "[tox]\nenvlist = py310\n[testenv]\npackage = editable\n",
+            ("pass", "fail"),
+        ),
+    ],
+)
+def test_tox_tests_the_versions_and_the_built_package(
+    make_repo, outcome, command, tox, statuses
+):
+    root = make_repo(
+        {
+            "pyproject.toml": PACKAGE,
+            "tox.ini": tox,
+            ".github/workflows/ci.yml": TOX_IN_CI.format(command),
+        }
+    )
+    assert tuple(outcome(root, name)[0] for name in ("TST-03", "TST-06")) == statuses
+    for name in ("TST-03", "TST-06"):
+        assert outcome(root, name, profile="strict")[0] == "fail"

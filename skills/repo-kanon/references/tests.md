@@ -22,7 +22,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** a package (one that others install) that declares a range of runtime versions; an application or a tooling project runs on the one version of `.python-version` or `.nvmrc`
 - **Why:** A package that says it supports three versions and is tested on one supports one.
-- **Check:** The matrix of the Test job lists every minor version the manifest allows (`requires-python`, `engines.node`), with `fail-fast: false`. It may be in any workflow, and list its versions under a key or in the entries of `include`.
+- **Check:** The matrix of the Test job lists every minor version the manifest allows (`requires-python`, `engines.node`), with `fail-fast: false`. It may be in any workflow, and list its versions under a key or in the entries of `include`. In `core`, a `tox` that CI runs for every environment of its `env_list` counts too.
 - **Fix:** Write the matrix, and add a test that compares it with the manifest.
 
 ## TST-04 · A fixed bug has the test that reproduces it
@@ -43,7 +43,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** the project builds a package
 - **Why:** The tests import the code from the folder; a file the package leaves out breaks an installed copy only.
-- **Check:** The Build job of CI builds the package, installs it alone in a fresh environment and runs its command or imports it.
+- **Check:** The Build job of CI builds the package, installs it alone in a fresh environment and runs its command or imports it. In `core`, `tox` counts: it builds the package and installs it before the tests, unless it is told to use the source tree.
 - **Fix:** Add the step to the Build job (`uvx --from dist/*.whl <command> --version`, `npm pack` then install the tarball).
 
 ## TST-07 · Warnings are errors

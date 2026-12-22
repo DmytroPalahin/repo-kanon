@@ -364,6 +364,15 @@ WORKSPACE_TASK = re.compile(
     r"|yarn\s+workspaces\s+(?:foreach\s+.*?)?run)\s*((?:\s*,?\s*\w[\w:.]*(?:-\w+)*)+)"
     r"|\bnpm\s+(?:run\s+)?(\w[\w:.-]*)\s+(?:.*\s)?(?:--workspaces|-ws)\b"
 )
+# tox for every environment, not `tox -e lint`; and a tox that tests the source tree
+TOX_ALL = re.compile(
+    r"^(?!.*\binstall\b)(?!\w+\s*=\s)(?:.*\s)?tox(?!\S)(?!.*\s(?:-e|-f|-m|--?env)\b)"
+)
+TOX_SOURCE = re.compile(
+    r"^\s*(?:skip_?sdist|no_package|use_?develop|skip_install)\s*=\s*(?:true|1)\b"
+    r"|^\s*package\s*=\s*[\"']?(?:editable|skip|external)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
 LOCKED = re.compile(
     r"(?:^|&&|;)\s*(?:uv run|poetry run|pdm run|hatch run|pnpm|npm|npx|yarn|bun|bunx)\b"
 )
@@ -2198,6 +2207,13 @@ class Repo:
                     found.setdefault(key, []).append(text_of(body))
         return found
 
+    @functools.cached_property
+    def tox(self) -> str:
+        """The configuration of tox, when CI runs every environment of it."""
+        if not any(TOX_ALL.search(line) for line, _ in self.checking):
+            return ""
+        return self.read("tox.ini") or self.read("tox.toml")
+
     def unfold(self, text: str) -> list[tuple[str, bool]]:
         """The lines of a script and of all it calls; True when the tools come from the lock file."""
         lines: list[tuple[str, bool]] = []
@@ -3377,6 +3393,27 @@ def check_tst_01(repo: Repo) -> Outcome:
     )
 
 
+def tox_versions(text: str) -> list[str]:
+    """The versions of Python in the env_list of tox: py310, py3.{14,13}, py3.{10-14}."""
+    match: re.Match[str] | None = re.search(
+        r"^\s*env_?list\s*=(.*(?:\n[ \t]+.*)*)", text, flags=re.MULTILINE
+    )
+    found: set[int] = set()
+    for three, group, single in re.findall(
+        r"(?:\bpy|[\"'])(3?)\.?(?:\{([^}]*)\}|(\d+))", match[1] if match else ""
+    ):
+        for part in (group or (single if three else "")).split(","):
+            if not three and not part.strip().startswith("3"):
+                continue  # py{27,310}
+            # 10, 310, 3.10, or the range 10-14
+            ends: list[int] = [
+                int(number) for number in re.findall(r"(?:3\.?)?(\d+)", part)
+            ]
+            if ends:
+                found.update(range(min(ends), max(ends) + 1))
+    return [f"3.{number}" for number in sorted(found)]
+
+
 def branches_measured(repo: Repo) -> bool:
     """Whether coverage.py counts the branches, wherever it is configured."""
     if dig(repo.pyproject, "tool", "coverage", "run", "branch") is True:
@@ -3474,6 +3511,9 @@ def check_tst_03(repo: Repo) -> Outcome:
         return skipped("the manifest declares no oldest version")
     found: tuple[list[str], dict[str, object]] | None = matrix_versions(repo=repo)
     if found is None:
+        by_tox: list[str] = tox_versions(repo.tox) if repo.profile != "strict" else []
+        if lowest[1] in by_tox:
+            return passed(f"tox tests {', '.join(by_tox)}")
         return failed(
             f"the manifest allows {declared}, and CI has no matrix of versions"
         )
@@ -3534,6 +3574,8 @@ def check_tst_06(repo: Repo) -> Outcome:
     )
     if pattern.search(repo.ci_commands):
         return passed()
+    if repo.profile != "strict" and repo.tox and not TOX_SOURCE.search(repo.tox):
+        return passed("tox builds the package and installs it before the tests")
     return failed("CI does not install the built package alone to run it")
 
 
