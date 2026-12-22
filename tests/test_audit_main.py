@@ -153,12 +153,14 @@ def test_the_markdown_report(capsys, model_root):
     assert code == 0
     lines = out.splitlines()
     assert lines[0] == "# repo-kanon audit of `demo`"
+    assert lines[2].startswith("**")
+    assert "must rules pass**" in lines[2]
     assert (
-        lines[2]
+        lines[4]
         == f"Profile **core**, GitHub not read (add --github), audit {audit.VERSION}."
     )
     assert f"Not checked: {STRICT_RULES} rules of strict (--profile)." in lines
-    assert "## To fix, most important first" in lines
+    assert "## Do first" in lines
     assert any(line.startswith("1. **SEC-08** (nice) ") for line in lines)
     assert "## Structure (references/structure.md)" in lines
     assert "| Rule | Level | Status | Detail |" in lines
@@ -221,7 +223,7 @@ def test_the_report_proposes_starter_to_a_person_alone(capsys, make_repo, git):
 def test_the_report_lists_the_must_before_the_nice(capsys, make_repo):
     root = make_repo({"main.py": "print()\n"})
     _, out, _ = run(capsys, str(root), "--only", "LAY-01,SEC-08")
-    urgent = [line for line in out.splitlines() if line.startswith("1. **")]
+    urgent = [line for line in out.splitlines() if line.startswith(("1. **", "2. **"))]
     assert [line.split("**")[1] for line in urgent] == ["LAY-01", "SEC-08"]
 
 

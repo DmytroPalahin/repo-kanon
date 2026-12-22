@@ -173,7 +173,7 @@ def test_a_known_failure_passes_until_it_gets_worse(capsys, make_repo):
     code, out, err = run(capsys, *argv, "--write-baseline")
     assert (code, err) == (0, ".kanon.toml: a baseline of 1 rule(s)\n")
     assert "• known 1" in out
-    assert "To fix" not in out
+    assert "Do first" not in out
 
     # one problem less, or the same ones on other lines, is still known
     (root / path).write_text("# moved\n" + workflow("actions/checkout@v7"))
@@ -184,7 +184,7 @@ def test_a_known_failure_passes_until_it_gets_worse(capsys, make_repo):
     code, out, _ = run(capsys, *argv)
     assert code == 1
     assert "more than the " in out
-    assert "To fix, most important first" in out
+    assert "## Do first" in out
 
 
 def test_a_solved_rule_is_named_and_leaves_the_baseline(capsys, make_repo):

@@ -6315,8 +6315,107 @@ def starter_fits(repo: Repo) -> str:
     return "One person commits to this project" if alone else ""
 
 
+# how many failures the top of the report explains
+FIRST = 5
+# what a stranger can abuse today, the most direct way first; the other rules follow by level
+EXPOSED = (
+    "LAY-06",
+    "CI-10",
+    "CI-09",
+    "SEC-09",
+    "SEC-06",
+    "CI-02",
+    "CI-12",
+    "SEC-01",
+    "GH-10",
+)
+SENTENCE = re.compile(r"(?<=[.)]) (?=[A-Z`])")
+RULES_URL = "https://github.com/DmytroPalahin/repo-kanon/blob/v{version}/skills/repo-kanon/references"
+
+
+def by_weight(result: Result) -> tuple[int, int]:
+    """The order in which failures are worth fixing."""
+    name: str = result.rule.rule_id
+    return (
+        LEVELS.index(result.rule.level),
+        EXPOSED.index(name) if name in EXPOSED else len(EXPOSED),
+    )
+
+
+def explained(rule: Rule) -> list[str]:
+    """Why a rule exists and how to follow it; a copy of this script in a project gives a link."""
+    skill: Path = Path(__file__).resolve().parent.parent
+    reference: Path = skill / "references" / f"{rule.section}.md"
+    if (skill / "SKILL.md").is_file() and reference.is_file():
+        text: str = reference.read_text(encoding="utf-8")
+        _, _, block = text.partition(f"\n## {rule.rule_id} ")
+        parts: list[str] = re.findall(
+            r"^- \*\*((?:Why|Fix):)\*\* (.+)$",
+            block.partition("\n## ")[0],
+            re.MULTILINE,
+        )
+        # two sentences are enough to start; the reference has the rest
+        return [
+            f"{name} {' '.join(re.split(SENTENCE, words)[:2])}" for name, words in parts
+        ]
+    anchor: str = slugify(heading=f"{rule.rule_id} · {rule.title}")
+    url: str = RULES_URL.format(version=VERSION)
+    return [f"Why, and how to fix it: {url}/{rule.section}.md#{anchor}"]
+
+
+def shortened(text: str, limit: int = 240) -> str:
+    """A text that fits in a line or two; the table has all of it."""
+    line: str = text.replace("\n", " ")
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+
+
+def first_screen(results: list[Result]) -> list[str]:
+    """What to do first, each with its reason and its fix, then the ids of the rest."""
+    failures: list[Result] = sorted(
+        (result for result in results if result.status == FAIL), key=by_weight
+    )
+    if not failures:
+        return []
+    lines: list[str] = ["", "## Do first", ""]
+    for number, result in enumerate(failures[:FIRST], start=1):
+        rule: Rule = result.rule
+        lines.append(f"{number}. **{rule.rule_id}** ({rule.level}) {rule.title}")
+        found: list[str] = [f"Found: {shortened(result.detail)}", *explained(rule=rule)]
+        lines += [f"   - {line}" for line in found]
+    rest: list[str] = [
+        f"{level}: {', '.join(ids)}"
+        for level in LEVELS
+        if (
+            ids := [
+                result.rule.rule_id
+                for result in failures[FIRST:]
+                if result.rule.level == level
+            ]
+        )
+    ]
+    if rest:
+        lines += ["", f"Then {len(failures) - FIRST} more. {'. '.join(rest)}."]
+    return lines
+
+
+def must_line(results: list[Result]) -> list[str]:
+    """How many of the must rules pass, among those the script can judge."""
+    musts: list[str] = [
+        result.status for result in results if result.rule.level == "must"
+    ]
+    judged: int = sum(status in {PASS, FAIL, KNOWN} for status in musts)
+    if not judged:
+        return []
+    words: list[str] = [f"**{musts.count(PASS)} of {judged} must rules pass**"]
+    if musts.count(KNOWN):
+        words.append(f"{musts.count(KNOWN)} known, in the baseline")
+    if musts.count(MANUAL):
+        words.append(f"{musts.count(MANUAL)} more for a person to check")
+    return ["", ", ".join(words) + "."]
+
+
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
-    """The report for a person or an agent to read."""
+    """The report for a person or an agent to read: what matters first, then every rule."""
     totals: dict[str, int] = counts(results=results)
     source: str = (
         f"GitHub `{repo.github.name}`"
@@ -6325,6 +6424,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     )
     lines: list[str] = [
         f"# repo-kanon audit of `{repo.root.name}`",
+        *must_line(results=results),
         "",
         f"Profile **{repo.profile}**, {source}, audit {VERSION}.",
         "",
@@ -6334,6 +6434,16 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
             if count or status != KNOWN
         ),
     ]
+    if repo.unreadable:
+        lines += ["", "## Files the audit could not read", ""]
+        lines += [
+            f"- `{name}` is {why}" for name, why in sorted(repo.unreadable.items())
+        ]
+        lines += [
+            "",
+            "Fix them first: every rule that reads them reports what it cannot see.",
+        ]
+    lines += first_screen(results=results)
     if beyond(repo.profile):
         lines += ["", f"Not checked: {beyond(repo.profile)} (--profile)."]
     if hint:
@@ -6356,27 +6466,6 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
         lines += [
             "",
             f"In the baseline, but solved: {', '.join(solved)} (--write-baseline drops them).",
-        ]
-    if repo.unreadable:
-        lines += ["", "## Files the audit could not read", ""]
-        lines += [
-            f"- `{name}` is {why}" for name, why in sorted(repo.unreadable.items())
-        ]
-        lines += [
-            "",
-            "Fix them first: every rule that reads them reports what it cannot see.",
-        ]
-    urgent: list[Result] = [
-        result
-        for level in LEVELS
-        for result in results
-        if result.status == FAIL and result.rule.level == level
-    ]
-    if urgent:
-        lines += ["", "## To fix, most important first", ""]
-        lines += [
-            f"1. **{result.rule.rule_id}** ({result.rule.level}) {result.rule.title}"
-            for result in urgent
         ]
     for prefix, (section, title) in SECTIONS.items():
         rows: list[Result] = [
