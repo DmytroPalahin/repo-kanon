@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The repository has the topic `skills` on GitHub, and `make github-settings` keeps it.
+- `README.md` opens with a logo, two lines of badges, the install command and a real audit before and after
+  the skill; new sections explain why, how it works, the results and the common questions.
+- The guide to presentation allows a second line of badges, for what the project is, and asks to leave out
+  counters that are still near zero.
 
 ## [0.1.1] - 2026-12-22
 
