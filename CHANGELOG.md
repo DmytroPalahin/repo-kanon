@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The plan opens with its size: how many files it adds and changes, and the failing rule behind each. A new
+  reference, `templates.md`, names the rules every template serves; one that no failing rule asks for is not
+  proposed.
 - A profile `starter` of 25 rules, all of them in `core`, for a small project or a person alone:
   `--profile starter`. Without `--profile` the audit still uses `core`, and says when `starter` would do. The
   field `profile` of a rule in `--json` is the smallest profile that holds it.
