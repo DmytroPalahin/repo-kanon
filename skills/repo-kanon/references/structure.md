@@ -85,5 +85,5 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core
 - **Why:** A coding agent reads this file before it works. Without it, the agent follows its own habits for commits, branches and checks.
-- **Check:** `AGENTS.md` exists at the root (with `CLAUDE.md` importing it when Claude Code is used: `@AGENTS.md`, or `@../AGENTS.md` from `.claude/CLAUDE.md`). It names the command that runs every check, the path of a change (issue, branch, pull request), the commit convention, and what an agent must never do without being asked: merge, release, change a setting of GitHub.
+- **Check:** `AGENTS.md` exists at the root, and a `CLAUDE.md` beside it imports it: `@AGENTS.md`, or `@../AGENTS.md` from `.claude/CLAUDE.md`. Claude Code reads `AGENTS.md` by itself since 2.1.277, but only when the repository has no `CLAUDE.md`. It names the command that runs every check, the path of a change (issue, branch, pull request), the commit convention, and what an agent must never do without being asked: merge, release, change a setting of GitHub.
 - **Fix:** Write it from `assets/AGENTS.md`, linking to `CONTRIBUTING.md` instead of repeating it.
