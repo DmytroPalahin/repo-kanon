@@ -16,7 +16,7 @@ VERSION ?=
 RANGE  ?= origin/main..HEAD
 # coverage: more options for pytest-cov, as CI gives for the summary of a run
 COVERAGE_ARGS ?=
-# audit: the profile of repo-kanon the repository follows, core or strict
+# audit: the profile of repo-kanon the repository follows: starter, core or strict
 PROFILE ?= {{PROFILE}}
 # audit: more options, e.g. --github, or --skip 'GH-13: the reason, which the report shows'
 AUDIT_ARGS ?=

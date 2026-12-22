@@ -2,18 +2,18 @@
 
 The Markdown files at the root, the forms and templates of `.github/`, and what makes them trustworthy. Read this file when an audit reaches the documents, or when one of them is written.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## DOC-01 · The README says what the project is and how to start
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** A visitor decides in ten seconds; the README is the only page most of them read.
 - **Check:** `README.md` has, in this order: the name and one sentence on what the project does, why it exists, a quick start that works when pasted, how to configure it, where the other documents are, and the license. Every badge links to what it claims. A repository that is read rather than run (a cheat sheet, a profile) needs no quick start, and no configuration part when it reads no setting.
 - **Fix:** Write it from `assets/docs/README.md`. Run the quick start in a fresh clone before committing it.
 
 ## DOC-02 · A license file GitHub recognises
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** Without a license nobody may use the code, whatever the README says.
 - **Check:** `gh api repos/$REPO/license --jq .license.spdx_id` prints an SPDX identifier, not `NOASSERTION`. The name of the file may be written in any case, and be `LICENCE`, `COPYING` or `UNLICENSE`.
 - **Fix:** Add the unmodified text of the license as `LICENSE`, and name the same identifier in the manifest of the package.
@@ -27,7 +27,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## DOC-04 · SECURITY.md says how to report a weakness, and what protects the repository
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** A researcher who finds no private channel opens a public issue, or says nothing.
 - **Check:** `SECURITY.md`, of this repository or lent by the repository `.github` of its owner, has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected.
 - **Fix:** Write it from `assets/docs/SECURITY.md`, and turn on private vulnerability reporting (`github-settings.md`).
@@ -41,7 +41,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## DOC-06 · A changelog says what each release changes
 
-- **Level:** should (must in strict) · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** starter
 - **Why:** Whoever updates wants to know what breaks. One form lets a tool cut the notes of a release from the file: a heading out of format gives an empty release.
 - **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI. In `core`, a changelog in a form of its own is fine when its headings name the versions, unless it says that it follows Keep a Changelog, and so are the notes of the releases on GitHub (`--github`). A changelog with another name (`CHANGES.md`, `HISTORY.md`, `RELEASE-NOTES.md`) is read as well; when each package of a monorepo keeps its own, a person reads them.
 - **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference. Keep the name and the past entries of a changelog that exists: only new sections take the new form. Do not add a file next to notes that GitHub Releases already holds.

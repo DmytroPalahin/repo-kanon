@@ -2,7 +2,7 @@
 
 What lives where in the repository, and which files pin and describe it. Read this file when an audit reaches the layout, or when a project is set up from nothing.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## LAY-01 · Each kind of file has one place
 
@@ -13,7 +13,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## LAY-02 · `.gitignore` covers what must never be committed
 
-- **Level:** should (must in strict) · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** starter
 - **Why:** A secret, a virtual environment or a build output that is committed once stays in the history.
 - **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
 - **Fix:** Start from `assets/gitignore` and keep only the project block for local additions. Untrack a file that should be ignored with `git rm --cached <path>`.
@@ -34,14 +34,14 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## LAY-05 · The runtime and every dependency are pinned in files
 
-- **Level:** should (must in strict) · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** starter
 - **Why:** A build that resolves versions when it runs gives a different result next month, and installs a compromised release the day it is published.
 - **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`).
 - **Fix:** Create the lock file with the package manager and commit it. Never edit it by hand.
 
 ## LAY-06 · No secret, no private data, no large binary is tracked
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** Everything pushed to a public repository is public for ever, and a large file is paid for at every clone.
 - **Check:** `gitleaks git --no-banner` reports nothing in the history, and no tracked file is over 1 MB: `git ls-files -z | xargs -0 ls -l | awk '$5 > 1048576'` prints nothing. The certificates and `.env` files of a test suite are listed, not refused: a person looks once that they open nothing real.
 - **Fix:** Revoke a secret at its service first, then remove it. Move a large binary to Git LFS or to the files of a release.

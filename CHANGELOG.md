@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A profile `starter` of 25 rules, all of them in `core`, for a small project or a person alone:
+  `--profile starter`. Without `--profile` the audit still uses `core`, and says when `starter` would do. The
+  field `profile` of a rule in `--json` is the smallest profile that holds it.
+
 ### Changed
 
 - `core` keeps the level `must` for 18 rules that guard against real harm, where it had 40; the other 22 are

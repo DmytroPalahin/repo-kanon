@@ -2,7 +2,7 @@
 
 The commands a contributor runs and the hooks git runs before a commit and a push. Read this file when an audit reaches the `Makefile` or `.pre-commit-config.yaml`, or when they are set up.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## QA-01 · One command per task, listed by `make help`
 

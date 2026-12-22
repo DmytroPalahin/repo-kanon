@@ -1,6 +1,6 @@
 """Audit a repository against the rules of repo-kanon. It reads, and changes nothing.
 
-    python3 audit.py [PATH] [--profile core|strict] [--github [OWNER/REPO]]
+    python3 audit.py [PATH] [--profile starter|core|strict] [--github [OWNER/REPO]]
                      [--only SECTIONS,RULES] [--skip RULES] [--exclude GLOBS]
                      [--commits-since REV] [--json] [--fail-on none|must|should|nice]
 
@@ -50,11 +50,11 @@ VERSION = "0.1.3"
 # ID level profile title: the catalogue of references/*.md
 RULES_TABLE = """
 LAY-01 should/must core Each kind of file has one place
-LAY-02 should/must core `.gitignore` covers what must never be committed
+LAY-02 should/must starter `.gitignore` covers what must never be committed
 LAY-03 should core `.gitattributes` decides line endings and what is binary
 LAY-04 should core `.editorconfig` gives every editor the same rules
-LAY-05 should/must core The runtime and every dependency are pinned in files
-LAY-06 must core No secret, no private data, no large binary is tracked
+LAY-05 should/must starter The runtime and every dependency are pinned in files
+LAY-06 must starter No secret, no private data, no large binary is tracked
 LAY-07 should core Local configuration has a committed example
 LAY-08 should core `docs/ARCHITECTURE.md` describes the design
 LAY-09 should strict A decision that shapes the project is recorded
@@ -75,7 +75,7 @@ QA-11 should core Markdown is linted with a committed configuration
 QA-12 should/must core Formatting, linting and types run from the locked versions
 QA-13 should core The tests run before a push, not before every commit
 QA-14 should core No rule is switched off without its name and a reason
-TST-01 must core One command runs the whole test suite
+TST-01 must starter One command runs the whole test suite
 TST-02 should core Coverage is measured and shown
 TST-03 should core The tests run on every version the project supports
 TST-04 should core A fixed bug has the test that reproduces it
@@ -87,12 +87,12 @@ TST-09 should strict The workflows keep promises that no run checks
 TST-10 should strict The hooks and the templates keep their shape
 TST-11 should strict Links between the documents are checked without the network
 TST-12 should strict The changelog and the commit validator have tests
-DOC-01 must core The README says what the project is and how to start
-DOC-02 must core A license file GitHub recognises
+DOC-01 must starter The README says what the project is and how to start
+DOC-02 must starter A license file GitHub recognises
 DOC-03 should/must core CONTRIBUTING is the manual of the repository
-DOC-04 must core SECURITY.md says how to report a weakness, and what protects the repository
+DOC-04 must starter SECURITY.md says how to report a weakness, and what protects the repository
 DOC-05 should core A code of conduct
-DOC-06 should/must core A changelog says what each release changes
+DOC-06 should/must starter A changelog says what each release changes
 DOC-07 should core An issue starts from a form
 DOC-08 should strict Every issue says Problem, Proposal, Done when
 DOC-09 should core A pull request starts from a template
@@ -120,42 +120,42 @@ FLOW-13 should/must core An agent follows the same path, and asks before what ca
 FLOW-14 should core Every open issue has a label
 FLOW-15 nice strict An issue closes with every item of Done when ticked
 FLOW-16 should core No pull request waits more than a month
-CI-01 must core CI runs on every pull request and every push to the default branch
-CI-02 must core The token can do nothing unless a job asks
-CI-03 should/must core Every job has a time limit
-CI-04 should/must core Checkout does not keep the token on disk
+CI-01 must starter CI runs on every pull request and every push to the default branch
+CI-02 must starter The token can do nothing unless a job asks
+CI-03 should/must starter Every job has a time limit
+CI-04 should/must starter Checkout does not keep the token on disk
 CI-05 should core One last job gathers the result of all the others
 CI-06 should core A new push cancels the run it makes useless
 CI-07 should/must core The lint job runs every hook on every file, and checks the commits
-CI-08 should/must core Dependencies are installed from the lock file only
-CI-09 must core No value from an event is pasted into a script
-CI-10 must core No privileged trigger runs code from a pull request
+CI-08 should/must starter Dependencies are installed from the lock file only
+CI-09 must starter No value from an event is pasted into a script
+CI-10 must starter No privileged trigger runs code from a pull request
 CI-11 should core A release is built from a version tag, after CI passes, without a cache
-CI-12 must core Write permissions exist only in the job that publishes
+CI-12 must starter Write permissions exist only in the job that publishes
 CI-13 nice strict Actions of the same repository are called with `$/`
 CI-14 should core Container images are pinned by digest
-SEC-01 must core Every action is pinned to a full commit hash
+SEC-01 must starter Every action is pinned to a full commit hash
 SEC-02 should core The workflows are locked with `gh actions-lock`
-SEC-03 must core Dependabot updates every ecosystem, after a cooldown
+SEC-03 must starter Dependabot updates every ecosystem, after a cooldown
 SEC-04 should core A pull request that adds a known vulnerability fails
 SEC-05 should core Every published file carries its build provenance
-SEC-06 must core Packages are published without a stored token
+SEC-06 must starter Packages are published without a stored token
 SEC-07 should core The publishing environment accepts release tags only
 SEC-08 nice core Scorecard measures the repository
-SEC-09 must core Secrets reach only the step that needs them
+SEC-09 must starter Secrets reach only the step that needs them
 SEC-10 nice strict Hook revisions are frozen to commits
 SEC-11 nice strict Each release has a list of what it contains
 SEC-12 should core No security alert stays open
-GH-01 should core Description, topics and homepage are set
+GH-01 should starter Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
 GH-03 should core The merge methods give the history the project wants
 GH-04 must core A ruleset kept in the repository protects the default branch
 GH-05 should/must core A ruleset protects the release tags
-GH-06 must core Secret scanning and push protection are on
-GH-07 must core Dependabot alerts and security updates are on
-GH-08 should/must core Private vulnerability reporting is on
+GH-06 must starter Secret scanning and push protection are on
+GH-07 must starter Dependabot alerts and security updates are on
+GH-08 should/must starter Private vulnerability reporting is on
 GH-09 should core Code scanning analyses the code and the workflows
-GH-10 must core The default token of workflows is read-only and cannot approve
+GH-10 must starter The default token of workflows is read-only and cannot approve
 GH-11 should core GitHub refuses an action that is not pinned
 GH-12 should core Workflows from outside contributors wait for approval
 GH-13 nice strict Only the events the workflows use may start them
@@ -185,6 +185,7 @@ SECTIONS: dict[str, tuple[str, str]] = {
     "GH": ("github-settings", "GitHub settings"),
 }
 LEVELS = ("must", "should", "nice")
+PROFILES = ("starter", "core", "strict")  # each holds the rules of the one before
 PASS, FAIL, SKIP, MANUAL = "pass", "fail", "skip", "manual"
 MARKS: dict[str, str] = {
     PASS: "✓ pass",
@@ -198,6 +199,7 @@ MAX_LISTED = 6
 RECENT_COMMITS = 30
 RECENT_MAIN = 20
 SMALL_HISTORY = 3
+SMALL_PROJECT = 20
 COOLDOWN_DAYS = 7
 MIN_TOPICS, MAX_TOPICS = 3, 20
 MAX_DESCRIPTION = 350
@@ -3289,7 +3291,12 @@ def check_tst_01(repo: Repo) -> Outcome:
     how: str = "make test"
     if "test" not in repo.makefile.targets:
         command: Command | None = repo.offered("test")
-        if repo.profile == "strict" or command is None:
+        direct: str | None = next(
+            (line for line, _ in repo.checking if TEST_RUNNER.search(line)), None
+        )
+        if repo.profile != "strict" and command is None and direct:
+            how = direct
+        elif repo.profile == "strict" or command is None:
             other: str = (
                 "" if repo.profile == "strict" else ", and no other command tests"
             )
@@ -6026,7 +6033,7 @@ def skip_reasons(values: list[str]) -> dict[str, str]:
 
 def selected(rule: Rule, only: list[str], profile: str) -> bool:
     """Whether a rule is in the report with these options."""
-    if profile == "core" and rule.profile == "strict":
+    if PROFILES.index(rule.profile) > PROFILES.index(profile):
         return False
     keys: set[str] = {
         rule.rule_id.lower(),
@@ -6087,7 +6094,35 @@ def cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def markdown_report(repo: Repo, results: list[Result], hidden: int) -> str:
+def beyond(profile: str) -> str:
+    """What the larger profiles add: "65 rules of core and 27 of strict"."""
+    larger: tuple[str, ...] = PROFILES[PROFILES.index(profile) + 1 :]
+    counted: list[str] = [
+        f"{sum(rule.profile == name for rule in RULES)} rules of {name}"
+        for name in larger
+    ]
+    return " and ".join(counted)
+
+
+def starter_fits(repo: Repo) -> str:
+    """Why the profile starter would do for this project, or nothing."""
+    if len(repo.files) <= SMALL_PROJECT:
+        return f"This project has {len(repo.files)} file(s)"
+    if repo.out("rev-parse", "--is-shallow-repository").strip() != "false":
+        return ""  # a part of the history does not say who works here
+    authors: list[list[str]] = [
+        line.casefold().split("\t")
+        for line in repo.out(
+            "log", "--since=1.year", "--format=%aN%x09%aE"
+        ).splitlines()
+        if "[bot]" not in line
+    ]
+    # one person may commit under two names, or from two addresses
+    alone: bool = any(len(set(column)) == 1 for column in zip(*authors))
+    return "One person commits to this project" if alone else ""
+
+
+def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read."""
     totals: dict[str, int] = counts(results=results)
     source: str = (
@@ -6102,10 +6137,13 @@ def markdown_report(repo: Repo, results: list[Result], hidden: int) -> str:
         "",
         " · ".join(f"{MARKS[status]} {count}" for status, count in totals.items()),
     ]
-    if hidden:
+    if beyond(repo.profile):
+        lines += ["", f"Not checked: {beyond(repo.profile)} (--profile)."]
+    if hint:
+        starter: int = sum(rule.profile == "starter" for rule in RULES)
         lines += [
             "",
-            f"{hidden} rules of the strict profile not checked (--profile strict).",
+            f"{hint}: `--profile starter` holds the {starter} rules to begin with.",
         ]
     left_out: list[str] = [
         result.rule.rule_id for result in results if result.detail.startswith(LEFT_OUT)
@@ -6195,8 +6233,7 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--profile",
-        choices=("core", "strict"),
-        default="core",
+        choices=PROFILES,
         help="the rules to check (default: core)",
     )
     parser.add_argument(
@@ -6284,9 +6321,10 @@ def main(argv: list[str] | None = None) -> int:
     exclude: tuple[str, ...] = tuple(
         item.strip() for item in ",".join(options.exclude).split(",") if item.strip()
     )
+    profile: str = options.profile or "core"
     repo = Repo(
         root=root,
-        profile=options.profile,
+        profile=profile,
         github=github,
         since=options.commits_since,
         exclude=exclude,
@@ -6330,31 +6368,26 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("".join(f"error: {error}\n" for error in errors))
         return 2
     rules: list[Rule] = [
-        rule
-        for rule in RULES
-        if selected(rule=rule, only=only, profile=options.profile)
+        rule for rule in RULES if selected(rule=rule, only=only, profile=profile)
     ]
-    if only and options.profile == "core":
-        strict: list[str] = [
+    for larger in PROFILES[PROFILES.index(profile) + 1 :]:
+        named: list[str] = [
             rule.rule_id
             for rule in RULES
-            if rule.profile == "strict" and rule.rule_id.lower() in only
+            if rule.profile == larger and rule.rule_id.lower() in only
         ]
-        if strict:
+        if named:
             sys.stderr.write(
-                f"warning: {', '.join(strict)} belong to the strict profile and are not "
-                "checked: add --profile strict\n"
+                f"warning: {', '.join(named)} belong to the {larger} profile and are not "
+                f"checked: add --profile {larger}\n"
             )
-    hidden: int = (
-        sum(rule.profile == "strict" for rule in RULES)
-        if options.profile == "core"
-        else 0
-    )
+    # the size of the project says something only when nobody chose a profile
+    hint: str = "" if options.profile or only else starter_fits(repo=repo)
     results: list[Result] = run_checks(repo=repo, rules=rules, left_out=skip)
     report: str = (
         json_report(repo=repo, results=results)
         if options.json
-        else markdown_report(repo=repo, results=results, hidden=hidden)
+        else markdown_report(repo=repo, results=results, hint=hint)
     )
     sys.stdout.write(report if report.endswith("\n") else report + "\n")
     return (

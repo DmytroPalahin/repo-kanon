@@ -149,7 +149,13 @@ def test_the_catalogue_and_the_audit_have_the_same_rules():
 
 
 def test_must_is_kept_for_real_risk_and_strict_asks_as_much_as_before():
-    core = [rule for rule in audit.RULES if rule.profile == "core"]
+    core = [rule for rule in audit.RULES if rule.profile != "strict"]
+    starter = [rule for rule in core if rule.profile == "starter"]
+    assert 20 <= len(starter) <= 30
+    # to protect the default branch from other people is for a project that has them
+    assert {rule.rule_id for rule in core if rule.level == "must"} - {
+        rule.rule_id for rule in starter
+    } == {"GH-04"}
     assert 15 <= sum(rule.level == "must" for rule in core) <= 20
     assert sum(rule.under("strict").level == "must" for rule in audit.RULES) == 40
     assert {rule.strict_level for rule in core if rule.level == "must"} == {"must"}
@@ -174,16 +180,23 @@ def test_each_rule_explains_why_how_to_check_and_how_to_fix(part):
 
 def test_the_numbers_of_rules_in_the_documents_are_true():
     total = len(audit.RULES)
-    core = sum(rule.profile == "core" for rule in audit.RULES)
+    core = sum(rule.profile != "strict" for rule in audit.RULES)
+    starter = sum(rule.profile == "starter" for rule in audit.RULES)
+    must = sum(rule.level == "must" for rule in audit.RULES if rule.profile != "strict")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     description = frontmatter(SKILL / "SKILL.md")[0]["description"]
     assert f"<strong>{total} explained rules</strong>" in readme
     assert f"img.shields.io/badge/rules-{total}-" in readme
     assert f"| checks {total} rules:" in readme
-    assert f"follow all {total} rules?** No. `core` has {core}," in readme
+    assert (
+        f"follow all {total} rules?** No. `starter` has {starter} and `core` has {core},"
+        in readme
+    )
+    assert f"In `core`,\n{must} rules are **must**" in readme
     assert f"{total} explained rules" in description
     skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
-    assert f"every repository should have. {core} rules." in skill
+    assert f"should have. {core} rules, the {starter} included." in skill
+    assert f"no secrets. {starter} rules," in skill
     assert f"checked in CI. {total - core} more rules." in skill
     for prefix, file_name in SECTIONS.items():
         count = sum(rule.rule_id.startswith(f"{prefix}-") for rule in audit.RULES)
@@ -193,7 +206,7 @@ def test_the_numbers_of_rules_in_the_documents_are_true():
         )
         assert row, f"README.md has a row for {file_name}"
         assert int(row[1]) == count, file_name
-    assert f"| Rules | {core} | all {total} |" in readme
+    assert f"| Rules | {starter} | {core} | all {total} |" in readme
 
 
 # ---- the plugin ----

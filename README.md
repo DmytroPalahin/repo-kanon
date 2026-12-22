@@ -211,15 +211,17 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | *"Set this repository up"* or `/repo-kanon setup` | audit, plan, then the files; GitHub settings after a yes |
 | `/repo-kanon security` | one section: audit and fix the supply chain only |
 | `/repo-kanon CI-09` | one rule: explain it, check it, fix it |
-| `/repo-kanon setup strict` | the strict profile below |
+| `/repo-kanon setup starter` | a profile by its name, see below |
 
 ### Profiles
 
-| | `core` | `strict` |
-| --- | --- | --- |
-| For | every repository | a maintainer who wants all of it |
-| Rules | 90 | all 117 |
-| Adds | | emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
+| | `starter` | `core` | `strict` |
+| --- | --- | --- | --- |
+| For | a small project, or one person | a repository that others work on | a maintainer who wants all of it |
+| Rules | 25 | 90 | all 117 |
+| Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
+
+Without a name the audit uses `core`, and says so when `starter` would do.
 
 ## 🧪 Results
 
@@ -279,8 +281,8 @@ missing around them.
 **Is it for a new project or an old one?** Both. In an empty folder it sets everything up; in a project with
 a history it reports first and changes only what you agree to.
 
-**Do I have to follow all 117 rules?** No. `core` has 90, a rule that does not fit your project is skipped with
-the reason, and you can ask for one section or one rule.
+**Do I have to follow all 117 rules?** No. `starter` has 25 and `core` has 90, a rule that does not fit your
+project is skipped with the reason, and you can ask for one section or one rule.
 
 **Does the audit send my code anywhere?** No. The script reads the files on your machine. With `--github` it
 also reads the settings of the repository, through your own `gh`. The table of

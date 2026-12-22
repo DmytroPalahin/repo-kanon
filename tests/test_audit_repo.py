@@ -21,7 +21,7 @@ def test_the_catalogue_holds_108_rules_with_unique_ids():
 def test_every_rule_has_a_known_level_profile_and_section():
     for rule in audit.RULES:
         assert rule.level in audit.LEVELS, rule
-        assert rule.profile in ("core", "strict"), rule
+        assert rule.profile in audit.PROFILES, rule
         assert rule.prefix in audit.SECTIONS, rule
 
 
@@ -155,7 +155,7 @@ def test_before_python_3_11_an_invalid_pyproject_goes_unnoticed(make_repo, repo_
 def test_the_report_names_the_files_it_could_not_read(make_repo, repo_of):
     repo = repo_of(make_repo({"package.json": "[1,"}))
     results = audit.run_checks(repo, audit.RULES)
-    report = audit.markdown_report(repo, results, hidden=0)
+    report = audit.markdown_report(repo, results)
     assert (
         "## Files the audit could not read\n\n- `package.json` is not valid JSON: "
         in report
