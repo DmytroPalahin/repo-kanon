@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `core` keeps the level `must` for 18 rules that guard against real harm, where it had 40; the other 22 are
+  `should`. So `--fail-on must` fails for less in `core`. In `strict` every rule keeps its level.
+
 ## [0.1.3] - 2026-12-22
 
 ### Added

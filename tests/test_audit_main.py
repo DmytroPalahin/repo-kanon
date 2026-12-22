@@ -123,7 +123,7 @@ def test_the_json_report(capsys, model_root):
     assert first == {
         "id": "LAY-01",
         "title": first["title"],
-        "level": "must",
+        "level": "should",
         "profile": "core",
         "section": "structure",
         "status": "pass",

@@ -190,7 +190,8 @@ A skill runs with your rights, so look before you install one, this one too:
 | [The path of a change](skills/repo-kanon/references/workflow.md) | 16 | issue → branch → pull request, Conventional Commits, SemVer, triage |
 | [Settings on GitHub](skills/repo-kanon/references/github-settings.md) | 20 | rulesets, secret scanning, private vulnerability reporting, labels |
 
-Each rule has an ID that never changes (`CI-09`) and a level: **must**, **should** or **nice**. A
+Each rule has an ID that never changes (`CI-09`) and a level: **must**, **should** or **nice**. In `core`,
+18 rules are **must**: those that guard against real harm, such as a leaked secret or a missing license. A
 [guide](skills/repo-kanon/references/presentation.md) puts together how the page of a repository looks and how
 a project is kept: the `.github` folder, labels, releases, and a weekly routine of upkeep.
 

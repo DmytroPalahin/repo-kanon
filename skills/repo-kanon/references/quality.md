@@ -6,14 +6,14 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## QA-01 · One command per task, listed by `make help`
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** The command a contributor runs and the command CI runs must be the same one, or "it passes on my machine" comes back.
 - **Check:** A `Makefile` exists, `make` with no argument prints the help, and every target has a description: each target named in `.PHONY` has a line `target: ... ## text`. In `core`, a project whose commands live in `package.json`, a `justfile`, a `Taskfile.yml`, tox, nox or `scripts/` passes: these list their commands too.
 - **Fix:** Start from `assets/Makefile`. Keep the task runner the project already has, and do not add a Makefile next to it, unless the profile is `strict`.
 
 ## QA-02 · `make check` runs what CI runs
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** A push that fails in CI after it passed locally costs ten minutes each time.
 - **Check:** These targets exist: `setup`, `lint`, `test`, `coverage`, `check`, `clean`, `update`, and `build` when the project builds something. `check` depends on `lint` and `test`, and the workflow of CI calls `make lint` and `make test` rather than its own commands. In `core`, a project with another runner has a command that lints and one that tests, and CI calls them.
 - **Fix:** Move the commands of the workflow into targets, then call the targets from the workflow.
@@ -34,21 +34,21 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## QA-05 · pre-commit installs the hooks of a commit, of its message and of a push
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** A hook that is configured and never installed checks nothing.
 - **Check:** `.pre-commit-config.yaml` sets `default_install_hook_types: [pre-commit, commit-msg, pre-push]` and `minimum_pre_commit_version`, and `make setup` runs `pre-commit install --install-hooks`.
 - **Fix:** Start from `assets/pre-commit-config.yaml`.
 
 ## QA-06 · The basic hooks read every file
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** They stop the mistakes no review catches: a conflict marker, a file that differs only by case, a broken symlink, a 40 MB file.
 - **Check:** The hooks of `pre-commit/pre-commit-hooks` are on: `check-yaml`, `check-toml`, `check-json`, `check-merge-conflict`, `check-case-conflict`, `check-illegal-windows-names`, `check-symlinks`, `destroyed-symlinks`, `check-executables-have-shebangs`, `check-shebang-scripts-are-executable`, `check-added-large-files` with `--maxkb=1024 --enforce-all`, `detect-private-key`, `fix-byte-order-marker`, `end-of-file-fixer`, `trailing-whitespace`, `mixed-line-ending` with `--fix=lf`.
 - **Fix:** Copy the block from `assets/pre-commit-config.yaml`; its exclusions agree with `.editorconfig` and `.gitattributes`.
 
 ## QA-07 · A hook looks for secrets before a commit is made
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** Push protection on GitHub reads what is pushed; a hook reads the commit before it exists, and knows more kinds of secret.
 - **Check:** The `gitleaks` hook is in `.pre-commit-config.yaml`.
 - **Fix:** Add `https://github.com/gitleaks/gitleaks` at its latest tag.
@@ -62,7 +62,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## QA-09 · The workflows are linted like code
 
-- **Level:** must · **Profile:** core · **Applies:** the repository has workflows
+- **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository has workflows
 - **Why:** A workflow runs with a token of the repository. A wrong expression or an injectable `run` step is a hole, not a style issue.
 - **Check:** The `actionlint` and `zizmor` hooks are in `.pre-commit-config.yaml`, and `shellcheck` is installed so that actionlint also reads the `run` steps.
 - **Fix:** Add both hooks. An exception goes in `.github/actionlint.yaml` or `.github/zizmor.yml` with a comment that says why and when to remove it.
@@ -83,7 +83,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## QA-12 · Formatting, linting and types run from the locked versions
 
-- **Level:** must · **Profile:** core · **Applies:** the repository holds code
+- **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository holds code
 - **Why:** The editor, the hook and CI must give the same verdict: three versions of a linter give three.
 - **Check:** The hooks for the language are `repo: local` and start the tools through the package manager (`uv run ruff`, `pnpm exec eslint`), so their versions come from the lock file. A formatter, a linter and a type checker are all present.
 - **Fix:** Follow the stack reference (`python.md`, `typescript.md`).

@@ -22,14 +22,14 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 ## CI-03 · Every job has a time limit
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** The default is 360 minutes. A job that hangs blocks the merge and burns the minutes of the account.
 - **Check:** Every job has `timeout-minutes` (the `check-github-workflows-require-timeout` hook enforces it).
 - **Fix:** Set it to about three times the usual duration of the job.
 
 ## CI-04 · Checkout does not keep the token on disk
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** By default `actions/checkout` stores the token for later git commands, where an artifact or a later step can pick it up.
 - **Check:** Every `actions/checkout` step sets `persist-credentials: false`, unless a later step of the same job pushes and says so in a comment (zizmor: `artipacked`).
 - **Fix:** Add the input.
@@ -50,14 +50,14 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 ## CI-07 · The lint job runs every hook on every file, and checks the commits
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** A hook can be skipped on a machine; it cannot be skipped in CI.
 - **Check:** A job runs `pre-commit run --all-files --show-diff-on-failure` (or `make lint`), and on a pull request validates the messages of the commits it adds (`make commits`).
 - **Fix:** Cache the environments of pre-commit by the hash of `.pre-commit-config.yaml`; fetch enough history for the commit check (`fetch-depth: 0`).
 
 ## CI-08 · Dependencies are installed from the lock file only
 
-- **Level:** must · **Profile:** core · **Applies:** the repository has a lock file
+- **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository has a lock file
 - **Why:** An install that may update the lock file tests versions nobody reviewed.
 - **Check:** Every install in a workflow refuses an out-of-date lock file: `UV_LOCKED=1` or `uv sync --locked`, `npm ci`, `pnpm install --frozen-lockfile`.
 - **Fix:** Set the variable at the workflow level, or use the strict command.

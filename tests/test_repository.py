@@ -34,7 +34,7 @@ PORTABLE_FIELDS = {
 }
 RULE_HEADING = re.compile(
     r"^## (?P<id>[A-Z]+-\d{2}) · (?P<title>.+)\n\n"
-    r"- \*\*Level:\*\* (?P<level>\w+) · \*\*Profile:\*\* (?P<profile>\w+)",
+    r"- \*\*Level:\*\* (?P<level>\w+)(?: \((?P<strict>\w+) in strict\))? · \*\*Profile:\*\* (?P<profile>\w+)",
     flags=re.MULTILINE,
 )
 SECTIONS = {
@@ -75,7 +75,7 @@ def rules_in_references() -> dict[str, tuple[str, str, str, str]]:
             assert match["id"] not in found, f"{match['id']} appears twice"
             found[match["id"]] = (
                 match["title"].strip(),
-                match["level"],
+                "/".join(filter(None, (match["level"], match["strict"]))),
                 match["profile"],
                 path.name,
             )
@@ -144,9 +144,15 @@ def test_the_catalogue_and_the_audit_have_the_same_rules():
     assert sorted(catalogue) == sorted(table)
     for rule_id, (title, level, profile, _) in catalogue.items():
         rule = table[rule_id]
-        assert (title, level, profile) == (rule.title, rule.level, rule.profile), (
-            rule_id
-        )
+        levels = "/".join(dict.fromkeys((rule.level, rule.strict_level)))
+        assert (title, level, profile) == (rule.title, levels, rule.profile), rule_id
+
+
+def test_must_is_kept_for_real_risk_and_strict_asks_as_much_as_before():
+    core = [rule for rule in audit.RULES if rule.profile == "core"]
+    assert 15 <= sum(rule.level == "must" for rule in core) <= 20
+    assert sum(rule.under("strict").level == "must" for rule in audit.RULES) == 40
+    assert {rule.strict_level for rule in core if rule.level == "must"} == {"must"}
 
 
 def test_each_rule_is_in_the_file_of_its_section():

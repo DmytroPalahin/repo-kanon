@@ -36,7 +36,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## GH-05 · A ruleset protects the release tags
 
-- **Level:** must · **Profile:** core · **Applies:** the project makes releases
+- **Level:** should (must in strict) · **Profile:** core · **Applies:** the project makes releases
 - **Why:** See FLOW-12: a moved tag makes every earlier download unverifiable.
 - **Check:** `.github/rulesets/release-tags.json` targets tags `refs/tags/v*`, is `active`, has no bypass, and has the rules `deletion`, `non_fast_forward` and `update`. Creating a tag stays allowed.
 - **Fix:** Copy `assets/github/rulesets/release-tags.json`, then `make rulesets`.
@@ -58,7 +58,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## GH-08 · Private vulnerability reporting is on
 
-- **Level:** must · **Profile:** core · **Applies:** public repositories
+- **Level:** should (must in strict) · **Profile:** core · **Applies:** public repositories
 - **Why:** `SECURITY.md` links to it (DOC-04); the link must open a form.
 - **Check:** `gh api repos/$REPO/private-vulnerability-reporting --jq .enabled` is `true`.
 - **Fix:** `gh api --method PUT repos/$REPO/private-vulnerability-reporting`. The notifications of new reports are chosen in the interface of the owner's account: add it to the manual steps.
