@@ -437,6 +437,7 @@ def test_the_audit_only_reads_github():
             or words[:2] == ["api", "graphql"]
             or words[:2] == ["pr", "list"]
             or words[:1] == ["list"]
+            or words[:2] == ["repo", "view"]
         ), words
     text = (SKILL / "scripts" / "audit.py").read_text(encoding="utf-8")
     assert not re.search(r"\bmutation\b\s*[({]", text)
