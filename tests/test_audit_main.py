@@ -145,7 +145,7 @@ def test_the_strict_profile_checks_every_rule(capsys, model_root):
     assert data["counts"] == {
         "fail": 2,
         "known": 0,
-        "pass": 71,
+        "pass": 72,
         "manual": 25,
         "skip": 19,
     }

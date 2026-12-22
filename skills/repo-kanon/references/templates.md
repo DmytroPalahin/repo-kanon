@@ -29,10 +29,10 @@ A file has to earn its place: somebody reads it, keeps it true and moves it alon
 | `assets/github/ISSUE_TEMPLATE/feature.yml` | `.github/ISSUE_TEMPLATE/feature.yml` | DOC-07, DOC-08 |
 | `assets/github/ISSUE_TEMPLATE/tooling.yml` | `.github/ISSUE_TEMPLATE/tooling.yml`, when the maintainers open issues for their own changes | DOC-08, FLOW-02 |
 | `assets/github/ISSUE_TEMPLATE/config.yml` | `.github/ISSUE_TEMPLATE/config.yml` | DOC-07 |
-| `assets/github/PULL_REQUEST_TEMPLATE.md` | `.github/PULL_REQUEST_TEMPLATE.md` | DOC-09, DOC-10, FLOW-08 |
+| `assets/github/PULL_REQUEST_TEMPLATE.md` | `.github/PULL_REQUEST_TEMPLATE.md` | DOC-09, DOC-10, DOC-18, FLOW-08 |
 | `assets/github/CODEOWNERS` | `.github/CODEOWNERS` | DOC-11 |
 | `assets/docs/README.md` | `README.md` | DOC-01, DOC-15 |
-| `assets/docs/CONTRIBUTING.md` | `CONTRIBUTING.md` | DOC-03, FLOW-11 |
+| `assets/docs/CONTRIBUTING.md` | `CONTRIBUTING.md` | DOC-03, DOC-18, FLOW-11 |
 | `assets/docs/SECURITY.md` | `SECURITY.md` | DOC-04 |
 | `assets/docs/CODE_OF_CONDUCT.md` | `CODE_OF_CONDUCT.md` | DOC-05 |
 | `assets/docs/CHANGELOG.md` | `CHANGELOG.md` | DOC-06 |

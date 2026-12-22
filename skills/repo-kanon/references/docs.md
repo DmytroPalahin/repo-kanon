@@ -122,3 +122,11 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Why:** GitHub reads `.github/` first, then the root, then `docs/`, and shows only the first copy it finds. A second copy is never shown, and drifts from the one that is.
 - **Check:** `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`, `GOVERNANCE.md`, `CODEOWNERS` and the pull request template each exist in one of `.github/`, the root and `docs/` at most, in any case of letters.
 - **Fix:** Keep the copy the other documents link to, move it where the project keeps its community files, and delete the others.
+
+## DOC-18 · A contributor knows what an AI may do here
+
+- **Level:** should · **Profile:** core
+- **Why:** Much of what arrives today was written with an AI, and every project wants something else: some refuse it, most accept it from a person who answers for it. A contributor who finds no rule guesses, and the maintainer reviews code that nobody has read.
+- **Check:** `CONTRIBUTING.md`, or a file of its own (`AI_POLICY.md`, in `.github/`, at the root or in `docs/`), says what an AI may do in a contribution, and the template of a pull request asks about it.
+- **Fix:** Ask the owner which policy they want before writing one. The common one, and the one of the templates: help of an AI is welcome; the person who opens the pull request has read and tested every line, can explain it, says where an AI helped, and answers the review in their own words. Copy the section **Help from an AI** of `assets/docs/CONTRIBUTING.md` and the line of `assets/github/PULL_REQUEST_TEMPLATE.md`. What an agent may do in the repository is another question, and `AGENTS.md` answers it (FLOW-13).
+- **Source:** [AI policies in the most-starred repositories](https://arxiv.org/abs/2609.07542)

@@ -110,6 +110,7 @@ DOC-14 nice strict Translations of the README stay in step
 DOC-15 nice core The README shows the project before it explains it
 DOC-16 nice core SUPPORT.md says where to ask for help
 DOC-17 should core Each community file exists once
+DOC-18 should core A contributor knows what an AI may do here
 FLOW-01 should/must core The default branch changes through pull requests only
 FLOW-02 should strict Every change starts with an issue
 FLOW-03 should strict A branch is named `<type>/<what>`
@@ -4216,6 +4217,30 @@ def check_doc_17(repo: Repo) -> Outcome:
             places.setdefault(name.upper(), []).append(path)
     twice = [" and ".join(sorted(paths)) for paths in places.values() if len(paths) > 1]
     return verdict(twice, about="more than one copy: ")
+
+
+AI_NAMES = r"(?:AI|LLMs?|[Aa]rtificial [Ii]ntelligence|[Cc]oding [Aa]gents?)"
+# "AI-generated", "AI tools", "written with an LLM": not a product that is about AI
+AI_POLICY = re.compile(
+    rf"\b{AI_NAMES}\b.{{0,40}}\b(?:generat|assist|writ|tool|polic|disclos|contribut|help)"
+    rf"|\b(?:use|using|with|by|from|of) (?:an? |any )?(?:generative )?{AI_NAMES}\b"
+)
+AI_POLICY_FILE = re.compile(
+    r"^(?:\.github/|docs/)?(?:ai|llm)[-_](?:\w+[-_])?policy\.\w+$", flags=re.IGNORECASE
+)
+
+
+@check("DOC-18")
+def check_doc_18(repo: Repo) -> Outcome:
+    """The manual or a file of its own holds the policy, and the template asks about it."""
+    text, where = repo.community("CONTRIBUTING.md")
+    own = [name for name in repo.files if AI_POLICY_FILE.match(name)]
+    problems: list[str] = []
+    if not own and not AI_POLICY.search(" ".join(text.split())):
+        problems.append(f"{where or 'CONTRIBUTING.md'} says nothing of AI")
+    if repo.pr_template and not re.search(rf"\b{AI_NAMES}\b", repo.pr_template):
+        problems.append("the template of a pull request does not ask about AI")
+    return verdict(problems, own[0] if own else where)
 
 
 # ---- workflow

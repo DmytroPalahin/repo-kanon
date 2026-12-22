@@ -12,6 +12,7 @@ Closes #
 - [ ] `CHANGELOG.md` has a line under `## [Unreleased]`
 - [ ] New behaviour has a test, and a fixed bug has the test that reproduces it
 - [ ] No secret or personal data is in the commits, the tests or their fixtures
+- [ ] I have read and tested every line and can explain it; if an AI helped, the text above says where
 - [ ] A change of the commands or of the configuration is described in `README.md`
 
 ## What no check covers

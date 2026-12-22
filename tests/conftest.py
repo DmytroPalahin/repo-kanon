@@ -617,6 +617,7 @@ Install uv, then run `make setup`: it installs the pre-commit hooks.
 ## The path of a change
 
 Open an issue, then a branch `feat/<what>`, then a pull request that closes the issue.
+A person answers for every line, those written with an AI too.
 
 ## Commit messages
 
@@ -746,6 +747,7 @@ Closes #
 - [ ] `make check` passes
 - [ ] A fixed bug has its test
 - [ ] The changelog has a line
+- [ ] I can explain every line; if an AI helped, I say where
 
 ## What no check covers
 
