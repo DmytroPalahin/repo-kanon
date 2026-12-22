@@ -5980,28 +5980,22 @@ def check_gh_13(repo: Repo) -> Outcome:
     used = {
         event for name in repo.workflow_files for event in triggers(repo.yaml(name))
     }
-    policies: list[object] = (
-        as_list(as_dict(data).get("policies"))
-        if isinstance(data, dict)
-        else as_list(data)
-    )
-    for policy in (as_dict(item) for item in policies):
+    wanted = ", ".join(sorted(used))
+    for item in dicts(as_dict(data).get("policies")):
+        if item.get("enforcement") != "active":
+            continue
+        # the list names the policies; each one holds its rules, and the paths it is for
+        policy = as_dict(repo.online.get(f"actions/policies/{said(item, 'id')}")[1])
+        paths = as_dict(dig(policy, "conditions", "workflow_path"))
+        if texts(paths.get("include")) not in ([], ["~ALL"]) or paths.get("exclude"):
+            continue
         for rule in dicts(policy.get("rules")):
-            if (
-                policy.get("enforcement") == "active"
-                and rule.get("type") == "restrict_action_events"
-            ):
-                allowed: set[str] = set(
-                    texts(dig(rule, "parameters", "allowed_events"))
-                )
-                return verdict(
-                    []
-                    if allowed == used
-                    else [
-                        f"the policy allows {', '.join(sorted(allowed))}; the workflows use {', '.join(sorted(used))}"
-                    ]
-                )
-    return failed(f"no active policy restricts the events to {', '.join(sorted(used))}")
+            if rule.get("type") == "restrict_action_events":
+                allowed = set(texts(dig(rule, "parameters", "allowed_events")))
+                names = ", ".join(sorted(allowed))
+                problem = f"the policy allows {names}; the workflows use {wanted}"
+                return verdict([] if allowed == used else [problem])
+    return failed(f"no active policy restricts the events to {wanted}")
 
 
 @check("GH-14", "makes_releases")

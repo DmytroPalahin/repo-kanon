@@ -36,6 +36,16 @@ GOOD_REPOSITORY = {
     },
 }
 
+
+def events_policy(*events: str) -> dict[str, object]:
+    """An Actions policy as GitHub gives it by its id: the list leaves the rules out."""
+    rule = {
+        "type": "restrict_action_events",
+        "parameters": {"allowed_events": list(events)},
+    }
+    return {"id": 5, "enforcement": "active", "rules": [rule]}
+
+
 GOOD_ANSWERS: dict[str, tuple[int, object]] = {
     "": (200, GOOD_REPOSITORY),
     "license": (200, {"license": {"spdx_id": "MIT"}}),
@@ -66,26 +76,11 @@ GOOD_ANSWERS: dict[str, tuple[int, object]] = {
     ),
     "actions/policies": (
         200,
-        {
-            "policies": [
-                {
-                    "enforcement": "active",
-                    "rules": [
-                        {
-                            "type": "restrict_action_events",
-                            "parameters": {
-                                "allowed_events": [
-                                    "pull_request",
-                                    "push",
-                                    "schedule",
-                                    "workflow_dispatch",
-                                ]
-                            },
-                        }
-                    ],
-                }
-            ]
-        },
+        {"total_count": 1, "policies": [{"id": 5, "enforcement": "active"}]},
+    ),
+    "actions/policies/5": (
+        200,
+        events_policy("pull_request", "push", "schedule", "workflow_dispatch"),
     ),
     "interaction-limits/pulls/creation-cap": (
         200,
@@ -343,22 +338,7 @@ BAD_ANSWERS = [
     ),
     pytest.param(
         "GH-13",
-        {
-            "actions/policies": (
-                200,
-                [
-                    {
-                        "enforcement": "active",
-                        "rules": [
-                            {
-                                "type": "restrict_action_events",
-                                "parameters": {"allowed_events": ["push"]},
-                            }
-                        ],
-                    }
-                ],
-            )
-        },
+        {"actions/policies/5": (200, events_policy("push"))},
         "the policy allows push; the workflows use pull_request, push, schedule, workflow_dispatch",
         id="GH-13 events",
     ),
@@ -367,6 +347,33 @@ BAD_ANSWERS = [
         {"actions/policies": (200, {"policies": []})},
         "no active policy restricts the events",
         id="GH-13 none",
+    ),
+    pytest.param(
+        "GH-13",
+        {
+            "actions/policies": (
+                200,
+                {"policies": [{"id": 5, "enforcement": "disabled"}]},
+            )
+        },
+        "no active policy restricts the events",
+        id="GH-13 disabled",
+    ),
+    pytest.param(
+        "GH-13",
+        {
+            "actions/policies/5": (
+                200,
+                {
+                    **events_policy("push"),
+                    "conditions": {
+                        "workflow_path": {"include": [".github/workflows/ci.yml"]}
+                    },
+                },
+            )
+        },
+        "no active policy restricts the events",
+        id="GH-13 for one workflow",
     ),
     pytest.param(
         "GH-15",

@@ -263,7 +263,8 @@ read each value back. The order matters:
    to repair a mistake.
 4. **Strict only, before `required_signatures` is on**: check that the user signs commits
    (`git config commit.gpgsign`, `git config gpg.format`) and that the key is on their GitHub
-   account. Otherwise they cannot merge anymore.
+   account. Otherwise they cannot merge anymore. Then fill `EVENTS` in the `Makefile` and run
+   `make actions-policy` (GH-13): GitHub refuses a run started by any other event.
 5. **Publishing** (PyPI or npm): the `environment` limited to tags `v*` and with a reviewer,
    through `gh api --method PUT repos/OWNER/REPO/environments/NAME` (SEC-07, SEC-14). The
    trusted publisher is set up on the registry's site: a manual step.
