@@ -1,0 +1,9 @@
+# How repo-kanon audits this repository: make audit reads it, here and in CI.
+# starter, core or strict, each with the rules of the one before
+profile = "{{PROFILE}}"
+# Files that are not this repository's own, such as templates; * crosses folders
+exclude = []
+
+# The rules that do not apply here, each with the reason the report shows:
+# GH-13 = "the owner is the only reviewer"
+[skip]
