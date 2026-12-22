@@ -92,7 +92,7 @@ strict profile, with the templates and the projects of the evals left out.
 | [`ci.yml`](../.github/workflows/ci.yml) | every pull request, `main`, called by the release | nothing |
 | [`release.yml`](../.github/workflows/release.yml) | a tag `vX.Y.Z` | the release and its attestation, in one job |
 | [`links.yml`](../.github/workflows/links.yml) | a change of a Markdown file, every Monday | nothing |
-| [`scorecard.yml`](../.github/workflows/scorecard.yml) | `main`, every week | its results to code scanning |
+| [`scorecard.yml`](../.github/workflows/scorecard.yml) | `main`, every week | its score, for the badge of the README |
 
 CI runs the hooks, the commit messages and the audit (**Lint**), the tests on Python 3.9 to 3.15 and on the
 Python 3.9 of macOS (**Test**), packs the skill and checks the archive and the manifests (**Package**), and

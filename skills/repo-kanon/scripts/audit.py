@@ -4443,7 +4443,7 @@ def check_sec_07(repo: Repo) -> Outcome:
 
 @check("SEC-08")
 def check_sec_08(repo: Repo) -> Outcome:
-    """Scorecard runs weekly and on main, publishes, uploads its SARIF, and the README shows it."""
+    """Scorecard runs weekly and on main and publishes, for the badge and not as alerts."""
     skip: Outcome | None = private_skip(repo=repo)
     if skip:
         return skip
@@ -4463,8 +4463,10 @@ def check_sec_08(repo: Repo) -> Outcome:
     )
     if not re.search(r"publish_results:\s*true", text):
         problems.append("publish_results is not true")
-    if "upload-sarif" not in text:
-        problems.append("the SARIF is not uploaded to code scanning")
+    if "upload-sarif" in text:
+        problems.append(
+            f"{names[0]} uploads its grades to code scanning, where they stay open as alerts"
+        )
     if "api.scorecard.dev" not in repo.read("README.md"):
         problems.append("the README has no Scorecard badge")
     return verdict(problems)

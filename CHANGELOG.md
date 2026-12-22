@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - CI on main no longer turns red when GitHub has no Arm machine of macOS free: the test of
   Python 3.9 on macOS runs on an Intel machine.
+- SEC-08 no longer asks to upload the findings of OpenSSF Scorecard to code scanning, and reports a
+  workflow that does: they are grades, stay open as alerts, and made SEC-12 fail after a week.
+  The template `scorecard.yml` publishes the score for the badge only.
 
 ## [0.1.0] - 2026-12-21
 

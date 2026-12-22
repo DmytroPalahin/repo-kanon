@@ -1793,7 +1793,7 @@ def test_sec_06_publishes_with_trusted_publishing(make_repo, outcome):
 
 
 def test_sec_08_scorecard_with_its_badge(model_with, outcome):
-    scorecard = "on:\n  schedule: []\n  push:\n    branches: [main]\njobs:\n  analysis:\n    steps:\n      - uses: ossf/scorecard-action@v2\n        with:\n          publish_results: true\n      - uses: github/codeql-action/upload-sarif@v3\n"
+    scorecard = "on:\n  schedule: []\n  push:\n    branches: [main]\njobs:\n  analysis:\n    steps:\n      - uses: ossf/scorecard-action@v2\n        with:\n          publish_results: true\n"
     root = model_with(
         {
             ".github/workflows/scorecard.yml": scorecard,
@@ -1806,13 +1806,14 @@ def test_sec_08_scorecard_with_its_badge(model_with, outcome):
     assert outcome(root, "SEC-08") == ("pass", "")
     root = model_with(
         {
-            ".github/workflows/scorecard.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: ossf/scorecard-action@v2\n"
+            ".github/workflows/scorecard.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: ossf/scorecard-action@v2\n      - uses: github/codeql-action/upload-sarif@v4\n"
         }
     )
     status, detail = outcome(root, "SEC-08")
     assert detail == (
         ".github/workflows/scorecard.yml does not run weekly and on main; "
-        "publish_results is not true; the SARIF is not uploaded to code scanning; "
+        "publish_results is not true; .github/workflows/scorecard.yml uploads its grades to "
+        "code scanning, where they stay open as alerts; "
         "the README has no Scorecard badge"
     )
     assert status == "fail"
