@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 import audit
@@ -278,15 +280,50 @@ def test_flow_10_without_a_package_the_tag_carries_the_version(
     assert outcome(root, "FLOW-10") == expected
 
 
-def test_flow_10_a_tag_without_a_changelog_says_there_is_no_release(
-    model_with, git, outcome
-):
-    root = model_with({"CHANGELOG.md": None}, message="✨ feat: one")
+def test_flow_10_a_tag_and_a_changelog_without_a_release(model_with, git, outcome):
+    root = model_with({}, message="✨ feat: one")
     git(root, "tag", "v1.0.0")
     assert outcome(root, "FLOW-10") == (
         "fail",
         "the latest tag is v1.0.0, and CHANGELOG.md has no release",
     )
+
+
+def test_flow_10_without_a_changelog_the_tag_carries_the_version(
+    model_with, git, outcome
+):
+    # DOC-06 says that the changelog is missing: FLOW-10 does not say it again
+    root = model_with({"CHANGELOG.md": None}, message="✨ feat: one")
+    git(root, "tag", "v1.0.0")
+    assert outcome(root, "FLOW-10") == (
+        "pass",
+        "not a package: the tag v1.0.0 carries the version",
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        pytest.param("1.0.0", ("pass", "1.0.0"), id="the same"),
+        pytest.param(
+            "1.1.0-alpha.1",
+            ("pass", "1.1.0-alpha.1 is in development after 1.0.0"),
+            id="in development",
+        ),
+        pytest.param(
+            "0.9.0",
+            ("fail", "the manifest says 0.9.0, the latest tag is 1.0.0"),
+            id="behind the tag",
+        ),
+    ],
+)
+def test_flow_10_a_package_without_a_changelog_is_compared_with_the_tag(
+    make_repo, git, outcome, version, expected
+):
+    manifest = json.dumps({"name": "demo", "version": version, "main": "index.js"})
+    root = make_repo({"package.json": manifest}, message="✨ feat: one")
+    git(root, "tag", "v1.0.0")
+    assert outcome(root, "FLOW-10") == expected
 
 
 def test_latest_tag_sorts_versions_as_numbers(model_with, git, repo_of):

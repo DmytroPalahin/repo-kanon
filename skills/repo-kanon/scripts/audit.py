@@ -20,6 +20,7 @@ Copied from repo-kanon into a project as tools/kanon_audit.py, it runs in CI wit
 from __future__ import annotations
 
 import argparse
+import base64
 from dataclasses import dataclass, field
 import datetime as dt
 import fnmatch
@@ -291,6 +292,21 @@ RELEASE_STEP = re.compile(
     r"\bgh release (create|upload)\b|softprops/action-gh-release|ncipollo/release-action"
 )
 
+# documents, in any case of letters, with the endings GitHub renders
+DOCUMENT_NAME = re.compile(r"^[\w-]+(?:\.(?:md|rst|txt|adoc))?$", flags=re.IGNORECASE)
+LICENSE_NAME = re.compile(
+    r"^(?:(?:un)?licen[sc]e|copying)(?:-[\w.]+?)?(?:\.(?:md|rst|txt|adoc))?$",
+    flags=re.IGNORECASE,
+)
+
+PR_TEMPLATE = re.compile(
+    r"^(?:\.github/|docs/)?pull_request_template(?:/[^/]+)?(?:\.(?:md|txt))?$",
+    flags=re.IGNORECASE,
+)
+ISSUE_FORM = re.compile(
+    r"^\.github/ISSUE_TEMPLATE/(?!config\.)[^/]+\.ya?ml$", flags=re.IGNORECASE
+)
+
 # Conventional Commits, as tools/commit_msg.py reads them
 COMMIT_TYPES = (
     "feat",
@@ -315,6 +331,7 @@ GENERATED_COMMIT = re.compile(
     r"|Merge [0-9a-f]{7,40} into |Revert \"|(?:fixup|squash|amend)! )"
 )
 MAX_HEADER = 100
+RELEASE_LEVEL = 2  # a changelog names its releases in headings of the first two levels
 EMOJI: dict[str, str] = {
     "feat": "✨",
     "fix": "🐛",
@@ -334,6 +351,18 @@ VARIATION = "\ufe0f"
 BRANCH_NAME = re.compile(rf"^(?:{'|'.join(COMMIT_TYPES)})/[a-z0-9][a-z0-9._-]*$")
 
 # Keep a Changelog, as tools/changelog.py reads it
+CHANGELOG_NAME = re.compile(
+    r"^(?:changelog|changes|history|news|release[-_]?notes|releases)(?:\.(?:md|rst|txt|adoc))?$",
+    flags=re.IGNORECASE,
+)
+# "0.2.0 (3 May 2026)", "v0.2.0", "Version 0.2.0", "[0.2.0] - 2026-05-03"
+RELEASE_HEADING = re.compile(
+    r"^\W*(?:(?:version|release)\s+)?\[?v?(?P<version>\d+\.\d+[\w.+-]*)",
+    flags=re.IGNORECASE,
+)
+DEVELOPMENT = re.compile(
+    r"(?:dev|alpha|beta|snapshot|next|canary|rc|\d[ab]\d|-)", re.IGNORECASE
+)
 CL_SECTION = re.compile(
     r"^## \[(?P<version>[^\]]+)\](?: - (?P<date>\d{4}-\d{2}-\d{2}))?\s*$", re.MULTILINE
 )
@@ -450,6 +479,12 @@ def needs_github(repo: Repo) -> Outcome:
         "GitHub did not answer for the repository: check gh auth status, "
         "and that the account can see it"
     )
+
+
+def plain_name(name: str) -> str:
+    """CODE_OF_CONDUCT.md and code-of-conduct.rst have the same plain name."""
+    stem: str = re.sub(r"\.(?:md|rst|txt|adoc)$", "", name, flags=re.IGNORECASE)
+    return stem.lower().replace("-", "_")
 
 
 def listing(items: list[str]) -> str:
@@ -1163,6 +1198,24 @@ def changelog_sections(text: str) -> list[tuple[str, str | None, str]]:
     return found
 
 
+def released_versions(text: str) -> list[str]:
+    """The versions a changelog names in its headings, in its order, whatever their form."""
+    found: list[str] = [version for version, _, _ in changelog_sections(text=text)]
+    if any(version != "Unreleased" for version in found):
+        return [version for version in found if version != "Unreleased"]
+    return [
+        match["version"]
+        for _, level, heading in headings(text=text)
+        if level <= RELEASE_LEVEL and (match := RELEASE_HEADING.match(heading))
+    ]
+
+
+def release_key(version: str) -> tuple[int, ...]:
+    """The numbers at the start of a version: v9.0.0.dev reads (9, 0, 0)."""
+    numbers: re.Match[str] | None = re.match(r"v?(\d+(?:\.\d+)*)", version)
+    return tuple(int(part) for part in numbers[1].split(".")) if numbers else ()
+
+
 def semver_key(version: str) -> tuple[int, ...]:
     """1.10.0 sorts after 1.9.0."""
     return tuple(int(part) for part in version.split("-", maxsplit=1)[0].split("."))
@@ -1649,10 +1702,7 @@ class Repo:
         """The project makes releases: a release workflow, a released version, or a v tag."""
         if self.release_workflow:
             return True
-        if any(
-            version != "Unreleased"
-            for version, _, _ in changelog_sections(self.read("CHANGELOG.md"))
-        ):
+        if self.released:
             return True
         return bool(self.out("tag", "--list", "v[0-9]*").strip())
 
@@ -1753,28 +1803,142 @@ class Repo:
     @functools.cached_property
     def issue_forms(self) -> list[str]:
         """The issue forms, without config.yml."""
-        return [
-            name
-            for name in self.files
-            if re.match(r"^\.github/ISSUE_TEMPLATE/[^/]+\.ya?ml$", name)
-            and not re.search(r"/config\.ya?ml$", name)
-        ]
+        return [name for name in self.files if ISSUE_FORM.match(name)]
 
     @functools.cached_property
-    def pr_template(self) -> str | None:
-        """The template of a pull request."""
-        return self.has(
-            ".github/PULL_REQUEST_TEMPLATE.md",
-            ".github/pull_request_template.md",
-            "PULL_REQUEST_TEMPLATE.md",
-            "pull_request_template.md",
-            "docs/PULL_REQUEST_TEMPLATE.md",
-            "docs/pull_request_template.md",
-        )
+    def pr_template(self) -> str:
+        """The text of the template of a pull request: of this repository, else lent by its owner."""
+        for name in self.files:
+            if PR_TEMPLATE.match(name):
+                return self.read(name)
+        lent: str | None = next(filter(PR_TEMPLATE.match, self.lent), None)
+        return self.lent_text(lent) if lent else ""
+
+    @functools.cached_property
+    def documents(self) -> dict[str, str]:
+        """The documents of .github/, the root and docs/ by their plain name, as GitHub finds them."""
+        found: dict[str, str] = {}
+        for folder in (".github", "", "docs"):
+            for path in self.files:
+                place, _, name = path.rpartition("/")
+                if place == folder and DOCUMENT_NAME.search(name):
+                    found.setdefault(plain_name(name), path)
+        return found
 
     def document(self, name: str) -> str | None:
-        """A community file at the root, in docs/ or in .github/."""
-        return self.has(name, f"docs/{name}", f".github/{name}")
+        """A community file in .github/, at the root or in docs/, whatever its case and ending."""
+        return self.documents.get(plain_name(name))
+
+    @functools.cached_property
+    def readme(self) -> str:
+        """The text of the README: the one of the root first."""
+        name: str | None = next(
+            (
+                path
+                for path in self.files
+                if "/" not in path and plain_name(path) == "readme"
+            ),
+            None,
+        )
+        return self.read(name or self.document("README.md"))
+
+    @functools.cached_property
+    def license_file(self) -> str | None:
+        """The file of the license, at the root."""
+        return next(
+            (path for path in self.files if LICENSE_NAME.match(path)),
+            None,
+        )
+
+    @functools.cached_property
+    def changelog(self) -> str | None:
+        """The changelog: CHANGELOG.md, else a file with another usual name at the root or in docs/.
+
+        HISTORY.md or docs/releases.md may tell something else: only its versions make it one.
+        """
+        names: list[str] = sorted(
+            (
+                path
+                for path in self.files
+                if CHANGELOG_NAME.match(path.removeprefix("docs/"))
+            ),
+            key=lambda path: (path != "CHANGELOG.md", "/" in path, path),
+        )
+        return next(
+            (
+                path
+                for path in names
+                if "changelog" in path.lower()
+                or released_versions(text=self.read(path))
+                or ("/" not in path and not path.lower().endswith(".md"))
+            ),
+            None,
+        )
+
+    @functools.cached_property
+    def released(self) -> list[str]:
+        """The versions the changelog names, newest first."""
+        return released_versions(text=self.read(self.changelog))
+
+    @functools.cached_property
+    def lent(self) -> dict[str, str]:
+        """The files of the public repository OWNER/.github, which GitHub shows for this one too.
+
+        By plain name for the documents, by path for the rest; empty without --github.
+        """
+        if self.github is None:
+            return {}
+        owner: str = self.github.name.partition("/")[0]
+        if self.github.name.lower() == f"{owner}/.github".lower():
+            return {}
+        path: str = f"repos/{owner}/.github/git/trees/HEAD?recursive=1"
+        status, data = self.github.run("api", "--method", "GET", path)
+        names: list[str] = [
+            text_of(as_dict(item).get("path"))
+            for item in as_list(as_dict(data).get("tree"))
+            if status == OK
+        ]
+        found: dict[str, str] = {name: name for name in names}
+        for folder in (".github", "", "docs"):
+            for name in names:
+                place, _, file_name = name.rpartition("/")
+                if place == folder and DOCUMENT_NAME.search(file_name):
+                    found.setdefault(plain_name(file_name), name)
+        return found
+
+    def lent_text(self, path: str) -> str:
+        """The text of a file of OWNER/.github."""
+        if self.github is None:
+            return ""
+        owner: str = self.github.name.partition("/")[0]
+        _, data = self.github.run(
+            "api", "--method", "GET", f"repos/{owner}/.github/contents/{path}"
+        )
+        try:
+            return base64.b64decode(text_of(as_dict(data).get("content"))).decode(
+                errors="replace"
+            )
+        except ValueError:
+            return ""
+
+    def community(self, name: str) -> tuple[str, str]:
+        """(text, where) of a community file: of this repository, else lent by OWNER/.github."""
+        own: str | None = self.document(name)
+        if own:
+            return self.read(own), own
+        path: str | None = self.lent.get(plain_name(name))
+        if path and self.github:
+            owner: str = self.github.name.partition("/")[0]
+            return self.lent_text(path), f"{owner}/.github: {path}"
+        return "", ""
+
+    def no_document(self, name: str) -> Outcome:
+        """A community file found nowhere, with the place that was not looked at."""
+        if self.github is None:
+            return failed(
+                f"{name} is missing (--github also looks in the repository .github of the owner)"
+            )
+        return failed(f"{name} is missing")
 
     # history
 
@@ -2690,7 +2854,7 @@ def check_tst_03(repo: Repo) -> Outcome:
 @check("TST-04")
 def check_tst_04(repo: Repo) -> Outcome:
     """The template of a pull request asks for the test of a fix."""
-    text: str = repo.read(repo.pr_template)
+    text: str = repo.pr_template
     if not text:
         return failed("no template of a pull request")
     if not re.search(
@@ -2909,22 +3073,11 @@ def check_tst_12(repo: Repo) -> Outcome:
 
 # --------------------------------------------------------------------------- documents
 
-LICENSE_FILES = (
-    "LICENSE",
-    "LICENSE.md",
-    "LICENSE.txt",
-    "LICENCE",
-    "LICENCE.md",
-    "COPYING",
-    "LICENSE-MIT",
-    "LICENSE-APACHE",
-)
-
 
 @check("DOC-01")
 def check_doc_01(repo: Repo) -> Outcome:
     """The README has a title, a quick start, the documents and the license."""
-    text: str = repo.read(repo.has("README.md", "readme.md", "README"))
+    text: str = repo.readme
     if not text:
         return failed("README.md is missing")
     titles: str = " | ".join(heading.lower() for _, _, heading in headings(text=text))
@@ -2937,7 +3090,7 @@ def check_doc_01(repo: Repo) -> Outcome:
         problems.append("no quick start")
     if repo.env_names and not re.search(r"config|setting|environment", titles):
         problems.append("no section on the configuration")
-    if "CONTRIBUTING" not in text:
+    if "contributing" not in text.lower():
         problems.append("no link to CONTRIBUTING.md")
     if not re.search(r"licen[cs]e", text, flags=re.IGNORECASE):
         problems.append("does not name the license")
@@ -2949,7 +3102,7 @@ def check_doc_01(repo: Repo) -> Outcome:
 @check("DOC-02")
 def check_doc_02(repo: Repo) -> Outcome:
     """A license file GitHub recognises."""
-    name: str | None = repo.has(*LICENSE_FILES)
+    name: str | None = repo.license_file
     if name is None:
         return failed("no LICENSE file")
     if repo.github is None:
@@ -2984,23 +3137,23 @@ CONTRIBUTING_TOPICS: dict[str, str] = {
 @check("DOC-03")
 def check_doc_03(repo: Repo) -> Outcome:
     """CONTRIBUTING covers the manual of the repository."""
-    text: str = repo.read(repo.document("CONTRIBUTING.md")).lower()
+    text, where = repo.community("CONTRIBUTING.md")
     if not text:
-        return failed("CONTRIBUTING.md is missing")
+        return repo.no_document("CONTRIBUTING.md")
     missing: list[str] = [
         topic
         for topic, pattern in CONTRIBUTING_TOPICS.items()
-        if not re.search(pattern, text)
+        if not re.search(pattern, text.lower())
     ]
-    return verdict([f"says nothing of {', '.join(missing)}"] if missing else [])
+    return verdict([f"says nothing of {', '.join(missing)}"] if missing else [], where)
 
 
 @check("DOC-04")
 def check_doc_04(repo: Repo) -> Outcome:
     """SECURITY.md gives the scope, the versions, the private report, the delay and the protections."""
-    text: str = repo.read(repo.document("SECURITY.md")).lower()
+    text, where = repo.community("SECURITY.md")
     if not text:
-        return failed("SECURITY.md is missing")
+        return repo.no_document("SECURITY.md")
     parts: dict[str, str] = {
         "the scope": r"scope",
         "the supported versions": r"supported",
@@ -3011,9 +3164,9 @@ def check_doc_04(repo: Repo) -> Outcome:
     if repo.makes_releases and repo.release_workflow:
         parts["how to verify a release"] = r"attestation|verify"
     missing: list[str] = [
-        part for part, pattern in parts.items() if not re.search(pattern, text)
+        part for part, pattern in parts.items() if not re.search(pattern, text.lower())
     ]
-    return verdict([f"does not give {', '.join(missing)}"] if missing else [])
+    return verdict([f"does not give {', '.join(missing)}"] if missing else [], where)
 
 
 @check("DOC-05")
@@ -3022,33 +3175,51 @@ def check_doc_05(repo: Repo) -> Outcome:
     skip: Outcome | None = private_skip(repo=repo)
     if skip:
         return skip
-    text: str = repo.read(repo.document("CODE_OF_CONDUCT.md"))
+    text, where = repo.community("CODE_OF_CONDUCT.md")
     if not text:
-        return failed("CODE_OF_CONDUCT.md is missing")
+        return repo.no_document("CODE_OF_CONDUCT.md")
     if not re.search(r"@[\w.-]+|https?://|contact", text, flags=re.IGNORECASE):
         return failed("the code of conduct names no contact")
-    return passed()
+    return passed(where)
 
 
 @check("DOC-06")
 def check_doc_06(repo: Repo) -> Outcome:
-    """CHANGELOG.md follows Keep a Changelog, and a hook or CI validates it."""
-    text: str = repo.read("CHANGELOG.md")
-    if not text:
+    """The changelog follows Keep a Changelog, and a hook or CI validates it."""
+    name: str | None = repo.changelog
+    if name is None:
+        parts: list[str] = [
+            path
+            for path in repo.files
+            if "/" in path
+            and CHANGELOG_NAME.match(path.rpartition("/")[2])
+            and re.match(r"(packages|crates|libs|modules|plugins)/", path)
+        ]
+        if parts:
+            return manual(f"each package keeps its own, read them: {listing(parts)}")
         return failed("CHANGELOG.md is missing")
-    problems: list[str] = changelog_problems(text=text)
+    if not name.lower().endswith(".md"):
+        return manual(f"{name} is not Markdown: read its format by hand")
+    problems: list[str] = changelog_problems(text=repo.read(name))
     checked: bool = (
         any("changelog" in hook.text.lower() for hook in repo.hooks)
         or "changelog" in repo.ci_commands
     )
     if not checked:
         problems.append("no hook and no CI job validates it (make changelog)")
-    return verdict(problems)
+    if problems and name != "CHANGELOG.md":
+        problems.insert(0, f"the changelog is {name}")
+    return verdict(problems, name)
 
 
 @check("DOC-07")
 def check_doc_07(repo: Repo) -> Outcome:
     """Issues start from forms; blank issues are off and security reports go elsewhere."""
+    lent: list[str] = [name for name in repo.lent if ISSUE_FORM.match(name)]
+    if lent and ".github/ISSUE_TEMPLATE" not in repo.folders:
+        return passed(
+            f"{len(lent)} form(s) lent by the repository .github of the owner"
+        )
     problems: list[str] = (
         [] if repo.issue_forms else ["no issue form (.github/ISSUE_TEMPLATE/*.yml)"]
     )
@@ -3109,7 +3280,7 @@ def check_doc_08(repo: Repo) -> Outcome:
 @check("DOC-09")
 def check_doc_09(repo: Repo) -> Outcome:
     """The template closes an issue and names make check and the changelog."""
-    text: str = repo.read(repo.pr_template)
+    text: str = repo.pr_template
     if not text:
         return failed("no .github/PULL_REQUEST_TEMPLATE.md")
     problems: list[str] = []
@@ -3124,7 +3295,7 @@ def check_doc_09(repo: Repo) -> Outcome:
 
 def template_problems(repo: Repo) -> list[str]:
     """The four parts the template of a pull request lacks."""
-    text: str = repo.read(repo.pr_template)
+    text: str = repo.pr_template
     if not text:
         return ["no template of a pull request"]
     titles: list[str] = [
@@ -3256,7 +3427,7 @@ def pictures(text: str) -> list[tuple[str, str]]:
 @check("DOC-15")
 def check_doc_15(repo: Repo) -> Outcome:
     """Before the first ## heading, the README has a picture and the badge of CI."""
-    text: str = repo.read(repo.has("README.md", "readme.md", "README"))
+    text: str = repo.readme
     if not text:
         return failed("README.md is missing")
     sections: list[int] = [line for line, level, _ in headings(text=text) if level > 1]
@@ -3287,14 +3458,14 @@ def check_doc_15(repo: Repo) -> Outcome:
 @check("DOC-16")
 def check_doc_16(repo: Repo) -> Outcome:
     """SUPPORT.md says where a question goes."""
-    name: str | None = repo.document("SUPPORT.md")
-    if name is None:
+    text, where = repo.community("SUPPORT.md")
+    if not text:
         return failed("no SUPPORT.md in .github/, at the root or in docs/")
     if not re.search(
-        r"question|discussion|\bask\b|\bhelp\b", repo.read(name), flags=re.IGNORECASE
+        r"question|discussion|\bask\b|\bhelp\b", text, flags=re.IGNORECASE
     ):
-        return failed(f"{name} does not say where a question goes")
-    return passed(name)
+        return failed(f"{where} does not say where a question goes")
+    return passed(where)
 
 
 @check("DOC-17")
@@ -3543,7 +3714,7 @@ def check_flow_07(repo: Repo) -> Outcome:
 @check("FLOW-08")
 def check_flow_08(repo: Repo) -> Outcome:
     """The template closes an issue and asks for the changelog line."""
-    text: str = repo.read(repo.pr_template).lower()
+    text: str = repo.pr_template.lower()
     if not text:
         return failed("no template of a pull request")
     problems: list[str] = (
@@ -3608,44 +3779,50 @@ def check_flow_10(repo: Repo) -> Outcome:
     """One version, in one place: the manifest of a package, else the tag."""
     if not repo.makes_releases:
         return skipped("the project makes no release")
-    released: list[str] = [
-        version
-        for version, _, _ in changelog_sections(repo.read("CHANGELOG.md"))
-        if version != "Unreleased"
-    ]
-    expected: str = released[0] if released else "0.0.0"
-    problems: list[str] = (
-        []
-        if SEMVER.match(expected)
-        else [
-            f"CHANGELOG.md names the release [{expected}]; Keep a Changelog writes [X.Y.Z]"
-        ]
-    )
+    name: str = repo.changelog or "a changelog"
+    latest: str = repo.released[0] if repo.released else ""
+    tag: str = latest_tag(repo=repo)
+    problems: list[str] = []
+    if latest and not SEMVER.match(latest):
+        problems.append(
+            f"{name} names the release [{latest}]; Keep a Changelog writes [X.Y.Z]"
+        )
     if not repo.builds_package:
         # no package: the tag carries the version, and the manifest may keep 0.0.0
-        tag: str = latest_tag(repo=repo)
-        if tag and not released:
-            problems.append(f"the latest tag is {tag}, and CHANGELOG.md has no release")
-        elif tag and tag.removeprefix("v") != expected.removeprefix("v"):
+        if tag and repo.changelog and not latest:
+            problems.append(f"the latest tag is {tag}, and {name} has no release")
+        elif tag and latest and tag.removeprefix("v") != latest.removeprefix("v"):
             problems.append(
-                f"the latest tag is {tag}, the latest release of CHANGELOG.md is {expected}"
+                f"the latest tag is {tag}, the latest release of {name} is {latest}"
             )
         return verdict(
             problems,
             f"not a package: the tag {tag or '(none yet)'} carries the version",
         )
     if repo.python and "version" in as_list(dig(repo.pyproject, "project", "dynamic")):
-        return manual("the version is dynamic: compare it with CHANGELOG.md by hand")
+        return manual(f"the version is dynamic: compare it with {name} by hand")
     if not repo.version:
         return failed("the manifest has no version")
-    if repo.version != expected:
-        problems.append(
-            f"the manifest says {repo.version}, the latest release of CHANGELOG.md is {expected}"
-        )
+    # what the manifest is compared with: the changelog, else the latest tag
+    source, expected = (
+        (f"the latest release of {name}", latest)
+        if latest
+        else ("the latest tag", tag.removeprefix("v"))
+    )
+    ahead: bool = bool(DEVELOPMENT.search(repo.version)) and release_key(
+        repo.version
+    ) >= release_key(expected)
+    note: str = repo.version
+    if not expected:
+        note = f"{repo.version}: no changelog and no tag to compare it with"
+    elif repo.version != expected and ahead:
+        note = f"{repo.version} is in development after {expected}"
+    elif repo.version != expected:
+        problems.append(f"the manifest says {repo.version}, {source} is {expected}")
     repeated: list[str] = repeated_versions(repo=repo)
     if repeated:
         problems.append(f"the version is written again in {listing(repeated)}")
-    return verdict(problems, repo.version)
+    return verdict(problems, note)
 
 
 @check("FLOW-11")
@@ -4365,7 +4542,7 @@ def check_sec_05(repo: Repo) -> Outcome:
         text: str = repo.read(repo.release_workflow)
         if RELEASE_STEP.search(text) or not pypi_attests(text):
             problems.append(f"{repo.release_workflow} does not run actions/attest")
-    if "gh attestation verify" not in repo.read(repo.document("SECURITY.md")):
+    if "gh attestation verify" not in repo.community("SECURITY.md")[0]:
         problems.append("SECURITY.md does not show gh attestation verify")
     return verdict(problems)
 
