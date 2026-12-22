@@ -222,7 +222,7 @@ Trusted publishing needs npm 11.5.1 or newer on Node 22.14.0 or newer, and no to
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: npm # limited to tags v* (SEC-07)
+    environment: npm # limited to tags v* (SEC-07), with a reviewer (SEC-14)
     permissions:
       contents: read
       id-token: write # trusted publishing: a short-lived token for this workflow only

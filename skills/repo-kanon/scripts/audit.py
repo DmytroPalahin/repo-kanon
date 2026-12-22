@@ -156,6 +156,7 @@ SEC-10 nice strict Hook revisions are frozen to commits
 SEC-11 nice strict Each release has a list of what it contains
 SEC-12 should core No security alert stays open
 SEC-13 should core A new release waits before it is installed
+SEC-14 should core A person confirms each publication
 SEC-15 should core The files that steer agents have an owner and hide nothing
 GH-01 should starter Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
@@ -291,7 +292,7 @@ PR_SUBJECT = re.compile(r"^Merge pull request #\d+|\(#\d+\)\s*$")
 PR_BRANCH = re.compile(r"^Merge pull request #\d+ from [^/\s]+/(?P<branch>\S+)")
 WRITE_SCOPES = ("contents", "id-token", "attestations", "artifact-metadata")
 PUBLISH_STEP = re.compile(
-    r"pypa/gh-action-pypi-publish|\bnpm publish\b|\bpnpm publish\b|\byarn npm publish\b|\btwine upload\b|\buv publish\b"
+    r"pypa/gh-action-pypi-publish|\bnpm (?:stage )?publish\b|\bpnpm publish\b|\byarn npm publish\b|\btwine upload\b|\buv publish\b"
 )
 RELEASE_STEP = re.compile(
     r"\bgh release (create|upload)\b|softprops/action-gh-release|ncipollo/release-action"
@@ -5584,6 +5585,29 @@ def check_sec_13(repo: Repo) -> Outcome:
     if not waiting:
         return skipped("no lock file of a package manager that can wait")
     return verdict(problems, ", ".join(waiting))
+
+
+@check("SEC-14")
+def check_sec_14(repo: Repo) -> Outcome:
+    """An environment with a reviewer, or npm's staged publishing, stands before the registry."""
+    if not repo.publishes:
+        return skipped("nothing is published to PyPI or npm")
+    jobs = [
+        (f"{name}: {job_id}", environment_of(job))
+        for name, job_id, job in repo.publishes
+        if "npm stage publish" not in json.dumps(job)
+    ]
+    if not jobs:
+        return passed("npm stage publish: a maintainer approves each version")
+    only_public(repo, ": the reviewers of an environment need GitHub Enterprise")
+    problems = naming(
+        "no environment to ask a person:", [name for name, env in jobs if not env]
+    )
+    for name in sorted({env for _, env in jobs if env}):
+        rules = dicts(as_dict(repo.ask(f"environments/{name}")).get("protection_rules"))
+        if "required_reviewers" not in {said(rule, "type") for rule in rules}:
+            problems.append(f"the environment {name} has no required reviewer")
+    return verdict(problems)
 
 
 # what an agent reads as instructions, or runs, when somebody opens the repository with it

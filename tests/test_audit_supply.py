@@ -148,3 +148,76 @@ def node(lock: str, manager: str = "", **files: str) -> dict[str, str]:
 )
 def test_sec_13_a_release_waits(make_repo, outcome, files, expected):
     assert outcome(make_repo(files), "SEC-13") == expected
+
+
+# --------------------------------------------------------------------------- SEC-14
+
+PUBLISH = """\
+on: {push: {tags: ["v*"]}}
+jobs:
+  publish:
+    environment: npm
+    steps:
+      - run: npm publish
+"""
+REVIEWED = {
+    "protection_rules": [{"type": "branch_policy"}, {"type": "required_reviewers"}]
+}
+
+
+@pytest.mark.parametrize(
+    ("workflow", "environment", "expected"),
+    [
+        (PUBLISH, REVIEWED, ("pass", "")),
+        (
+            PUBLISH,
+            {"protection_rules": [{"type": "branch_policy"}]},
+            ("fail", "the environment npm has no required reviewer"),
+        ),
+        (
+            PUBLISH.replace("    environment: npm\n", ""),
+            REVIEWED,
+            (
+                "fail",
+                "no environment to ask a person: .github/workflows/npm.yml: publish",
+            ),
+        ),
+        (
+            PUBLISH.replace("npm publish", "npm stage publish").replace(
+                "    environment: npm\n", ""
+            ),
+            REVIEWED,
+            ("pass", "npm stage publish: a maintainer approves each version"),
+        ),
+    ],
+)
+def test_sec_14_a_person_confirms(
+    make_repo, outcome, fake_github, workflow, environment, expected
+):
+    root = make_repo({".github/workflows/npm.yml": workflow})
+    github = fake_github(
+        {"": (200, {"private": False}), "environments/npm": (200, environment)}
+    )
+    assert outcome(root, "SEC-14", github=github) == expected
+
+
+def test_sec_14_leaves_to_a_person_what_github_does_not_say(
+    make_repo, outcome, fake_github
+):
+    root = make_repo({".github/workflows/npm.yml": PUBLISH})
+    assert outcome(root, "SEC-14")[0] == "manual"
+    public = fake_github({"": (200, {"private": False})})
+    assert outcome(root, "SEC-14", github=public)[0] == "manual"
+    private = fake_github({"": (200, {"private": True})})
+    status, detail = outcome(root, "SEC-14", github=private)
+    assert (status, "GitHub Enterprise" in detail) == ("skip", True)
+
+
+def test_staged_publishing_is_publishing(make_repo, outcome):
+    """SEC-06 asks a job that stages a version for the same as one that publishes."""
+    workflow = PUBLISH.replace("npm publish", "npm stage publish")
+    root = make_repo({".github/workflows/npm.yml": workflow})
+    assert outcome(root, "SEC-06") == (
+        "fail",
+        ".github/workflows/npm.yml: publish lacks id-token: write",
+    )

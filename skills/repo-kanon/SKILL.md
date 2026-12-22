@@ -1,6 +1,6 @@
 ---
 name: repo-kanon
-description: Audits a GitHub repository against 121 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Three profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
+description: Audits a GitHub repository against 122 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Three profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
 license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
 metadata:
@@ -42,7 +42,7 @@ With no clear mode, audit first and offer to set up.
 
 - **starter**: what protects a project and lets a stranger use it: a license, a README, tests
   in CI, safe workflows, no secrets. 26 rules, for a small project or a person alone.
-- **core**: what a repository that others work on should have. 94 rules, the 26 included.
+- **core**: what a repository that others work on should have. 95 rules, the 26 included.
 - **strict**: core plus a fuller discipline: an emoji per commit type, signed commits and tags,
   an issue before every change, branches named `<type>/<what>`, decision records, the
   maintenance targets of the Makefile, the configuration checked in CI. 27 more rules.
@@ -264,8 +264,8 @@ read each value back. The order matters:
 4. **Strict only, before `required_signatures` is on**: check that the user signs commits
    (`git config commit.gpgsign`, `git config gpg.format`) and that the key is on their GitHub
    account. Otherwise they cannot merge anymore.
-5. **Publishing** (PyPI or npm): the `environment` limited to tags `v*`, through
-   `gh api --method PUT repos/OWNER/REPO/environments/NAME` and its deployment policy. The
+5. **Publishing** (PyPI or npm): the `environment` limited to tags `v*` and with a reviewer,
+   through `gh api --method PUT repos/OWNER/REPO/environments/NAME` (SEC-07, SEC-14). The
    trusted publisher is set up on the registry's site: a manual step.
 6. `make immutable-releases` only after a first release went well: an immutable release can
    never be corrected, not even its notes.

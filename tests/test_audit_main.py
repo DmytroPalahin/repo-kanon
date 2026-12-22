@@ -147,7 +147,7 @@ def test_the_strict_profile_checks_every_rule(capsys, model_root):
         "known": 0,
         "pass": 74,
         "manual": 25,
-        "skip": 20,
+        "skip": 21,
     }
     failing = sorted(item["id"] for item in data["results"] if item["status"] == "fail")
     assert failing == ["FLOW-07", "SEC-08"]

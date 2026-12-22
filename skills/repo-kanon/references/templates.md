@@ -18,7 +18,7 @@ A file has to earn its place: somebody reads it, keeps it true and moves it alon
 | `assets/lychee.toml` | `.lychee.toml` | DOC-12 |
 | `assets/python/pyproject.toml` | `pyproject.toml`, merged into the one that exists | LAY-05, QA-12, SEC-13, TST-02 |
 | `assets/github/workflows/ci.yml` | `.github/workflows/ci.yml` | CI-01, CI-05, CI-07, TST-03, SEC-04, TST-08, TST-09, TST-10, TST-11 |
-| `assets/github/workflows/release.yml` | `.github/workflows/release.yml` | CI-11, CI-12, SEC-05, SEC-06, SEC-07 |
+| `assets/github/workflows/release.yml` | `.github/workflows/release.yml` | CI-11, CI-12, SEC-05, SEC-06, SEC-07, SEC-14 |
 | `assets/github/workflows/links.yml` | `.github/workflows/links.yml` | DOC-12 |
 | `assets/github/workflows/scorecard.yml` | `.github/workflows/scorecard.yml` | SEC-08 |
 | `assets/github/actionlint.yaml` | `.github/actionlint.yaml`, when actionlint refuses the name of a new runner | QA-09 |

@@ -150,4 +150,4 @@ A job of `release.yml`, after the release job, with no stored token (SEC-06, SEC
         uses: pypa/gh-action-pypi-publish@v1
 ```
 
-Run `scripts/pin_actions.py` again after adding the job. Before its first run, register the trusted publisher on PyPI (owner, repository, `release.yml`, environment `pypi`) and limit the environment to tags `v*` on GitHub: both are manual steps for the user.
+Run `scripts/pin_actions.py` again after adding the job. Before its first run, register the trusted publisher on PyPI (owner, repository, `release.yml`, environment `pypi`) and on GitHub limit the environment to tags `v*` (SEC-07) and name a reviewer (SEC-14): manual steps for the user.
