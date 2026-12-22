@@ -120,7 +120,11 @@ def test_the_json_report(capsys, model_root):
     assert Path(data["root"]) == model_root.resolve()
     assert (data["profile"], data["github"], data["unreadable"]) == ("core", None, {})
     assert list(data["counts"]) == ["fail", "known", "pass", "manual", "skip"]
-    assert sum(data["counts"].values()) == len(data["results"]) == 117 - STRICT_RULES
+    assert (
+        sum(data["counts"].values())
+        == len(data["results"])
+        == len(audit.RULES) - STRICT_RULES
+    )
     first = data["results"][0]
     assert first == {
         "id": "LAY-01",
@@ -137,7 +141,7 @@ def test_the_strict_profile_checks_every_rule(capsys, model_root):
     code, out, _ = run(capsys, str(model_root), "--json", "--profile", "strict")
     data = json.loads(out)
     assert code == 0
-    assert len(data["results"]) == 117
+    assert len(data["results"]) == len(audit.RULES)
     assert data["counts"] == {
         "fail": 2,
         "known": 0,
@@ -177,7 +181,7 @@ def test_the_strict_report_hides_no_rule(capsys, model_root):
 def test_the_starter_profile_checks_its_rules_and_counts_the_others(capsys, model_root):
     code, out, _ = run(capsys, str(model_root), "--profile", "starter")
     assert code == 0
-    core = 117 - STRICT_RULES - STARTER_RULES
+    core = len(audit.RULES) - STRICT_RULES - STARTER_RULES
     assert (
         f"Not checked: {core} rules of core and {STRICT_RULES} rules of strict (--profile)."
         in out.splitlines()
