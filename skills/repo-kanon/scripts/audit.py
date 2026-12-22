@@ -542,7 +542,10 @@ class SettledError(Exception):
 
 
 def check(rule_id: str, needs: str = "") -> Callable[[CheckFn], CheckFn]:
-    """Register the function that checks a rule, and what a repository needs for it to apply."""
+    """Register the function that checks a rule, and what a repository needs for it to apply.
+
+    RULES says what each rule asks: a check has a docstring when there is more to know.
+    """
 
     def register(function: CheckFn) -> CheckFn:
         def run(repo: Repo) -> Outcome:
@@ -1064,6 +1067,11 @@ def dig(data: object, *keys: str) -> object:
     return data
 
 
+def said(data: object, *keys: str) -> str:
+    """The text found under a path of keys, or an empty one."""
+    return text_of(dig(data, *keys))
+
+
 # ---- Markdown
 
 FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
@@ -1394,7 +1402,7 @@ def permissions_of(holder: Data) -> dict[str, str]:
 
 def job_name(job_id: str, job: Data) -> str:
     """The name of a job as a status check sees it."""
-    return text_of(job.get("name")) or job_id
+    return said(job, "name") or job_id
 
 
 # ---- Keep a Changelog
@@ -1560,7 +1568,7 @@ def answered(path: str, status: int, data: object) -> object:
 
 def rule_types(rules: object) -> set[str]:
     """The kinds of rule a ruleset holds."""
-    return {text_of(rule.get("type")) for rule in dicts(rules)}
+    return {said(rule, "type") for rule in dicts(rules)}
 
 
 def differs(expected: object, actual: object) -> bool:
@@ -1617,7 +1625,7 @@ def runs_in(node: object) -> list[str]:
     """Every `run` of a hook of lefthook: its commands, its jobs and the jobs of a group."""
     if isinstance(node, list):
         return [line for item in node for line in runs_in(item)]
-    if not isinstance(node, dict) or text_of(node.get("skip")) == "true":
+    if not isinstance(node, dict) or said(node, "skip") == "true":
         return []
     found: list[str] = []
     for key, value in node.items():
@@ -1829,8 +1837,8 @@ class Repo:
     def version(self) -> str | None:
         """The version the manifest names."""
         if self.python:
-            return text_of(dig(self.pyproject, "project", "version")) or None
-        return text_of(self.package_json.get("version")) or None
+            return said(self.pyproject, "project", "version") or None
+        return said(self.package_json, "version") or None
 
     @functools.cached_property
     def builds_package(self) -> bool:
@@ -1878,26 +1886,28 @@ class Repo:
         return found
 
     @functools.cached_property
+    def product_code(self) -> list[str]:
+        """The text of each file of code, without the tests and the tools."""
+        aside = r"(tests?|tools|scripts|docs|\.github)/"
+        return [
+            self.read(name)
+            for name in self.text_files
+            if name.endswith(CODE_SUFFIXES) and not re.match(aside, name)
+        ]
+
+    @functools.cached_property
     def env_names(self) -> set[str]:
         """The environment variables the code (not its tests or tools) reads."""
-        found: set[str] = set()
-        for name in self.text_files:
-            if not name.endswith(CODE_SUFFIXES) or re.match(
-                r"(tests?|tools|scripts|docs|\.github)/", name
-            ):
-                continue
-            for groups in ENV_READ.findall(self.read(name)):
-                found.update(group for group in groups if group)
-        return found
+        found: list[tuple[str, ...]] = []
+        for text in self.product_code:
+            found += ENV_READ.findall(text)
+        return {name for groups in found for name in groups if name}
 
     @functools.cached_property
     def reads_environment(self) -> bool:
         """The code reads the environment, by name or through a mapping."""
         return any(
-            ENV_ANY.search(ENV_PASSED.sub("", self.read(name)))
-            for name in self.text_files
-            if name.endswith(CODE_SUFFIXES)
-            and not re.match(r"(tests?|tools|scripts|docs|\.github)/", name)
+            ENV_ANY.search(ENV_PASSED.sub("", text)) for text in self.product_code
         )
 
     # workflows
@@ -1930,7 +1940,7 @@ class Repo:
                 name
                 for name in on_pull_requests
                 if any(
-                    TEST_COMMAND.search(text_of(step.get("run")))
+                    TEST_COMMAND.search(said(step, "run"))
                     for _, step in steps_of(self.workflow(name))
                 )
             ),
@@ -1952,8 +1962,7 @@ class Repo:
             lambda name: "release" in triggers(self.workflow(name)),
         )
         return next(
-            (name for sign in signs for name in self.workflow_files if sign(name)),
-            None,
+            (name for sign in signs for name in self.workflow_files if sign(name)), None
         )
 
     @functools.cached_property
@@ -1966,23 +1975,31 @@ class Repo:
         return bool(self.out("tag", "--list", "v[0-9]*").strip())
 
     @functools.cached_property
+    def jobs(self) -> list[tuple[str, str, Data]]:
+        """(workflow, job id, job) of every job."""
+        return [
+            (name, *item)
+            for name in self.workflow_files
+            for item in jobs_of(self.workflow(name)).items()
+        ]
+
+    @functools.cached_property
+    def steps(self) -> list[tuple[str, Data]]:
+        """("workflow: job, step", step) of every step."""
+        return [
+            (f"{name}: {step_label(job, step)}", step)
+            for name in self.workflow_files
+            for job, step in steps_of(self.workflow(name))
+        ]
+
+    @functools.cached_property
     def publishes(self) -> list[tuple[str, str, Data]]:
-        """(workflow, job id, job) of the jobs that upload to a package registry."""
-        found: list[tuple[str, str, Data]] = []
-        for name in self.workflow_files:
-            for job_id, job in jobs_of(self.workflow(name)).items():
-                if PUBLISH_STEP.search(json.dumps(job)):
-                    found.append((name, job_id, job))
-        return found
+        """The jobs that upload to a package registry."""
+        return [job for job in self.jobs if PUBLISH_STEP.search(json.dumps(job[2]))]
 
     def step_texts(self, key: str) -> list[str]:
         """What every step of every workflow has under `run` or `uses`."""
-        return [
-            text_of(step[key])
-            for name in self.workflow_files
-            for _, step in steps_of(self.workflow(name))
-            if step.get(key)
-        ]
+        return [text_of(step[key]) for _, step in self.steps if step.get(key)]
 
     @functools.cached_property
     def run_texts(self) -> list[str]:
@@ -2048,7 +2065,7 @@ class Repo:
             "g?make",
             {k: "\n".join(v.recipe) for k, v in targets.items()},
         )
-        manager: str = text_of(self.package_json.get("packageManager")).split("@")[0]
+        manager: str = said(self.package_json, "packageManager").split("@")[0]
         for lock, tool in (
             ("pnpm-lock.yaml", "pnpm"),
             ("yarn.lock", "yarn"),
@@ -2166,14 +2183,14 @@ class Repo:
                 for command in commands
             ]
         for entry in as_list((self.precommit or {}).get("repos")):
-            source = text_of(as_dict(entry).get("repo"))
+            source = said(entry, "repo")
             for raw in as_list(as_dict(entry).get("hooks")):
                 hook = as_dict(raw)
                 found.append(
                     Hook(
                         source=source,
-                        hook_id=text_of(hook.get("id")),
-                        entry=text_of(hook.get("entry")),
+                        hook_id=said(hook, "id"),
+                        entry=said(hook, "entry"),
                         stages=tuple(
                             text_of(stage) for stage in as_list(hook.get("stages"))
                         ),
@@ -2349,10 +2366,7 @@ class Repo:
     @functools.cached_property
     def license_file(self) -> str | None:
         """The file of the license, at the root."""
-        return next(
-            (path for path in self.files if LICENSE_NAME.match(path)),
-            None,
-        )
+        return next((path for path in self.files if LICENSE_NAME.match(path)), None)
 
     @functools.cached_property
     def changelog(self) -> str | None:
@@ -2398,7 +2412,7 @@ class Repo:
         path: str = f"repos/{owner}/.github/git/trees/HEAD?recursive=1"
         status, data = self.github.run("api", "--method", "GET", path)
         names: list[str] = [
-            text_of(as_dict(item).get("path"))
+            said(item, "path")
             for item in as_list(as_dict(data).get("tree"))
             if status == OK
         ]
@@ -2419,9 +2433,7 @@ class Repo:
             "api", "--method", "GET", f"repos/{owner}/.github/contents/{path}"
         )
         try:
-            return base64.b64decode(text_of(as_dict(data).get("content"))).decode(
-                errors="replace"
-            )
+            return base64.b64decode(said(data, "content")).decode(errors="replace")
         except ValueError:
             return ""
 
@@ -2598,7 +2610,6 @@ ENV_USERS = ("pyproject.toml", "requirements.txt", "package.json")
 
 @check("LAY-02")
 def check_lay_02(repo: Repo) -> Outcome:
-    """.gitignore names what never belongs in a commit, and no tracked file matches it."""
     text = repo.read(".gitignore")
     if not text:
         return failed(".gitignore is missing")
@@ -2667,7 +2678,6 @@ def check_lay_03(repo: Repo) -> Outcome:
 
 @check("LAY-04")
 def check_lay_04(repo: Repo) -> Outcome:
-    """.editorconfig is the root one and sets LF for every file."""
     text = repo.read(".editorconfig")
     if not text:
         return failed(".editorconfig is missing")
@@ -2690,7 +2700,6 @@ def check_lay_04(repo: Repo) -> Outcome:
 
 @check("LAY-05")
 def check_lay_05(repo: Repo) -> Outcome:
-    """The runtime version and a lock file are tracked."""
     if not repo.holds_code:
         return skipped("no manifest (pyproject.toml, package.json)")
     problems: list[str] = []
@@ -2774,7 +2783,6 @@ def check_lay_06(repo: Repo) -> Outcome:
 
 @check("LAY-07")
 def check_lay_07(repo: Repo) -> Outcome:
-    """An example of the local configuration names every variable the code reads."""
     names = repo.env_names
     if not names and not repo.reads_environment:
         return skipped("the code reads no environment variable")
@@ -2828,7 +2836,6 @@ ADR_NAME = re.compile(r"^docs/adr/(\d{4})-[a-z0-9][a-z0-9-]*\.md$")
 
 @check("LAY-09")
 def check_lay_09(repo: Repo) -> Outcome:
-    """docs/adr/ holds numbered records, each complete and listed in the index."""
     records: list[str] = [name for name in repo.files if ADR_NAME.match(name)]
     if not records:
         return failed("docs/adr/ holds no record NNNN-title.md")
@@ -2858,7 +2865,6 @@ def check_lay_09(repo: Repo) -> Outcome:
 
 @check("LAY-10", "holds_code")
 def check_lay_10(repo: Repo) -> Outcome:
-    """A test reads the imports and keeps the layers apart."""
     pattern = re.compile(
         r"ast\.ImportFrom|importlinter|import-linter|dependency-cruiser|eslint-plugin-boundaries"
     )
@@ -2888,7 +2894,7 @@ def third_party_texts(repo: Repo) -> dict[str, str]:
             if line.strip() and not line.startswith("#")
         )
     if repo.precommit is not None:
-        texts[".pre-commit-config.yaml"] = text_of(repo.precommit.get("exclude"))
+        texts[".pre-commit-config.yaml"] = said(repo.precommit, "exclude")
     markdownlint = repo.has(".markdownlint-cli2.yaml", ".markdownlint-cli2.yml")
     if markdownlint:
         texts[markdownlint] = " ".join(
@@ -2906,7 +2912,6 @@ def third_party_texts(repo: Repo) -> dict[str, str]:
 
 @check("LAY-11")
 def check_lay_11(repo: Repo) -> Outcome:
-    """The five files name the same third-party folders."""
     texts = third_party_texts(repo)
     named: dict[str, set[str]] = {
         name: {
@@ -2929,7 +2934,6 @@ def check_lay_11(repo: Repo) -> Outcome:
 
 @check("LAY-12")
 def check_lay_12(repo: Repo) -> Outcome:
-    """AGENTS.md gives the commands, the path of a change, the convention and what to ask first."""
     text: str = repo.read("AGENTS.md").lower()
     if not text:
         return failed("AGENTS.md is missing")
@@ -3209,7 +3213,6 @@ def check_qa_07(repo: Repo) -> Outcome:
 
 @check("QA-08")
 def check_qa_08(repo: Repo) -> Outcome:
-    """check-jsonschema reads the configuration files the repository has."""
     needed: list[str] = []
     if repo.workflow_files:
         needed += ["check-github-workflows", "check-github-workflows-require-timeout"]
@@ -3229,7 +3232,6 @@ def check_qa_08(repo: Repo) -> Outcome:
 
 @check("QA-09", "workflow_files")
 def check_qa_09(repo: Repo) -> Outcome:
-    """actionlint and zizmor read the workflows."""
     problems: list[str] = []
     if not repo.runs("actionlint", "actionlint-docker", "actionlint-system"):
         problems.append("no actionlint hook")
@@ -3260,7 +3262,6 @@ def check_qa_10(repo: Repo) -> Outcome:
 
 @check("QA-11")
 def check_qa_11(repo: Repo) -> Outcome:
-    """markdownlint reads the documents, with a committed configuration."""
     config = repo.has(
         ".markdownlint-cli2.yaml",
         ".markdownlint-cli2.jsonc",
@@ -3497,7 +3498,6 @@ def coverage_known(repo: Repo) -> Outcome:
 
 @check("TST-02", "holds_code")
 def check_tst_02(repo: Repo) -> Outcome:
-    """Coverage of branches is measured, and CI writes it into the summary of the run."""
     if repo.profile != "strict":
         return coverage_known(repo)
     problems: list[str] = []
@@ -3544,11 +3544,9 @@ def check_tst_03(repo: Repo) -> Outcome:
             "not a package: it runs on the one version of .python-version or .nvmrc"
         )
     declared: str = (
-        text_of(dig(repo.pyproject, "project", "requires-python"))
-        if repo.python
-        else ""
+        said(repo.pyproject, "project", "requires-python") if repo.python else ""
     )
-    declared = declared or text_of(dig(repo.package_json, "engines", "node"))
+    declared = declared or said(repo.package_json, "engines", "node")
     lowest: Match = re.search(r">=?\s*v?(\d+(?:\.\d+)?)", declared)
     if not lowest:
         return skipped("the manifest declares no oldest version")
@@ -3601,7 +3599,6 @@ def check_tst_03(repo: Repo) -> Outcome:
 
 @check("TST-04")
 def check_tst_04(repo: Repo) -> Outcome:
-    """The template of a pull request asks for the test of a fix."""
     text = repo.pr_template
     if not text:
         return failed("no template of a pull request")
@@ -3674,7 +3671,7 @@ def ruleset_problems(repo: Repo) -> list[str]:
             problems.extend(
                 f"{name} requires '{context}', which no job of CI is named"
                 for item in as_list(checks)
-                if (context := text_of(as_dict(item).get("context"))) not in jobs
+                if (context := said(item, "context")) not in jobs
             )
     on = triggers(repo.workflow(repo.ci_workflow))
     pull = as_dict(on.get("pull_request"))
@@ -3709,7 +3706,6 @@ def kept(repo: Repo, problems: list[str], words: str) -> Outcome:
 
 @check("TST-08")
 def check_tst_08(repo: Repo) -> Outcome:
-    """The rulesets name jobs that exist on every pull request."""
     return kept(repo, ruleset_problems(repo), words=r"rulesets")
 
 
@@ -3726,7 +3722,6 @@ def check_tst_09(repo: Repo) -> Outcome:
 
 @check("TST-10")
 def check_tst_10(repo: Repo) -> Outcome:
-    """The hooks, the issue forms and the template of a pull request keep their shape."""
     problems: list[str] = []
     if repo.precommit is None:
         problems.append("no .pre-commit-config.yaml")
@@ -3786,7 +3781,6 @@ def link_problem(
 
 @check("TST-11")
 def check_tst_11(repo: Repo) -> Outcome:
-    """Every relative link and anchor of the documents leads somewhere."""
     if not any(name.endswith(".md") for name in repo.files):
         return skipped("no Markdown document")
     return kept(repo, link_problems(repo), words=r"anchor|slug")
@@ -3794,7 +3788,6 @@ def check_tst_11(repo: Repo) -> Outcome:
 
 @check("TST-12")
 def check_tst_12(repo: Repo) -> Outcome:
-    """The tools of the changelog and of the commit messages are tested."""
     tools: list[str] = [
         name
         for name in ("tools/changelog.py", "tools/commit_msg.py")
@@ -3859,7 +3852,7 @@ def check_doc_02(repo: Repo) -> Outcome:
         return failed("no LICENSE file")
     if repo.github is None:
         return passed(f"{name}; with --github, GitHub says whether it recognises it")
-    spdx = text_of(dig(repo.ask("license"), "license", "spdx_id"))
+    spdx = said(repo.ask("license"), "license", "spdx_id")
     return (
         passed(spdx)
         if spdx and spdx != "NOASSERTION"
@@ -3927,7 +3920,6 @@ def check_doc_04(repo: Repo) -> Outcome:
 
 @check("DOC-05")
 def check_doc_05(repo: Repo) -> Outcome:
-    """A code of conduct with a contact."""
     only_public(repo)
     text, where = repo.community("CODE_OF_CONDUCT.md")
     if not text:
@@ -4025,8 +4017,7 @@ def check_doc_07(repo: Repo) -> Outcome:
     elif config.get("blank_issues_enabled") is not False:
         problems.append("blank issues are enabled")
     urls: str = " ".join(
-        text_of(as_dict(link).get("url"))
-        for link in as_list(config.get("contact_links"))
+        said(link, "url") for link in as_list(config.get("contact_links"))
     )
     if config_name and not re.search(r"security|advisories", urls):
         problems.append("no contact link sends a security report to private reporting")
@@ -4043,7 +4034,7 @@ def form_problems(repo: Repo) -> list[str]:
         fields: dict[str, bool] = {}
         for raw in as_list(as_dict(repo.yaml(name)).get("body")):
             item = as_dict(raw)
-            label: str = text_of(dig(item, "attributes", "label")).strip().lower()
+            label: str = said(item, "attributes", "label").strip().lower()
             fields[label] = dig(item, "validations", "required") is True
         missing: list[str] = [
             label
@@ -4072,7 +4063,6 @@ def check_doc_08(repo: Repo) -> Outcome:
 
 @check("DOC-09")
 def check_doc_09(repo: Repo) -> Outcome:
-    """The template closes an issue and names make check and the changelog."""
     text = repo.pr_template
     if not text:
         return failed("no .github/PULL_REQUEST_TEMPLATE.md")
@@ -4101,13 +4091,11 @@ def template_problems(repo: Repo) -> list[str]:
 
 @check("DOC-10")
 def check_doc_10(repo: Repo) -> Outcome:
-    """The template has What changes, Checks, What no check covers, Documentation."""
     return verdict(template_problems(repo))
 
 
 @check("DOC-11")
 def check_doc_11(repo: Repo) -> Outcome:
-    """CODEOWNERS has a rule for every path, and GitHub reads it without error."""
     name = repo.has(".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
     if name is None:
         return failed("no CODEOWNERS")
@@ -4123,7 +4111,6 @@ def check_doc_11(repo: Repo) -> Outcome:
 
 @check("DOC-12")
 def check_doc_12(repo: Repo) -> Outcome:
-    """lychee checks the links on pull requests that change a document, and every week."""
     problems: list[str] = (
         [] if repo.has(".lychee.toml", "lychee.toml") else ["no .lychee.toml"]
     )
@@ -4145,7 +4132,6 @@ def check_doc_12(repo: Repo) -> Outcome:
 
 @check("DOC-13")
 def check_doc_13(repo: Repo) -> Outcome:
-    """No heading carries U+FE0F, which breaks its anchor."""
     found: list[str] = [
         f"{name}:{number}"
         for name in repo.files
@@ -4158,7 +4144,6 @@ def check_doc_13(repo: Repo) -> Outcome:
 
 @check("DOC-14")
 def check_doc_14(repo: Repo) -> Outcome:
-    """The translations of the README have the same headings and link to each other."""
     translations: list[str] = [
         name for name in repo.files if re.fullmatch(r"README\.[\w-]+\.md", name)
     ]
@@ -4205,7 +4190,6 @@ def pictures(text: str) -> list[tuple[str, str]]:
 
 @check("DOC-15")
 def check_doc_15(repo: Repo) -> Outcome:
-    """Before the first ## heading, the README has a picture and the badge of CI."""
     text = repo.readme
     if not text:
         return failed("README.md is missing")
@@ -4248,7 +4232,6 @@ def check_doc_16(repo: Repo) -> Outcome:
 
 @check("DOC-17")
 def check_doc_17(repo: Repo) -> Outcome:
-    """Each community file exists in one of .github/, the root and docs/."""
     wanted: set[str] = {name.upper() for name in COMMUNITY_FILES}
     places: dict[str, list[str]] = {}
     for path in repo.files:
@@ -4303,14 +4286,13 @@ def merged_pulls(repo: Repo) -> list[Data]:
     return [
         pull
         for pull in repo.ask_list("pr", state="merged", fields=fields, limit=10)
-        if not text_of(dig(pull, "author", "login")).startswith(("app/", "dependabot"))
-        and "[bot]" not in text_of(dig(pull, "author", "login"))
+        if not said(pull, "author", "login").startswith(("app/", "dependabot"))
+        and "[bot]" not in said(pull, "author", "login")
     ]
 
 
 @check("FLOW-02")
 def check_flow_02(repo: Repo) -> Outcome:
-    """Each merged pull request closes an issue."""
     pulls = merged_pulls(repo)
     orphans: list[str] = [
         f"#{pull.get('number')}"
@@ -4326,10 +4308,9 @@ def check_flow_02(repo: Repo) -> Outcome:
 
 @check("FLOW-03")
 def check_flow_03(repo: Repo) -> Outcome:
-    """The branches of merged pull requests are named <type>/<what>."""
     branches: list[str]
     try:
-        branches = [text_of(pull.get("headRefName")) for pull in merged_pulls(repo)]
+        branches = [said(pull, "headRefName") for pull in merged_pulls(repo)]
     except SettledError:
         branches = [
             match["branch"]
@@ -4413,7 +4394,6 @@ def emoji_error(message: str) -> str | None:
 
 @check("FLOW-05")
 def check_flow_05(repo: Repo) -> Outcome:
-    """Each subject starts with the emoji of its type."""
     if not repo.recent_commits:
         return skipped("no commit yet")
     problems: list[str] = [
@@ -4430,7 +4410,7 @@ def signed_on_github(repo: Repo) -> list[str] | None:
     if status != OK:
         return None
     return [
-        text_of(as_dict(item).get("sha"))[:7]
+        said(item, "sha")[:7]
         for item in as_list(data)
         if dig(item, "commit", "verification", "verified") is not True
     ]
@@ -4449,7 +4429,6 @@ def signed_locally(repo: Repo) -> list[str]:
 
 @check("FLOW-07")
 def check_flow_07(repo: Repo) -> Outcome:
-    """The commits of main and the latest release tag are signed, and the ruleset requires it."""
     if not repo.default_ref:
         return skipped("no commit yet")
     unsigned: list[str] | None = signed_on_github(repo) if repo.github else None
@@ -4475,7 +4454,6 @@ def check_flow_07(repo: Repo) -> Outcome:
 
 @check("FLOW-08")
 def check_flow_08(repo: Repo) -> Outcome:
-    """The template closes an issue and asks for the changelog line."""
     text: str = repo.pr_template.lower()
     if not text:
         return failed("no template of a pull request")
@@ -4496,7 +4474,7 @@ def check_flow_09(repo: Repo) -> Outcome:
     main = as_dict(repo.read_json(".github/rulesets/main.json"))
     problems: list[str] = []
     rules: dict[str, Data] = {
-        text_of(as_dict(rule).get("type")): as_dict(as_dict(rule).get("parameters"))
+        said(rule, "type"): as_dict(as_dict(rule).get("parameters"))
         for rule in as_list(main.get("rules"))
     }
     if "required_status_checks" not in rules:
@@ -4630,7 +4608,6 @@ def check_flow_12(repo: Repo) -> Outcome:
 
 @check("FLOW-13")
 def check_flow_13(repo: Repo) -> Outcome:
-    """AGENTS.md gives an agent the path of a change and what it never does unasked."""
     text: str = repo.read("AGENTS.md").lower()
     if not text:
         return failed("AGENTS.md is missing")
@@ -4675,15 +4652,15 @@ def check_flow_15(repo: Repo) -> Outcome:
     done: list[Data] = [
         issue
         for issue in repo.ask_list("issue", state="closed", fields=fields)
-        if text_of(issue.get("stateReason")).upper() == "COMPLETED"
-        and TASK.search(text_of(issue.get("body")))
+        if said(issue, "stateReason").upper() == "COMPLETED"
+        and TASK.search(said(issue, "body"))
     ]
     if not done:
         return skipped("no issue closed as completed has a task list")
     unticked: list[str] = [
         f"#{text_of(issue.get('number'))}"
         for issue in done
-        if UNTICKED.search(text_of(issue.get("body")))
+        if UNTICKED.search(said(issue, "body"))
     ]
     return verdict(
         [f"closed as completed with items not ticked: {listing(unticked)}"]
@@ -4718,7 +4695,6 @@ def check_flow_16(repo: Repo) -> Outcome:
 
 @check("CI-01")
 def check_ci_01(repo: Repo) -> Outcome:
-    """CI runs on every pull request, on pushes to main, and by hand."""
     if not repo.workflow_files:
         return failed("no workflow in .github/workflows/")
     name = repo.ci_workflow
@@ -4777,8 +4753,7 @@ def timeout_problems(repo: Repo) -> list[str]:
     """Jobs without timeout-minutes (a call of a reusable workflow cannot have one)."""
     return [
         f"{name}: job {job_id} has no timeout-minutes"
-        for name in repo.workflow_files
-        for job_id, job in jobs_of(repo.workflow(name)).items()
+        for name, job_id, job in repo.jobs
         if "uses" not in job and "timeout-minutes" not in job
     ]
 
@@ -4790,13 +4765,11 @@ def check_ci_03(repo: Repo) -> Outcome:
 
 @check("CI-04", "workflow_files")
 def check_ci_04(repo: Repo) -> Outcome:
-    """Every checkout sets persist-credentials: false."""
     problems: list[str] = [
-        f"{name}: {step_label(job, step)}"
-        for name in repo.workflow_files
-        for job, step in steps_of(repo.workflow(name))
-        if text_of(step.get("uses")).startswith("actions/checkout@")
-        and text_of(dig(step, "with", "persist-credentials")) != "false"
+        where
+        for where, step in repo.steps
+        if said(step, "uses").startswith("actions/checkout@")
+        and said(step, "with", "persist-credentials") != "false"
     ]
     return verdict(problems, about="checkout keeps the token: ")
 
@@ -4814,7 +4787,7 @@ def gate_problems(repo: Repo) -> list[str]:
     missing: list[str] = sorted(set(jobs) - {gate} - set(texts(job.get("needs"))))
     if missing:
         problems.append(f"the job CI does not need {', '.join(missing)}")
-    if "always()" not in text_of(job.get("if")):
+    if "always()" not in said(job, "if"):
         problems.append("the job CI does not run with if: always()")
     if "result" not in json.dumps(job):
         problems.append("the job CI does not read needs.*.result")
@@ -4823,7 +4796,6 @@ def gate_problems(repo: Repo) -> list[str]:
 
 @check("CI-05")
 def check_ci_05(repo: Repo) -> Outcome:
-    """A last job named CI needs every other job and fails unless all succeeded."""
     if repo.ci_workflow is None:
         return failed("no CI workflow")
     return verdict(gate_problems(repo))
@@ -4834,9 +4806,7 @@ def concurrency_of(workflow: Data) -> tuple[str, object]:
     value: object = workflow.get("concurrency")
     if isinstance(value, str):
         return value, None
-    return text_of(as_dict(value).get("group")), as_dict(value).get(
-        "cancel-in-progress"
-    )
+    return said(value, "group"), as_dict(value).get("cancel-in-progress")
 
 
 @check("CI-06")
@@ -4910,12 +4880,9 @@ def check_ci_08(repo: Repo) -> Outcome:
 @check("CI-09", "workflow_files")
 def check_ci_09(repo: Repo) -> Outcome:
     problems: list[str] = [
-        f"{name}: {step_label(job, step)}"
-        for name in repo.workflow_files
-        for job, step in steps_of(repo.workflow(name))
-        if INJECTION.search(
-            text_of(step.get("run")) + text_of(dig(step, "with", "script"))
-        )
+        where
+        for where, step in repo.steps
+        if INJECTION.search(said(step, "run") + said(step, "with", "script"))
     ]
     return verdict(problems, about="a value of the event in a script: ")
 
@@ -4925,10 +4892,10 @@ def fork_checkouts(workflow: Data) -> list[str]:
     found: list[str] = []
     for job, step in steps_of(workflow):
         conditions: str = " ".join(
-            text_of(holder.get("if")) for holder in (jobs_of(workflow)[job], step)
+            said(holder, "if") for holder in (jobs_of(workflow)[job], step)
         )
         fetched: str = json.dumps([step.get("run"), step.get("with")])
-        is_checkout: bool = "checkout" in text_of(step.get("uses")) or bool(
+        is_checkout: bool = "checkout" in said(step, "uses") or bool(
             re.search(
                 r"\bgh pr checkout\b|\bgit (?:fetch|pull|checkout|clone)\b", fetched
             )
@@ -4993,9 +4960,7 @@ def release_problems(repo: Repo) -> list[str]:
     jobs = jobs_of(workflow)
     ci_file: str = Path(repo.ci_workflow or "ci.yml").name
     callers: set[str] = {
-        job_id
-        for job_id, job in jobs.items()
-        if text_of(job.get("uses")).endswith(ci_file)
+        job_id for job_id, job in jobs.items() if said(job, "uses").endswith(ci_file)
     }
     if not callers:
         problems.append(f"{name} does not run the jobs of CI first")
@@ -5017,7 +4982,7 @@ def release_problems(repo: Repo) -> list[str]:
     if "release-check" not in text and not inline_check:
         problems.append(f"{name} does not check the tag (make release-check)")
     for job_id, step in steps_of(workflow):
-        uses = text_of(step.get("uses"))
+        uses = said(step, "uses")
         options = as_dict(step.get("with"))
         cached: bool = (
             uses.startswith("actions/cache")
@@ -5026,12 +4991,10 @@ def release_problems(repo: Repo) -> list[str]:
             or bool(
                 "setup-node" in uses
                 and as_dict(repo.package_json).get("packageManager")
-                and text_of(options.get("package-manager-cache")) != "false"
+                and said(options, "package-manager-cache") != "false"
             )
         )
-        if cached or (
-            "setup-uv" in uses and text_of(options.get("enable-cache")) != "false"
-        ):
+        if cached or ("setup-uv" in uses and said(options, "enable-cache") != "false"):
             problems.append(f"{name}: {job_id} uses a cache")
     if not re.search(r"actions/attest", text) and not pypi_attests(text):
         problems.append(f"{name} does not attest the files it publishes")
@@ -5105,22 +5068,20 @@ def image_references(repo: Repo) -> list[tuple[str, str]]:
             image: str = (
                 text_of(container)
                 if isinstance(container, str)
-                else text_of(as_dict(container).get("image"))
+                else said(container, "image")
             )
             if image:
                 found.append((f"{name}: {job_id}", image))
             for service, value in as_dict(job.get("services")).items():
                 image = (
-                    text_of(value)
-                    if isinstance(value, str)
-                    else text_of(as_dict(value).get("image"))
+                    text_of(value) if isinstance(value, str) else said(value, "image")
                 )
                 if image:
                     found.append((f"{name}: {job_id}.{service}", image))
         found += [
-            (f"{name}: {step_label(job, step)}", text_of(step.get("uses")))
+            (f"{name}: {step_label(job, step)}", said(step, "uses"))
             for job, step in steps_of(repo.workflow(name))
-            if text_of(step.get("uses")).startswith("docker://")
+            if said(step, "uses").startswith("docker://")
         ]
     return found
 
@@ -5161,7 +5122,6 @@ def unpinned_actions(repo: Repo) -> list[str]:
 
 @check("SEC-01", "workflow_files")
 def check_sec_01(repo: Repo) -> Outcome:
-    """Every action is pinned to a commit hash, its version in a comment."""
     problems = unpinned_actions(repo)
     return verdict(
         [f"not pinned to a commit: {listing(problems)}; run scripts/pin_actions.py"]
@@ -5220,7 +5180,7 @@ def check_sec_03(repo: Repo) -> Outcome:
             "no .github/dependabot.yml and no Renovate"
         )
     updates: dict[str, Data] = {
-        text_of(as_dict(item).get("package-ecosystem")): as_dict(item)
+        said(item, "package-ecosystem"): as_dict(item)
         for item in as_list(as_dict(repo.yaml(name)).get("updates"))
     }
     problems: list[str] = [
@@ -5277,7 +5237,6 @@ def check_sec_04(repo: Repo) -> Outcome:
 
 @check("SEC-05")
 def check_sec_05(repo: Repo) -> Outcome:
-    """The release attests every file, and SECURITY.md shows how to verify one."""
     if not publishes_files(repo):
         return skipped("the project publishes no file")
     only_public(repo, ": attestations need GitHub Enterprise Cloud")
@@ -5319,8 +5278,7 @@ def check_sec_06(repo: Repo) -> Outcome:
     if repo.github:
         status, data = repo.api("actions/secrets")
         names: list[str] = [
-            text_of(as_dict(item).get("name"))
-            for item in as_list(as_dict(data).get("secrets"))
+            said(item, "name") for item in as_list(as_dict(data).get("secrets"))
         ]
         problems.extend(
             f"a stored secret {secret}"
@@ -5332,7 +5290,6 @@ def check_sec_06(repo: Repo) -> Outcome:
 
 @check("SEC-07")
 def check_sec_07(repo: Repo) -> Outcome:
-    """The environment of the publishing jobs accepts tags v* only."""
     jobs: list[tuple[str, str, Data]] = list(repo.publishes)
     if repo.release_workflow:
         jobs += [
@@ -5343,9 +5300,7 @@ def check_sec_07(repo: Repo) -> Outcome:
     for name, job_id, job in jobs:
         value: object = job.get("environment")
         environment: str = (
-            text_of(as_dict(value).get("name"))
-            if isinstance(value, dict)
-            else text_of(value)
+            said(value, "name") if isinstance(value, dict) else text_of(value)
         )
         if environment:
             environments[environment] = f"{name}: {job_id}"
@@ -5363,7 +5318,7 @@ def check_sec_07(repo: Repo) -> Outcome:
             f"environments/{environment}/deployment-branch-policies"
         )
         policies: list[tuple[str, str]] = [
-            (text_of(as_dict(item).get("name")), text_of(as_dict(item).get("type")))
+            (said(item, "name"), said(item, "type"))
             for item in as_list(as_dict(data).get("branch_policies"))
         ]
         if status != OK or ("v*", "tag") not in policies:
@@ -5455,7 +5410,6 @@ def check_sec_10(repo: Repo) -> Outcome:
 
 @check("SEC-11")
 def check_sec_11(repo: Repo) -> Outcome:
-    """The release publishes and attests an SBOM."""
     if not publishes_files(repo):
         return skipped("the project publishes no file")
     if re.search(
@@ -5505,10 +5459,9 @@ def check_sec_12(repo: Repo) -> Outcome:
 
 @check("GH-01")
 def check_gh_01(repo: Repo) -> Outcome:
-    """A description of one sentence, 3 to 20 topics."""
     data = repo.described
     problems: list[str] = []
-    description = text_of(data.get("description"))
+    description = said(data, "description")
     if not description:
         problems.append("no description")
     elif len(description) > MAX_DESCRIPTION:
@@ -5516,7 +5469,7 @@ def check_gh_01(repo: Repo) -> Outcome:
     topics = as_list(data.get("topics"))
     if not MIN_TOPICS <= len(topics) <= MAX_TOPICS:
         problems.append(f"{len(topics)} topics, {MIN_TOPICS} to {MAX_TOPICS} expected")
-    homepage = text_of(data.get("homepage"))
+    homepage = said(data, "homepage")
     return verdict(
         problems,
         f"homepage: {homepage}"
@@ -5527,7 +5480,6 @@ def check_gh_01(repo: Repo) -> Outcome:
 
 @check("GH-02")
 def check_gh_02(repo: Repo) -> Outcome:
-    """The wiki, projects and discussions are on only when used."""
     data = repo.described
     features: list[str] = [
         name
@@ -5579,7 +5531,7 @@ def main_ruleset_problems(repo: Repo, data: Data) -> list[str]:
     if data.get("enforcement") != "active":
         problems.append("main.json is not active")
     rules: dict[str, Data] = {
-        text_of(as_dict(rule).get("type")): as_dict(as_dict(rule).get("parameters"))
+        said(rule, "type"): as_dict(as_dict(rule).get("parameters"))
         for rule in as_list(data.get("rules"))
     }
     needed: list[str] = [
@@ -5658,18 +5610,14 @@ def ruleset_outcome(repo: Repo, name: str, problems: list[str]) -> Outcome:
 
 @check("GH-04")
 def check_gh_04(repo: Repo) -> Outcome:
-    """main.json protects the default branch, and GitHub applies it."""
     name = ".github/rulesets/main.json"
     return ruleset_outcome(
-        repo,
-        name,
-        main_ruleset_problems(repo, as_dict(repo.read_json(name))),
+        repo, name, main_ruleset_problems(repo, as_dict(repo.read_json(name)))
     )
 
 
 @check("GH-05", "makes_releases")
 def check_gh_05(repo: Repo) -> Outcome:
-    """release-tags.json protects the tags v*, and GitHub applies it."""
     return ruleset_outcome(
         repo,
         name=".github/rulesets/release-tags.json",
@@ -5876,7 +5824,7 @@ def check_gh_17(repo: Repo) -> Outcome:
             f"the labels {', '.join(sorted(wanted))} must exist on GitHub (--github)"
         )
     labels = dicts(repo.ask("labels?per_page=100"))
-    existing: set[str] = {text_of(label.get("name")) for label in labels}
+    existing: set[str] = {said(label, "name") for label in labels}
     missing: list[str] = sorted(wanted - existing)
     return verdict(naming("missing labels:", missing))
 
@@ -5897,7 +5845,6 @@ SETTING_KEYS: dict[str, str] = {
 
 @check("GH-18")
 def check_gh_18(repo: Repo) -> Outcome:
-    """make github-settings applies the settings, and CONTRIBUTING lists them."""
     if "github-settings" not in repo.makefile.targets:
         return failed("no target github-settings")
     text: str = "\n".join(
@@ -5924,14 +5871,13 @@ COMMUNITY_DEFAULTS = words("CONTRIBUTING.md SECURITY.md SUPPORT.md CODE_OF_CONDU
 
 @check("GH-19")
 def check_gh_19(repo: Repo) -> Outcome:
-    """Every label has a description, and the labels of newcomers exist."""
     labels = dicts(repo.ask("labels?per_page=100"))
-    names: set[str] = {text_of(label.get("name")) for label in labels}
+    names: set[str] = {said(label, "name") for label in labels}
     problems: list[str] = []
     bare: list[str] = sorted(
-        text_of(label.get("name"))
+        said(label, "name")
         for label in labels
-        if not text_of(label.get("description")).strip()
+        if not said(label, "description").strip()
     )
     if bare:
         problems.append(f"labels without a description: {listing(bare)}")
@@ -5943,7 +5889,6 @@ def check_gh_19(repo: Repo) -> Outcome:
 
 @check("GH-20")
 def check_gh_20(repo: Repo) -> Outcome:
-    """The public repository OWNER/.github holds the defaults of the owner."""
     only_public(repo)
     owner: str = repo.online.name.partition("/")[0]
     path: str = f"repos/{owner}/.github"
@@ -5956,7 +5901,7 @@ def check_gh_20(repo: Repo) -> Outcome:
         )
     path += "/contents"
     held = dicts(answered(path, *repo.online.run("api", "--method", "GET", path)))
-    names: set[str] = {text_of(item.get("name")).upper() for item in held}
+    names: set[str] = {said(item, "name").upper() for item in held}
     found: list[str] = [name for name in COMMUNITY_DEFAULTS if name.upper() in names]
     if found or ".GITHUB" in names:
         return passed(", ".join(found) or ".github/")
@@ -6447,9 +6392,7 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         help="the repository (default: the current folder)",
     )
     parser.add_argument(
-        "--profile",
-        choices=PROFILES,
-        help="the rules to check (default: core)",
+        "--profile", choices=PROFILES, help="the rules to check (default: core)"
     )
     parser.add_argument(
         "--github",
