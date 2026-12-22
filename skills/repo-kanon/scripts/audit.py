@@ -141,6 +141,7 @@ CI-11 should core A release is built from a version tag, after CI passes, withou
 CI-12 must starter Write permissions exist only in the job that publishes
 CI-13 nice strict Actions of the same repository are called with `$/`
 CI-14 should core Container images are pinned by digest
+CI-15 must starter A stranger cannot put an agent with rights to work
 SEC-01 must starter Every action is pinned to a full commit hash
 SEC-02 should core The workflows are locked with `gh actions-lock`
 SEC-03 must starter Dependabot updates every ecosystem, after a cooldown
@@ -5082,6 +5083,111 @@ def check_ci_14(repo: Repo) -> Outcome:
     return verdict(loose, f"{len(images)} image(s)", about="not pinned by digest: ")
 
 
+# a step that runs an agent: an action, or a command without a person in front of it
+AGENT_ACTION = re.compile(
+    r"^(?:anthropics/claude-code-(?:base-)?action|openai/codex-action"
+    r"|google-github-actions/run-gemini-cli|[\w-]+/opencode/github)@"
+)
+AGENT_COMMAND = re.compile(
+    r"\b(?:claude|gemini|copilot)\b[^\n|;&]{0,500}?\s(?:-p|--print|--prompt|-y|--yolo)\b"
+    r"|\bcodex exec\b|\bopencode run\b"
+)
+# these two refuse who cannot write to the repository, unless an input lets everyone in
+AGENT_ASKS = re.compile(r"^(?:anthropics/claude-code-action|openai/codex-action)@")
+AGENT_OPENED = ("allowed_non_write_users", "allowed_bots", "allow-users")
+STRANGERS = set(
+    words(
+        "issues issue_comment discussion discussion_comment pull_request_target"
+        " pull_request_review pull_request_review_comment workflow_run"
+    )
+)
+# what only a person with rights on the repository does to an issue
+INSIDERS = set(words("labeled unlabeled assigned unassigned milestoned demilestoned"))
+GUARD = re.compile(
+    r"author_association|(?:\bactor|\.login|\.label\.name)\s*==|getCollaboratorPermissionLevel"
+    r"|(?<!!)contains\((?:[^()]|\([^()]*\)){0,300}(?:\bactor|\.login|\.labels)\b|/collaborators/"
+)
+MODEL_KEY = re.compile(r"GITHUB_TOKEN|(?:ANTHROPIC|CLAUDE|OPENAI|CODEX|GEMINI|GOOGLE)_")
+ANY_COMMAND = re.compile(
+    r"(?<!dis)allowed[-_]?tools\b(?:(?!disallow)[^\n]){0,500}?\bBash\b(?!\()|\bBash\(\*"
+    r"|dangerously|bypassPermissions|--yolo|danger-full-access|safety-strategy: unsafe",
+    flags=re.IGNORECASE,
+)
+THEIR_WORDS = re.compile(
+    r"\$\{\{[^}]{0,300}?\bgithub\.(?:head_ref|event\.[\w.]*\b(?:title|body|message|ref|head_branch))\b"
+)
+
+
+def is_open(workflow: Data, job: Data, step: Data) -> bool:
+    """Whether a person without rights on the repository can start this agent."""
+    events = {
+        event: texts(dig(on, "types")) for event, on in triggers(workflow).items()
+    }
+    if not any(
+        set(events[name] or ["any"]) - INSIDERS for name in STRANGERS & events.keys()
+    ):
+        return False
+    let_in = [said(step, "with", name) for name in AGENT_OPENED]
+    if AGENT_ASKS.match(said(step, "uses")) and "*" not in "".join(let_in):
+        return False
+    # a condition, a script of the job, or a job before it may ask who started the run
+    asked: list[object] = [job.get("if"), step.get("if")]
+    asked += [jobs_of(workflow).get(name) for name in texts(job.get("needs"))]
+    for item in as_list(job.get("steps")):
+        asked += [said(item, "run"), said(item, "with", "script")]
+    found: str = json.dumps(asked)
+    return not (GUARD.search(found) or OWN_CODE_ONLY.search(found))
+
+
+def agent_powers(workflow: Data, job: Data, step: Data) -> list[str]:
+    """What a stranger gets hold of through an agent that reads what they write."""
+    holder = job if "permissions" in job else workflow
+    powers = [
+        f"{scope}: write"
+        for scope, level in permissions_of(holder).items()
+        if level == "write" and scope not in {"issues", "pull-requests", "discussions"}
+    ]
+    secrets = re.findall(r"secrets\.(\w+)", json.dumps([workflow.get("env"), job]))
+    powers += sorted({name for name in secrets if not MODEL_KEY.match(name)})
+    options = as_dict(step.get("with"))
+    prompt: str = said(options, "prompt") + said(step, "run")
+    settings = [f"{key}: {text_of(options[key])}" for key in options if key != "prompt"]
+    cache: str = said(job, "cache-mode") or said(workflow, "cache-mode")
+    for holds, power in (
+        ("permissions" not in holder, "the default token"),
+        (cache.startswith("write"), "a cache it can write"),
+        (ANY_COMMAND.search("\n".join([*settings, said(step, "run")])), "any command"),
+        (THEIR_WORDS.search(prompt), "their own words in its prompt"),
+    ):
+        powers += [power] if holds else []
+    # words alone do nothing: the agent reads the issue anyway
+    return [] if powers == ["their own words in its prompt"] else powers
+
+
+@check("CI-15", "workflow_files")
+def check_ci_15(repo: Repo) -> Outcome:
+    """An agent a stranger can start has no right, no secret and no tool that does harm."""
+    problems: list[str] = []
+    agents: set[str] = set()
+    for name in repo.workflow_files:
+        workflow = repo.workflow(name)
+        for job_id, step in steps_of(workflow):
+            if not AGENT_ACTION.match(said(step, "uses")) and not AGENT_COMMAND.search(
+                said(step, "run")
+            ):
+                continue
+            agents.add(name)
+            job = jobs_of(workflow)[job_id]
+            powers = agent_powers(workflow, job, step)
+            if powers and is_open(workflow, job, step):
+                problems.append(
+                    f"{name}: {step_label(job_id, step)} gives a stranger {' and '.join(powers)}"
+                )
+    if not agents:
+        return skipped("no workflow runs an agent")
+    return verdict(problems, f"{len(agents)} workflow(s) with an agent")
+
+
 # ---- security
 
 
@@ -6162,7 +6268,7 @@ def starter_fits(repo: Repo) -> str:
 # how many failures the top of the report explains
 FIRST = 5
 # what a stranger can abuse today, the most direct way first; the other rules follow by level
-EXPOSED = words("LAY-06 CI-10 CI-09 SEC-09 SEC-06 CI-02 CI-12 SEC-01 GH-10")
+EXPOSED = words("LAY-06 CI-10 CI-15 CI-09 SEC-09 SEC-06 CI-02 CI-12 SEC-01 GH-10")
 SENTENCE = re.compile(r"(?<=[.)]) (?=[A-Z`])")
 RULES_URL = "https://github.com/DmytroPalahin/repo-kanon/blob/v{version}/skills/repo-kanon/references"
 

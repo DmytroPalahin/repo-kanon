@@ -56,6 +56,7 @@ SKIPPED_IN_THE_MODEL = [
     ("CI-12", "the project makes no release and publishes nothing"),
     ("CI-13", "no workflow calls an action of its own repository"),
     ("CI-14", "no container, service or docker:// action"),
+    ("CI-15", "no workflow runs an agent"),
     ("SEC-05", "the project publishes no file"),
     ("SEC-06", "nothing is published to PyPI or npm"),
     ("SEC-07", "no job publishes to a registry from an environment"),

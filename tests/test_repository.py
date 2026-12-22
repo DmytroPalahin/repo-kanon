@@ -220,7 +220,7 @@ def test_must_is_kept_for_real_risk_and_strict_asks_as_much_as_before():
         rule.rule_id for rule in starter
     } == {"GH-04"}
     assert 15 <= sum(rule.level == "must" for rule in core) <= 20
-    assert sum(rule.under("strict").level == "must" for rule in audit.RULES) == 40
+    assert sum(rule.under("strict").level == "must" for rule in audit.RULES) == 41
     assert {rule.strict_level for rule in core if rule.level == "must"} == {"must"}
 
 
