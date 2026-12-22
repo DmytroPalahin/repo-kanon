@@ -63,6 +63,10 @@ HOSTILE = {
             ("package.json", "packages/a/package.json", ".simple-git-hooks.json"), DEEP
         )
     ),
+    "folders in any place": {
+        "a/" * 60 + "AGENTS.md": "x\n",
+        "CODEOWNERS": "**/a/" * 200 + "x @owner\n",
+    },
     "half a character": {
         ".github/workflows/ci.yml": 'on: push\njobs:\n  "a \\ud800":\n    steps:\n      - uses: x/y@main\n'
     },

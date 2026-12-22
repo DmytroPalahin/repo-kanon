@@ -154,6 +154,7 @@ SEC-09 must starter Secrets reach only the step that needs them
 SEC-10 nice strict Hook revisions are frozen to commits
 SEC-11 nice strict Each release has a list of what it contains
 SEC-12 should core No security alert stays open
+SEC-15 should core The files that steer agents have an owner and hide nothing
 GH-01 should starter Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
 GH-03 should core The merge methods give the history the project wants
@@ -5535,6 +5536,78 @@ def check_sec_12(repo: Repo) -> Outcome:
     if not read:
         return skipped("GitHub keeps no alert: its security features are off")
     return verdict(problems, f"read: {', '.join(read)}")
+
+
+# what an agent reads as instructions, or runs, when somebody opens the repository with it
+STEERS = re.compile(
+    r"(?:^|/)(?:AGENTS|CLAUDE|GEMINI|SKILL)\.md$|^\.(?:claude|cursor|codex|gemini|agents|windsurf)/"
+    r"|^\.(?:cursorrules|windsurfrules|clinerules)|^\.(?:vscode/)?mcp\.json$"
+    r"|^\.github/(?:copilot-instructions\.md$|(?:instructions|agents|prompts)/)"
+)
+# zero-width space and joiner of words, marks that turn the direction of the text, tags,
+# selectors in a row; the flags of England, Scotland and Wales are written with tags
+HIDDEN = re.compile(
+    "[\u200b\u2060-\u2064\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]"
+    "|[\ufe00-\ufe0f\U000e0100-\U000e01ef]{2}"
+)
+FLAG = re.compile("\U0001f3f4[\U000e0020-\U000e007f]+")
+
+
+def is_owned(name: str, pattern: str) -> bool:
+    """Whether a pattern of CODEOWNERS covers a file; each ** takes as little as it can."""
+    path = name.split("/")
+    parts = pattern.strip("/").split("/")
+    if "/" not in pattern.rstrip("/"):
+        parts.insert(0, "**")
+    if not pattern.endswith("/*"):
+        # a folder covers all it holds
+        parts += ["*"] * pattern.endswith("/") + ["**"]
+    at = place = back = 0
+    last = -1
+    while place < len(path):
+        if parts[at : at + 1] == ["**"]:
+            last, back, at = at, place, at + 1
+        elif at < len(parts) and fnmatch.fnmatchcase(path[place], parts[at]):
+            at, place = at + 1, place + 1
+        elif last >= 0:
+            back += 1
+            at, place = last + 1, back
+        else:
+            return False
+    return all(part == "**" for part in parts[at:])
+
+
+def without_owner(repo: Repo, names: list[str]) -> list[str]:
+    """The files that no line of CODEOWNERS gives an owner; the last line that matches counts."""
+    lines = [
+        line.split("#")[0].split() for line in repo.read(repo.codeowners).splitlines()
+    ]
+    rules = [line for line in reversed(lines) if line]
+    return [
+        name
+        for name in names
+        if not next((line[1:] for line in rules if is_owned(name, line[0])), [])
+    ]
+
+
+@check("SEC-15")
+def check_sec_15(repo: Repo) -> Outcome:
+    names = [name for name in repo.files if STEERS.search(name)]
+    if not names:
+        return skipped("no file steers an agent")
+    problems = [
+        f"{name}:{number} hides U+{ord(found[0][0]):04X}"
+        for name in names
+        if name in repo.text_files
+        for number, line in enumerate(repo.read(name).splitlines(), start=1)
+        if (found := HIDDEN.search(FLAG.sub("", line)))
+    ]
+    alone = without_owner(repo, names)
+    if not repo.codeowners:
+        problems.append("no CODEOWNERS gives them an owner")
+    elif alone:
+        problems.append(f"no owner in CODEOWNERS: {listing(alone)}")
+    return verdict(problems, f"{len(names)} file(s)")
 
 
 # ---- GitHub settings

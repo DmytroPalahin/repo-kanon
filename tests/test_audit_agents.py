@@ -6,6 +6,8 @@ import textwrap
 
 import pytest
 
+import audit
+
 CLAUDE = "anthropics/claude-code-action@v1"
 GEMINI = "google-github-actions/run-gemini-cli@v0"
 MEMBERS = 'contains(fromJSON(\'["OWNER", "MEMBER"]\'), github.event.comment.author_association)'
@@ -204,3 +206,77 @@ def test_doc_18_reads_a_policy_and_not_a_product(make_repo, outcome, text, statu
 def test_doc_18_accepts_a_file_of_its_own(make_repo, outcome, name):
     root = make_repo({name: "# AI\n", "CONTRIBUTING.md": "# Contributing\n"})
     assert outcome(root, "DOC-18") == ("pass", name)
+
+
+# --------------------------------------------------------------------------- SEC-15
+
+
+@pytest.mark.parametrize(
+    ("rules", "alone"),
+    [
+        ("* @owner", ""),
+        ("/.claude/ @owner\nAGENTS.md @owner", ""),
+        ("* @owner\n.claude/**/*.json", ".claude/hooks/run.json"),
+        ("*.md @owner", ".claude/hooks/run.json"),
+        ("/.claude/* @owner\n*.md @owner", ".claude/hooks/run.json"),
+        ("# * @owner\n/docs/ @owner", ".claude/hooks/run.json; AGENTS.md"),
+    ],
+)
+def test_sec_15_reads_codeowners_as_github_does(make_repo, outcome, rules, alone):
+    files = {".claude/hooks/run.json": "{}\n", "AGENTS.md": "# Agents\n"}
+    root = make_repo({**files, ".github/CODEOWNERS": f"{rules}\n"})
+    expected = (
+        ("fail", f"no owner in CODEOWNERS: {alone}") if alone else ("pass", "2 file(s)")
+    )
+    assert outcome(root, "SEC-15") == expected
+
+
+@pytest.mark.parametrize(
+    ("pattern", "covered", "left_out"),
+    [
+        # the examples of the documentation of GitHub
+        ("*", "a/b.md", None),
+        ("*.js", "x/y.js", "x/y.jsx"),
+        ("/build/logs/", "build/logs/a/b", "x/build/logs/a"),
+        ("docs/*", "docs/start.md", "docs/build/start.md"),
+        ("apps/", "x/apps/y/z", "apps"),
+        ("**/logs", "deeply/nested/logs/x", "deeply/logs.txt"),
+        ("/apps/github", "apps/github", "apps/githubs"),
+        ("/AGENTS.md", "AGENTS.md", "docs/AGENTS.md"),
+        ("a/**/b/**/c", "a/b/x/c/d", "a/x/c"),
+    ],
+)
+def test_a_pattern_of_codeowners(pattern, covered, left_out):
+    assert audit.is_owned(covered, pattern)
+    assert left_out is None or not audit.is_owned(left_out, pattern)
+
+
+@pytest.mark.parametrize(
+    ("hidden", "name"),
+    [
+        ("\u200b", "U+200B"),
+        ("\u202e", "U+202E"),
+        ("\U000e0041\U000e0042", "U+E0041"),
+        ("\ufe01\ufe02", "U+FE01"),
+    ],
+)
+def test_sec_15_names_the_line_of_a_hidden_character(make_repo, outcome, hidden, name):
+    text = f"# Agents\n\nRun the tests.{hidden}\n"
+    root = make_repo({"AGENTS.md": text, "CODEOWNERS": "* @owner\n"})
+    assert outcome(root, "SEC-15") == ("fail", f"AGENTS.md:3 hides {name}")
+
+
+def test_sec_15_leaves_the_characters_of_emoji_alone(make_repo, outcome):
+    wales = "\U0001f3f4\U000e0067\U000e0062\U000e0077\U000e006c\U000e0073\U000e007f"
+    text = f"# Agents \u2764\ufe0f \U0001f469\u200d\U0001f4bb {wales}\n"
+    root = make_repo({"AGENTS.md": text, "CODEOWNERS": "* @owner\n"})
+    assert outcome(root, "SEC-15") == ("pass", "1 file(s)")
+
+
+def test_sec_15_does_not_apply_without_such_a_file(make_repo, outcome):
+    assert outcome(make_repo({"README.md": "# Demo\n"}), "SEC-15")[0] == audit.SKIP
+
+
+def test_sec_15_says_once_that_there_is_no_codeowners(make_repo, outcome):
+    root = make_repo({"AGENTS.md": "# A\n", "CLAUDE.md": "@AGENTS.md\n"})
+    assert outcome(root, "SEC-15") == ("fail", "no CODEOWNERS gives them an owner")
