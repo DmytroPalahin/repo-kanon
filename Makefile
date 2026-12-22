@@ -18,7 +18,7 @@ RANGE  ?= origin/main..HEAD
 COVERAGE_ARGS ?=
 # audit: the profile of repo-kanon the repository follows, core or strict
 PROFILE ?= strict
-# audit: more options, e.g. --github, or --skip GH-13 with the reason in a comment above
+# audit: more options, e.g. --github, or --skip 'GH-13: the reason, which the report shows'
 AUDIT_ARGS ?=
 # validate: the Claude Code command line; CI runs it with npx at a fixed version
 CLAUDE ?= claude
@@ -27,9 +27,8 @@ SKILL  := skills/repo-kanon
 # audit: what is not this repository's own: the templates name files of the projects they
 # are copied into, and the evals start from projects that have faults on purpose
 AUDIT_EXCLUDE := --exclude '$(SKILL)/assets/*' --exclude 'evals/*/files/*'
-# audit: SEC-11 (an SBOM in each release) is left out: the skill has no dependency, and a
-# release is the archive of its own files, so the list would hold nothing the archive does not
-AUDIT_SKIP := --skip SEC-11
+# audit: SEC-11 asks for an SBOM in each release
+AUDIT_SKIP := --skip 'SEC-11: the skill has no dependency, and a release is the archive of its own files'
 # validate: the problems of the JSON report, but the warning on CLAUDE.md. One line: GNU Make 4
 # keeps a backslash-newline inside quotes, where jq cannot read it, and Make 3.81 drops it
 VALIDATE_JQ := ([.. | objects | (.errors // empty)[]] + [.. | objects | select(.warnings) | (.file // "") as $$file | .warnings[] | select($$file | endswith("/CLAUDE.md") | not)]) as $$problems | ($$problems | length == 0) or ($$problems | debug | false)
