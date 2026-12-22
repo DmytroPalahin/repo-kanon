@@ -408,6 +408,39 @@ def test_pin_file_keeps_crlf_line_endings(tmp_path, tags, report):
     )
 
 
+def test_pin_file_leaves_a_locked_action_with_its_tag(tmp_path, tags, report):
+    """The lock file names the ref of the workflow: another ref would not be in it."""
+    folder = tmp_path / ".github" / "workflows"
+    folder.mkdir(parents=True)
+    (folder / "actions.lock").write_text(
+        "version: 'v0.0.3'\nworkflows:\n"
+        "    '.github/workflows/ci.yml':\n        - 'actions/checkout@v4.1.7'\n"
+        "    '.github/workflows/other.yml':\n        - 'owner/only-major@v2'\n"
+        "dependencies:\n    'actions/checkout@v4.1.7':\n        ref: 'v4.1.7'\n",
+        "utf-8",
+    )
+    path = folder / "ci.yml"
+    path.write_text(
+        "      - uses: actions/checkout@v4.1.7\n"
+        "      - uses: Actions/checkout/sub@v4.1.7\n"
+        "      - uses: owner/only-major@v2\n"
+        "    uses: actions/checkout/.github/workflows/a.yml@v4.1.7\n",
+        "utf-8",
+    )
+    pin_actions.pin_file(path, tags, report, check=True)
+    assert [line.partition(": ")[2] for line in report.loose] == [
+        "owner/only-major@v2",
+        "actions/checkout/.github/workflows/a.yml@v4.1.7",
+    ]
+    pin_actions.pin_file(path, tags, report, check=False)
+    assert path.read_text("utf-8") == (
+        "      - uses: actions/checkout@v4.1.7\n"
+        "      - uses: Actions/checkout/sub@v4.1.7\n"
+        f"      - uses: owner/only-major@{sha(8)} # v2\n"
+        f"    uses: actions/checkout/.github/workflows/a.yml@{sha(3)} # v4.1.7\n"
+    )
+
+
 def test_files_of_finds_the_yaml_of_folders(tmp_path):
     (tmp_path / "workflows").mkdir()
     (tmp_path / "actions/setup").mkdir(parents=True)

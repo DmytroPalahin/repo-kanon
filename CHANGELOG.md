@@ -23,6 +23,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   staged publishing. A job that runs `npm stage publish` now counts as one that publishes.
 - GH-21, a **nice** to have: a person without write access keeps only a few pull requests open.
   `make github-settings` of the template allows three.
+- `make actions-policy` in the template of the `Makefile`: GitHub refuses a run started by an event that no
+  workflow uses (GH-13).
+
+### Changed
+
+- SEC-01 accepts an action that `.github/workflows/actions.lock` holds for the workflow, without a hash in the
+  workflow itself, and `pin_actions.py` leaves it with its tag. A reusable workflow of another repository and an
+  action called by an `action.yml` still need the hash.
+- QA-09 accepts `arbitre`, the fork of actionlint. The reference lists the exceptions actionlint needs for the
+  syntax GitHub added since its last release.
+
+### Fixed
+
+- GH-13 found no policy on GitHub, whatever the repository had: the list of policies does not hold their rules.
+  Each policy is now read by its id. One that is limited to some workflows does not count.
 
 ## [0.2.0] - 2026-12-22
 

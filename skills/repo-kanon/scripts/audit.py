@@ -3221,7 +3221,8 @@ def check_qa_08(repo: Repo) -> Outcome:
 @check("QA-09", "workflow_files")
 def check_qa_09(repo: Repo) -> Outcome:
     problems: list[str] = []
-    if not repo.runs("actionlint", "actionlint-docker", "actionlint-system"):
+    names = "actionlint actionlint-docker actionlint-system arbitre jactionlint"
+    if not repo.runs(*names.split()):
         problems.append("no actionlint hook")
     if not repo.runs("zizmor", "zizmor-action"):
         problems.append("no zizmor hook")
@@ -5188,19 +5189,27 @@ def check_ci_15(repo: Repo) -> Outcome:
 # ---- security
 
 
+ACTIONS_LOCK = ".github/workflows/actions.lock"
+
+
 def unpinned_actions(repo: Repo) -> list[str]:
-    """uses: lines of workflows and actions that are not a commit hash with its version."""
+    """uses: lines that are neither a commit hash with its version, nor locked."""
     problems: list[str] = []
+    workflows = as_dict(repo.yaml(repo.has(ACTIONS_LOCK)).get("workflows"))
     for name in repo.files:
         if not (WORKFLOW_FILE.match(name) or ACTION_FILE.match(name)):
             continue
+        locked = {ref.lower() for ref in texts(workflows.get(name))}
         for number, line in enumerate(repo.read(name).splitlines(), start=1):
             match: Match = USES_LINE.match(line)
             if not match or match["ref"].startswith(("./", "$/", "docker://")):
                 continue
-            version: str = (
-                match["ref"].rpartition("@")[2] if "@" in match["ref"] else ""
-            )
+            path, _, version = match["ref"].partition("@")
+            # the lock file names the repository of an action, without its folder, and
+            # holds no reusable workflow
+            action = "/".join(path.split("/")[:2])
+            if f"{action}@{version}".lower() in locked and "/.github/" not in path:
+                continue
             if not SHA.match(version):
                 problems.append(f"{name}:{number} {match['ref']}")
             elif not re.match(r"v?\d", match["comment"] or ""):
@@ -5220,9 +5229,9 @@ def check_sec_01(repo: Repo) -> Outcome:
 
 @check("SEC-02", "workflow_files")
 def check_sec_02(repo: Repo) -> Outcome:
-    if not repo.has(".github/workflows/actions.lock"):
+    if not repo.has(ACTIONS_LOCK):
         return failed(
-            "no .github/workflows/actions.lock: gh extension install github/gh-actions-lock, then gh actions-lock"
+            f"no {ACTIONS_LOCK}: gh extension install github/gh-actions-lock, then gh actions-lock"
         )
     return passed("verify it: gh actions-lock --verify-local")
 
@@ -5972,28 +5981,22 @@ def check_gh_13(repo: Repo) -> Outcome:
     used = {
         event for name in repo.workflow_files for event in triggers(repo.yaml(name))
     }
-    policies: list[object] = (
-        as_list(as_dict(data).get("policies"))
-        if isinstance(data, dict)
-        else as_list(data)
-    )
-    for policy in (as_dict(item) for item in policies):
+    wanted = ", ".join(sorted(used))
+    for item in dicts(as_dict(data).get("policies")):
+        if item.get("enforcement") != "active":
+            continue
+        # the list names the policies; each one holds its rules, and the paths it is for
+        policy = as_dict(repo.online.get(f"actions/policies/{said(item, 'id')}")[1])
+        paths = as_dict(dig(policy, "conditions", "workflow_path"))
+        if texts(paths.get("include")) not in ([], ["~ALL"]) or paths.get("exclude"):
+            continue
         for rule in dicts(policy.get("rules")):
-            if (
-                policy.get("enforcement") == "active"
-                and rule.get("type") == "restrict_action_events"
-            ):
-                allowed: set[str] = set(
-                    texts(dig(rule, "parameters", "allowed_events"))
-                )
-                return verdict(
-                    []
-                    if allowed == used
-                    else [
-                        f"the policy allows {', '.join(sorted(allowed))}; the workflows use {', '.join(sorted(used))}"
-                    ]
-                )
-    return failed(f"no active policy restricts the events to {', '.join(sorted(used))}")
+            if rule.get("type") == "restrict_action_events":
+                allowed = set(texts(dig(rule, "parameters", "allowed_events")))
+                names = ", ".join(sorted(allowed))
+                problem = f"the policy allows {names}; the workflows use {wanted}"
+                return verdict([] if allowed == used else [problem])
+    return failed(f"no active policy restricts the events to {wanted}")
 
 
 @check("GH-14", "makes_releases")

@@ -21,7 +21,7 @@ A file has to earn its place: somebody reads it, keeps it true and moves it alon
 | `assets/github/workflows/release.yml` | `.github/workflows/release.yml` | CI-11, CI-12, SEC-05, SEC-06, SEC-07, SEC-14 |
 | `assets/github/workflows/links.yml` | `.github/workflows/links.yml` | DOC-12 |
 | `assets/github/workflows/scorecard.yml` | `.github/workflows/scorecard.yml` | SEC-08 |
-| `assets/github/actionlint.yaml` | `.github/actionlint.yaml`, when actionlint refuses the name of a new runner | QA-09 |
+| `assets/github/actionlint.yaml` | `.github/actionlint.yaml`, when actionlint refuses a new runner or a new syntax | QA-09 |
 | `assets/github/dependabot.yml` | `.github/dependabot.yml`, not next to Renovate | SEC-03 |
 | `assets/github/rulesets/main.json` | `.github/rulesets/main.json` | GH-04, FLOW-01, FLOW-09, TST-08 |
 | `assets/github/rulesets/release-tags.json` | `.github/rulesets/release-tags.json`, when the project tags releases | GH-05, FLOW-12 |

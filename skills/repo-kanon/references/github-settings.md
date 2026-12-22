@@ -95,9 +95,22 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** nice · **Profile:** strict
 - **Why:** An Actions policy is enforced by GitHub whatever a workflow file says, so a workflow added later with a dangerous trigger does not run.
-- **Check:** `gh api repos/$REPO/actions/policies` lists an `active` policy with a `restrict_action_events` rule whose `allowed_events` are exactly the triggers found in `.github/workflows/`. Once SEC-02 is done, a `require_lockfile` rule is added.
-- **Fix:** Create the policy in Settings → Actions → Policies, or through the REST endpoints of Actions policies. Since 2 December 2026, `pull_request_target` is already blocked by default in public repositories. The `evaluate` mode needs GitHub Enterprise: on other plans, test the policy on a pilot repository before making it `active`.
-- **Open:** the request body is documented for organisations; for a repository, the endpoint answers but its body is to be confirmed on a pilot repository before the skill applies it.
+- **Check:** `gh api repos/$REPO/actions/policies` lists an `active` policy with a `restrict_action_events` rule whose `allowed_events` are exactly the triggers found in `.github/workflows/`. The list of policies does not show their rules: read each one with `gh api repos/$REPO/actions/policies/ID`.
+- **Fix:** Name the events in `EVENTS` of the `Makefile`, then run `make actions-policy`. By hand: Settings → Actions → Policies, or `POST repos/OWNER/REPO/actions/policies` with this body:
+
+  ```json
+  {
+    "name": "Events of the workflows",
+    "enforcement": "active",
+    "rules": [
+      {"type": "restrict_action_events", "parameters": {"allowed_events": ["pull_request", "push"]}}
+    ]
+  }
+  ```
+
+- **Order:** a workflow whose event is not in the list fails from that moment on, so a new event goes to GitHub before the workflow that uses it is merged. Trying a policy without enforcing it (`evaluate`) needs GitHub Enterprise: on other plans, start each workflow once after the change, and set `enforcement` to `disabled` when one is refused by mistake. Since 2 December 2026, `pull_request_target` is blocked by default in public repositories, with or without a policy.
+- **Lock file:** a rule `{"type": "require_lockfile"}` in the same policy refuses a workflow that `actions.lock` does not hold. Add it once every workflow is locked (SEC-02).
+- **Source:** [Actions policies](https://docs.github.com/en/actions/concepts/about-actions-policies), [their REST API](https://docs.github.com/en/rest/actions/policies)
 
 ## GH-14 · Releases are immutable
 

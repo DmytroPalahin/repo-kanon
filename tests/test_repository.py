@@ -441,3 +441,38 @@ def test_the_audit_only_reads_github():
         ), words
     text = (SKILL / "scripts" / "audit.py").read_text(encoding="utf-8")
     assert not re.search(r"\bmutation\b\s*[({]", text)
+
+
+@pytest.mark.parametrize(
+    ("makefile", "workflows"),
+    [
+        ("Makefile", ".github/workflows"),
+        (
+            "skills/repo-kanon/assets/Makefile",
+            "skills/repo-kanon/assets/github/workflows",
+        ),
+    ],
+)
+def test_the_makefile_names_the_events_of_the_workflows(makefile, workflows):
+    """`make actions-policy` sends them: a missing one stops a workflow on GitHub (GH-13)."""
+    line = re.search(
+        r"^EVENTS +:= (.+)$", (ROOT / makefile).read_text("utf-8"), re.MULTILINE
+    )
+    assert line is not None
+    used = {
+        event
+        for path in (ROOT / workflows).glob("*.yml")
+        for event in audit.triggers(
+            audit.as_dict(audit.parse_yaml(path.read_text("utf-8")))
+        )
+    }
+    assert line[1].split() == sorted(used)
+
+
+def test_the_skill_names_the_rules_of_each_reference():
+    text = (ROOT / "skills/repo-kanon/SKILL.md").read_text("utf-8")
+    ranges = re.findall(r"`references/[\w-]+\.md` \| (\w+-\d+) to (\w+-\d+) \|", text)
+    ids: dict[str, list[str]] = {}
+    for rule in audit.RULES:
+        ids.setdefault(rule.rule_id.partition("-")[0], []).append(rule.rule_id)
+    assert dict(ranges) == {min(group): max(group) for group in ids.values()}

@@ -18,15 +18,17 @@ RANGE  ?= origin/main..HEAD
 COVERAGE_ARGS ?=
 # audit: more options, e.g. --github. The profile, and what is left out, are in .kanon.toml
 AUDIT_ARGS ?=
-# the repository on GitHub: github-settings, rulesets and rulesets-check talk to it
+# the repository on GitHub: github-settings, actions-policy and the rulesets talk to it
 REPO   ?= {{REPO}}
 
 # what GitHub shows of the repository, set by `make github-settings`
 DESCRIPTION := {{DESCRIPTION}}
 TOPICS      := {{TOPICS}}
+# the events that start a workflow of .github/workflows, sent by `make actions-policy`
+EVENTS      := pull_request push schedule workflow_call workflow_dispatch
 
 .PHONY: help setup lint commits test coverage changelog check build links notes release-check \
-	update clean audit github-settings immutable-releases rulesets rulesets-check
+	update clean audit github-settings immutable-releases actions-policy rulesets rulesets-check
 
 help: ## Show this help
 	@printf "\033[1m{{PROJECT}}\033[0m: make <target>\n\n"
@@ -117,6 +119,14 @@ github-settings: ## Apply the settings kept on GitHub only: description, topics,
 # the tag of an immutable release can never be used again, even once the release is deleted.
 immutable-releases: ## Make every future release immutable: its files and its tag are locked (needs gh)
 	gh api --method PUT repos/$(REPO)/immutable-releases
+
+actions-policy: ## Let the events of the workflows start them, and no other event (needs gh and jq)
+	@set -eu; name="Events of the workflows"; \
+	id=$$(gh api repos/$(REPO)/actions/policies --jq ".policies[] | select(.name == \"$$name\") | .id"); \
+	if [ -n "$$id" ]; then method=PUT; else method=POST; fi; \
+	jq -n --arg name "$$name" '{name: $$name, enforcement: "active", rules: [{type: "restrict_action_events", parameters: {allowed_events: $$ARGS.positional}}]}' --args $(EVENTS) | \
+		gh api --method "$$method" "repos/$(REPO)/actions/policies$${id:+/$$id}" --input - --silent; \
+	echo "the workflows of $(REPO) start on: $(EVENTS)"
 
 rulesets: ## Send the rulesets of .github/rulesets to GitHub: update each one, or create it (needs gh and jq)
 	@set -eu; \

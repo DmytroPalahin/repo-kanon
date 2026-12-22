@@ -129,6 +129,9 @@ Kept on GitHub only, applied by `make github-settings`:
 | Approval for every outside contributor | the workflows of a pull request from outside wait for a maintainer |
 | Three open pull requests for each outside contributor | the list stays short enough to be read |
 
+`make actions-policy` makes GitHub refuse a run started by an event that no workflow uses. A workflow that
+needs a new event adds it to `EVENTS` in the `Makefile`, and the owner runs the command.
+
 `make immutable-releases` locks the files and the tag of every future release; it is kept apart because
 it cannot be undone for the releases published meanwhile.
 

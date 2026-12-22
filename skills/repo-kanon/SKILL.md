@@ -263,7 +263,8 @@ read each value back. The order matters:
    to repair a mistake.
 4. **Strict only, before `required_signatures` is on**: check that the user signs commits
    (`git config commit.gpgsign`, `git config gpg.format`) and that the key is on their GitHub
-   account. Otherwise they cannot merge anymore.
+   account. Otherwise they cannot merge anymore. Then fill `EVENTS` in the `Makefile` and run
+   `make actions-policy` (GH-13): GitHub refuses a run started by any other event.
 5. **Publishing** (PyPI or npm): the `environment` limited to tags `v*` and with a reviewer,
    through `gh api --method PUT repos/OWNER/REPO/environments/NAME` (SEC-07, SEC-14). The
    trusted publisher is set up on the registry's site: a manual step.
@@ -319,11 +320,11 @@ the pins and versions current, after a cooldown of a week.
 | `references/structure.md` | LAY-01 to LAY-12 | the layout, dotfiles, lock files, ARCHITECTURE, ADRs, AGENTS.md |
 | `references/quality.md` | QA-01 to QA-14 | the Makefile and the hooks |
 | `references/tests.md` | TST-01 to TST-12 | the test suite, coverage, the checks of the configuration |
-| `references/docs.md` | DOC-01 to DOC-17 | README, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG, forms, templates, links |
+| `references/docs.md` | DOC-01 to DOC-18 | README, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG, forms, templates, links |
 | `references/workflow.md` | FLOW-01 to FLOW-16 | issues, branches, commits, pull requests, versions, releases, triage |
-| `references/ci.md` | CI-01 to CI-14 | the workflows |
-| `references/security.md` | SEC-01 to SEC-12 | pins, Dependabot, dependency review, provenance, publishing, secrets, alerts |
-| `references/github-settings.md` | GH-01 to GH-20 | anything that lives on GitHub rather than in the files |
+| `references/ci.md` | CI-01 to CI-15 | the workflows |
+| `references/security.md` | SEC-01 to SEC-15 | pins, Dependabot, waiting for a release, provenance, publishing, secrets, alerts, agent files |
+| `references/github-settings.md` | GH-01 to GH-21 | anything that lives on GitHub rather than in the files |
 | `references/templates.md` | | which rules ask for which template, and where each one goes |
 | `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
