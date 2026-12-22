@@ -320,11 +320,11 @@ the pins and versions current, after a cooldown of a week.
 | `references/structure.md` | LAY-01 to LAY-12 | the layout, dotfiles, lock files, ARCHITECTURE, ADRs, AGENTS.md |
 | `references/quality.md` | QA-01 to QA-14 | the Makefile and the hooks |
 | `references/tests.md` | TST-01 to TST-12 | the test suite, coverage, the checks of the configuration |
-| `references/docs.md` | DOC-01 to DOC-17 | README, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG, forms, templates, links |
+| `references/docs.md` | DOC-01 to DOC-18 | README, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG, forms, templates, links |
 | `references/workflow.md` | FLOW-01 to FLOW-16 | issues, branches, commits, pull requests, versions, releases, triage |
-| `references/ci.md` | CI-01 to CI-14 | the workflows |
-| `references/security.md` | SEC-01 to SEC-12 | pins, Dependabot, dependency review, provenance, publishing, secrets, alerts |
-| `references/github-settings.md` | GH-01 to GH-20 | anything that lives on GitHub rather than in the files |
+| `references/ci.md` | CI-01 to CI-15 | the workflows |
+| `references/security.md` | SEC-01 to SEC-15 | pins, Dependabot, waiting for a release, provenance, publishing, secrets, alerts, agent files |
+| `references/github-settings.md` | GH-01 to GH-21 | anything that lives on GitHub rather than in the files |
 | `references/templates.md` | | which rules ask for which template, and where each one goes |
 | `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
