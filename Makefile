@@ -38,7 +38,7 @@ REPO   ?= DmytroPalahin/repo-kanon
 
 # what GitHub shows of the repository, set by `make github-settings`
 DESCRIPTION := An agent skill that audits a GitHub repository and sets it up to a high standard: CI/CD, security, rulesets, pre-commit, docs, and the issue and pull request workflow
-TOPICS      := agent-skills claude-code claude-plugin github github-actions ci-cd devsecops supply-chain-security rulesets pre-commit dependabot repository-setup
+TOPICS      := agent-skills skills claude-code claude-plugin github github-actions ci-cd devsecops supply-chain-security rulesets pre-commit dependabot repository-setup
 
 .PHONY: help setup lint commits test coverage changelog check package validate links notes \
 	release-check update clean audit github-settings immutable-releases rulesets rulesets-check
