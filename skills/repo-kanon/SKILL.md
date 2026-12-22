@@ -4,7 +4,7 @@ description: Audits a GitHub repository against 117 explained rules and sets it 
 license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
 metadata:
-  version: 0.1.2
+  version: 0.1.3
 ---
 
 # repo-kanon
