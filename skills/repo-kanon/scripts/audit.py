@@ -226,8 +226,11 @@ CODE_SUFFIXES = (
     ".java",
 )
 ROOT_CODE_ALLOWED = re.compile(
-    r"^(?:conftest\.py|setup\.py|noxfile\.py|manage\.py|[\w.-]+\.config\.[cm]?[jt]s|\.[\w.-]+rc\.[cm]?[jt]s)$"
+    r"^(?:conftest\.py|setup\.py|noxfile\.py|manage\.py|[\w.-]+\.config(?:\.[\w-]+)*\.[cm]?[jt]s"
+    r"|(?:vitest|jest)\.[\w.-]+\.[cm]?[jt]s|\.[\w.-]+rc\.[cm]?[jt]s)$"
 )
+# the code a language keeps at the root, and the manifest that says so
+ROOT_CODE_OF_THE_LANGUAGE = {"go.mod": r"\.go$", "Cargo.toml": r"^build\.rs$"}
 LOCK_FILES = (
     "uv.lock",
     "poetry.lock",
@@ -253,6 +256,9 @@ THIRD_PARTY_NAMES = (
     "third-party",
     ".claude/skills",
     ".agents/skills",
+)
+TEST_FOLDER = re.compile(
+    r"(^|/)(tests?|__tests__|testing|testdata|test-data|specs?|fixtures?|__fixtures__)/"
 )
 SECRET_NAME = re.compile(
     r"(^|/)(\.env|\.env\.(?!example$|sample$|template$|dist$)[\w.-]+|id_(rsa|dsa|ecdsa|ed25519)"
@@ -2058,13 +2064,19 @@ def private_skip(repo: Repo, what: str = "") -> Outcome | None:
 
 @check("LAY-01")
 def check_lay_01(repo: Repo) -> Outcome:
-    """Code is not loose at the root."""
+    """Code is not loose at the root, but for the code its language keeps there."""
+    prescribed: list[str] = [
+        pattern
+        for manifest, pattern in ROOT_CODE_OF_THE_LANGUAGE.items()
+        if repo.has(manifest)
+    ]
     loose: list[str] = [
         name
         for name in repo.files
         if "/" not in name
         and name.endswith(CODE_SUFFIXES)
         and not ROOT_CODE_ALLOWED.match(name)
+        and not any(re.search(pattern, name) for pattern in prescribed)
     ]
     if loose:
         return failed(
@@ -2191,12 +2203,18 @@ def check_lay_06(repo: Repo) -> Outcome:
     ]
     if large:
         problems.append(f"over 1 MB: {listing(large)}")
-    secretish: list[str] = [name for name in repo.files if SECRET_NAME.search(name)]
-    if secretish:
-        problems.append(f"named like a secret: {listing(secretish)}")
+    named: list[str] = [name for name in repo.files if SECRET_NAME.search(name)]
     keys: list[str] = [
         name for name in repo.text_files if PRIVATE_KEY.search(repo.read(name))
     ]
+    # a test suite holds certificates and .env files of its own: a person looks once
+    samples: list[str] = sorted(
+        {name for name in named + keys if TEST_FOLDER.search(name)}
+    )
+    secretish: list[str] = [name for name in named if name not in samples]
+    if secretish:
+        problems.append(f"named like a secret: {listing(secretish)}")
+    keys = [name for name in keys if name not in samples]
     if keys:
         problems.append(f"a private key in: {listing(keys)}")
     gitleaks: str | None = shutil.which("gitleaks")
@@ -2231,6 +2249,10 @@ def check_lay_06(repo: Repo) -> Outcome:
                 )
             elif result.returncode != 0:
                 note = "gitleaks could not run: gitleaks git --no-banner"
+    if samples:
+        note = (
+            f"look once that these belong to the tests only: {listing(samples)}; {note}"
+        )
     return verdict(problems, note)
 
 

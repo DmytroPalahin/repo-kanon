@@ -1170,6 +1170,43 @@ def test_files_that_look_out_of_place_but_are_allowed(model_with, outcome, chang
     assert outcome(root, "LAY-06")[0] == "pass"
 
 
+@pytest.mark.parametrize(
+    ("files", "status"),
+    [
+        pytest.param(
+            {"go.mod": "module demo\n", "args.go": ""}, "pass", id="Go module"
+        ),
+        pytest.param({"args.go": ""}, "fail", id="Go without a module"),
+        pytest.param({"Cargo.toml": "[package]\n", "build.rs": ""}, "pass", id="Cargo"),
+        pytest.param({"Cargo.toml": "[package]\n", "main.rs": ""}, "fail", id="Rust"),
+        pytest.param({"go.mod": "module demo\n", "run.py": ""}, "fail", id="another"),
+        pytest.param({"vitest.config.e2e.ts": ""}, "pass", id="a longer config name"),
+        pytest.param({"vitest.setup.ts": ""}, "pass", id="a file of the test runner"),
+        pytest.param({"config.ts": ""}, "fail", id="not a configuration file"),
+    ],
+)
+def test_lay_01_knows_the_code_a_language_keeps_at_the_root(
+    make_repo, outcome, files, status
+):
+    found, detail = outcome(make_repo(files), "LAY-01")
+    assert found == status, detail
+
+
+def test_lay_06_leaves_the_secrets_of_the_tests_to_a_person(make_repo, outcome):
+    samples = {
+        "tests/certs/server.key": PRIVATE_KEY,
+        "src/__tests__/env/.env": "X=1\n",
+    }
+    status, detail = outcome(make_repo(samples), "LAY-06")
+    assert status == "pass"
+    assert detail.startswith(
+        "look once that these belong to the tests only: src/__tests__/env/.env; tests/certs/server.key"
+    )
+    status, detail = outcome(make_repo({**samples, ".env": "X=1\n"}), "LAY-06")
+    assert status == "fail"
+    assert detail == "named like a secret: .env"
+
+
 def test_lay_05_node_project_needs_a_version_of_node(make_repo, outcome):
     root = make_repo({"package.json": "{}", "pnpm-lock.yaml": ""})
     assert outcome(root, "LAY-05") == (
