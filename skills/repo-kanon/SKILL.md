@@ -3,7 +3,6 @@ name: repo-kanon
 description: Audits a GitHub repository against 117 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Core and strict profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
 license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
-argument-hint: "[audit | setup | <section> | <RULE-ID>] [core | strict]"
 metadata:
   version: 0.1.2
 ---
@@ -34,10 +33,10 @@ With no clear mode, audit first and offer to set up.
 
 ## Profiles
 
-- **core**: what every repository should have. 83 rules.
+- **core**: what every repository should have. 90 rules.
 - **strict**: core plus a fuller discipline: an emoji per commit type, signed commits and tags,
   an issue before every change, branches named `<type>/<what>`, decision records, the
-  maintenance targets of the Makefile, the configuration checked in CI. 25 more rules.
+  maintenance targets of the Makefile, the configuration checked in CI. 27 more rules.
 
 Take the profile the user names. Otherwise look at the history: emoji subjects, signed
 commits or a `docs/adr/` folder mean the project already lives by strict; else use core. Say
