@@ -5188,19 +5188,27 @@ def check_ci_15(repo: Repo) -> Outcome:
 # ---- security
 
 
+ACTIONS_LOCK = ".github/workflows/actions.lock"
+
+
 def unpinned_actions(repo: Repo) -> list[str]:
-    """uses: lines of workflows and actions that are not a commit hash with its version."""
+    """uses: lines that are neither a commit hash with its version, nor locked."""
     problems: list[str] = []
+    workflows = as_dict(repo.yaml(repo.has(ACTIONS_LOCK)).get("workflows"))
     for name in repo.files:
         if not (WORKFLOW_FILE.match(name) or ACTION_FILE.match(name)):
             continue
+        locked = {ref.lower() for ref in texts(workflows.get(name))}
         for number, line in enumerate(repo.read(name).splitlines(), start=1):
             match: Match = USES_LINE.match(line)
             if not match or match["ref"].startswith(("./", "$/", "docker://")):
                 continue
-            version: str = (
-                match["ref"].rpartition("@")[2] if "@" in match["ref"] else ""
-            )
+            path, _, version = match["ref"].partition("@")
+            # the lock file names the repository of an action, without its folder, and
+            # holds no reusable workflow
+            action = "/".join(path.split("/")[:2])
+            if f"{action}@{version}".lower() in locked and "/.github/" not in path:
+                continue
             if not SHA.match(version):
                 problems.append(f"{name}:{number} {match['ref']}")
             elif not re.match(r"v?\d", match["comment"] or ""):
@@ -5220,9 +5228,9 @@ def check_sec_01(repo: Repo) -> Outcome:
 
 @check("SEC-02", "workflow_files")
 def check_sec_02(repo: Repo) -> Outcome:
-    if not repo.has(".github/workflows/actions.lock"):
+    if not repo.has(ACTIONS_LOCK):
         return failed(
-            "no .github/workflows/actions.lock: gh extension install github/gh-actions-lock, then gh actions-lock"
+            f"no {ACTIONS_LOCK}: gh extension install github/gh-actions-lock, then gh actions-lock"
         )
     return passed("verify it: gh actions-lock --verify-local")
 

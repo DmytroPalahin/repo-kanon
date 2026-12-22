@@ -10,6 +10,8 @@ PATH is a workflow, an action.yml or a folder; by default .github/workflows and
     @v7.2.1    the tag v7.2.1 itself
 
 A ref that is already a commit keeps it, and gets its version comment when it has none.
+An action that .github/workflows/actions.lock holds for the workflow keeps its tag: the
+lock file has its commit, and a new ref would no longer match it.
 A branch is refused: it moves, and a pin is meant not to. Actions of the same repository
 (./, $/) need no pin. A docker:// image is only reported, to be pinned by digest by hand.
 The tags are read with `git ls-remote` from github.com, with no token.
@@ -37,6 +39,7 @@ USES = re.compile(
 )
 DOCKER = re.compile(r"""^\s*(?:-\s+)?uses:\s*['"]?docker://(?P<image>[^\s'"#]+)""")
 SHA = re.compile(r"^[0-9a-f]{40}$")
+LOCKED = re.compile(r"""^\s*-\s+['"]?(?P<ref>[^\s'"]+@[^\s'"]+)""")
 VERSION = re.compile(
     r"^(?P<prefix>v?)(?P<major>\d+)(?:\.(?P<minor>\d+))?(?:\.(?P<patch>\d+))?$"
 )
@@ -165,7 +168,33 @@ class Report:
     errors: list[str]
 
 
-def pin_line(line: str, where: str, tags: Tags, report: Report, *, check: bool) -> str:
+def locked_in(path: Path) -> frozenset[str]:
+    """The actions the lock file beside a workflow holds for it, as owner/repo@ref.
+
+    `gh actions-lock` writes the file, always in the same form: a line for the workflow, and
+    under it a line `- 'owner/repo@ref'` for each action.
+    """
+    lock: Path = path.parent / "actions.lock"
+    found: set[str] = set()
+    inside = False
+    for line in lock.read_text("utf-8").splitlines() if lock.is_file() else []:
+        item: re.Match[str] | None = LOCKED.match(line)
+        if item is None:
+            inside = line.strip(" '\":") == f".github/workflows/{path.name}"
+        elif inside:
+            found.add(item["ref"].lower())
+    return frozenset(found)
+
+
+def pin_line(
+    line: str,
+    where: str,
+    tags: Tags,
+    report: Report,
+    *,
+    check: bool,
+    locked: frozenset[str] = frozenset(),
+) -> str:
     """The line with its action pinned; the line itself when there is nothing to do."""
     docker: re.Match[str] | None = DOCKER.match(line)
     if docker:
@@ -178,6 +207,10 @@ def pin_line(line: str, where: str, tags: Tags, report: Report, *, check: bool) 
     if match is None or match["target"].startswith(("./", "$/", "../")):
         return line
     target, ref, comment = match["target"], match["ref"], match["comment"]
+    repository: str = "/".join(target.split("/")[:2])
+    # a lock file holds no reusable workflow: that one still needs its commit
+    if f"{repository}@{ref}".lower() in locked and "/.github/" not in target:
+        return line
     if SHA.match(ref) and comment and VERSION_COMMENT.match(comment):
         return line
     if check:  # what is wrong shows on the line: no need to ask github.com
@@ -186,7 +219,6 @@ def pin_line(line: str, where: str, tags: Tags, report: Report, *, check: bool) 
             + (" (no version comment)" if SHA.match(ref) else "")
         )
         return line
-    repository: str = "/".join(target.split("/")[:2])
     try:
         if SHA.match(ref):
             tag: str | None = tags.name_of(repository=repository, sha=ref)
@@ -216,11 +248,13 @@ def pin_file(path: Path, tags: Tags, report: Report, *, check: bool) -> None:
     text: str = path.read_bytes().decode("utf-8")
     lines: list[str] = text.splitlines(keepends=True)
     changed: list[str] = []
+    locked: frozenset[str] = locked_in(path)
     for number, line in enumerate(lines, start=1):
         body: str = line.rstrip("\r\n")
         ending: str = line[len(body) :]
         changed.append(
-            pin_line(body, f"{path}:{number}", tags, report, check=check) + ending
+            pin_line(body, f"{path}:{number}", tags, report, check=check, locked=locked)
+            + ending
         )
     if not check and changed != lines:
         path.write_bytes("".join(changed).encode("utf-8"))

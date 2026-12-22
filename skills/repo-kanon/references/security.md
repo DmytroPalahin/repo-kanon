@@ -7,9 +7,10 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 ## SEC-01 · Every action is pinned to a full commit hash
 
 - **Level:** must · **Profile:** starter · **Applies:** the repository has workflows
-- **Why:** A tag can be moved by whoever controls the action's repository. A commit hash cannot be repointed without a SHA-1 collision.
-- **Check:** Every `uses:` outside the repository ends with `@` and 40 hexadecimal characters, followed by the version as a comment (`# v7.0.1`): `git grep -nE 'uses:\s*[^.$][^@]*@' .github | grep -vE '@[0-9a-f]{40}( |$)'` prints nothing (zizmor: `unpinned-uses`).
-- **Fix:** Write the workflow with version tags (`@v7`), then run `python3 scripts/pin_actions.py` in the repository: it reads the tags of each action from github.com and writes `@<commit> # vX.Y.Z`, with the newest tag of the major asked for. Never copy a commit hash from a template or from memory. By hand: `gh api repos/OWNER/ACTION/commits/vX.Y.Z --jq .sha`, and check that the commit belongs to the action's repository, not to a fork. Dependabot keeps the pins current afterwards.
+- **Why:** A tag can be moved by whoever controls the action's repository. A commit hash cannot be repointed without a SHA-1 collision. A lock file holds the same hash beside the workflow, and GitHub calls the hash in the workflow itself "no longer necessary" there.
+- **Check:** Every `uses:` outside the repository ends with `@` and 40 hexadecimal characters, followed by the version as a comment (`# v7.0.1`), or `.github/workflows/actions.lock` holds the action for that workflow (SEC-02). A lock file covers the steps of workflows only: a reusable workflow of another repository, and an action called by an `action.yml` of this one, need the hash all the same (zizmor: `unpinned-uses`).
+- **Fix:** Write the workflow with version tags (`@v7`), then run `python3 scripts/pin_actions.py` in the repository: it reads the tags of each action from github.com and writes `@<commit> # vX.Y.Z`, with the newest tag of the major asked for. Never copy a commit hash from a template or from memory. By hand: `gh api repos/OWNER/ACTION/commits/vX.Y.Z --jq .sha`, and check that the commit belongs to the action's repository, not to a fork. Dependabot keeps the pins current afterwards. The script leaves a locked action with its tag.
+- **Source:** [Workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles), [zizmor on lock files](https://docs.zizmor.sh/usage/#workflow-lockfiles)
 
 ## SEC-02 · The workflows are locked with `gh actions-lock`
 
@@ -17,7 +18,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Why:** A lock file also pins the actions that your actions call, and records the numeric identity of each source repository, so a renamed or recreated repository cannot take the name over. GitHub ranks it above SHA pinning since lock files became generally available (28 October 2026).
 - **Check:** `.github/workflows/actions.lock` exists and `gh actions-lock --verify-local` passes (offline: every dependency of every onboarded workflow is listed). In CI, `gh actions-lock --verify` also checks where each commit came from.
 - **Fix:** `gh extension install github/gh-actions-lock`, then `gh actions-lock` at the root, review and commit the file; never edit it by hand. Dependabot updates the matching entry in the pull request that bumps an action. Limits: reusable workflows of other repositories and `./` local actions are not locked (use `$/`), and container images are not covered (CI-14).
-- **Open:** whether the SHA pins of SEC-01 stay once the lock file exists. GitHub says they are no longer needed; zizmor and Scorecard still read the workflow files. To settle on a pilot repository before the first release of this skill.
+- **With SEC-01:** a locked workflow needs no hash of its own. zizmor reads the lock file since 1.32.0. Scorecard does not yet ([issue 5533](https://github.com/ossf/scorecard/issues/5533)): its check Pinned-Dependencies takes points from a locked workflow without hashes.
 
 ## SEC-03 · Dependabot updates every ecosystem, after a cooldown
 
