@@ -91,10 +91,10 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --profile core --github
 folder's path. Leave out `--github` when gh is missing, not signed in, or the repository is
 not on GitHub: the settings then show as `manual`. `--github` only reads (GET requests).
 
-Useful options: `--only ci,security` or `--only CI-11`, `--skip GH-13` (a rule the user
-declined, with the reason recorded in the Makefile), `--commits-since REV` (history before REV
-is accepted as it is), `--exclude 'skills/*/assets/*'` (templates whose links name files of
-another repository), `--json` for a program, `--fail-on must` for CI.
+Useful options: `--only ci,security` or `--only CI-11`, `--skip 'GH-13: reason'` (a rule the
+user declined: the report keeps it as skipped, with their reason), `--commits-since REV`
+(history before REV is accepted as it is), `--exclude 'skills/*/assets/*'` (templates whose
+links name files of another repository), `--json` for a program, `--fail-on must` for CI.
 
 Read the report like this:
 

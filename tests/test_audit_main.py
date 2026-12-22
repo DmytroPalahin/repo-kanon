@@ -210,29 +210,42 @@ def test_only_repeated_keeps_every_value(capsys, model_root):
     assert sorted(results) == ["DOC-06", "LAY-01", "LAY-02"]
 
 
-def test_skip_leaves_out_rules(capsys, model_root):
+def test_skip_keeps_the_rule_in_the_report_without_checking_it(capsys, model_root):
     results = results_of(
         capsys, str(model_root), "--only", "structure", "--skip", "lay-01, LAY-02"
     )
-    assert "LAY-01" not in results
-    assert "LAY-02" not in results
-    assert "LAY-03" in results
+    nothing = ("skip", "left out with --skip: no reason given")
+    assert results["LAY-01"] == results["LAY-02"] == nothing
+    assert results["LAY-03"][0] == "pass"
 
 
-def test_skip_repeated_keeps_every_value(capsys, model_root):
-    results = results_of(
-        capsys,
+def test_skip_shows_the_reason_and_may_be_repeated(capsys, model_root):
+    argv = (
         str(model_root),
         "--only",
         "structure",
         "--skip",
-        "LAY-01",
+        "LAY-01: a flat layout, by choice",
         "--skip",
         "LAY-02",
     )
-    assert "LAY-01" not in results
-    assert "LAY-02" not in results
-    assert "LAY-03" in results
+    results = results_of(capsys, *argv)
+    assert results["LAY-01"] == (
+        "skip",
+        "left out with --skip: a flat layout, by choice",
+    )
+    assert results["LAY-02"][1] == "left out with --skip: no reason given"
+    code, out, _ = run(capsys, *argv)
+    assert code == 0
+    assert "Left out with --skip: LAY-01, LAY-02." in out
+    assert "| - skip | left out with --skip: a flat layout, by choice |" in out
+
+
+def test_skip_does_not_bring_back_a_rule_that_only_leaves_out(capsys, model_root):
+    results = results_of(
+        capsys, str(model_root), "--only", "LAY-01", "--skip", "DOC-06: later"
+    )
+    assert list(results) == ["LAY-01"]
 
 
 @pytest.mark.parametrize(

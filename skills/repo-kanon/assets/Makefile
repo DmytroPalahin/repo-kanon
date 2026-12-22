@@ -18,7 +18,7 @@ RANGE  ?= origin/main..HEAD
 COVERAGE_ARGS ?=
 # audit: the profile of repo-kanon the repository follows, core or strict
 PROFILE ?= {{PROFILE}}
-# audit: more options, e.g. --github, or --skip GH-13 with the reason in a comment above
+# audit: more options, e.g. --github, or --skip 'GH-13: the reason, which the report shows'
 AUDIT_ARGS ?=
 # the repository on GitHub: github-settings, rulesets and rulesets-check talk to it
 REPO   ?= {{REPO}}
