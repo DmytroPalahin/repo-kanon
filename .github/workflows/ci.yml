@@ -97,8 +97,10 @@ jobs:
         # the python3 of the person who uses the skill, from 3.9, which macOS ships
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
-          # the python3 of macOS, where most people run the skill
-          - os: macos-latest
+          # the python3 of macOS, where most people run the skill. An Intel machine: the
+          # Arm ones of macos-latest are often all taken, and GitHub cancels a job that
+          # found none in 15 minutes, which turns the CI job below red
+          - os: macos-26-intel
             python: "3.9"
     env:
       UV_PYTHON: ${{ matrix.python }} # uv installs this Python and builds the environment with it
