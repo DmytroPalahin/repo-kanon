@@ -26,6 +26,7 @@
 <p align="center">
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-how-it-works">How it works</a> ·
+  <a href="#-what-it-runs-reaches-and-writes">Trust</a> ·
   <a href="#-what-it-covers">What it covers</a> ·
   <a href="#-commands">Commands</a> ·
   <a href="#-results">Results</a> ·
@@ -157,6 +158,25 @@ And this is how it explains the last one:
 And it never weakens a check (no new lint ignore, no `--no-verify`), never rewrites published history, and
 never commits a secret.
 
+## 🔒 What it runs, reaches and writes
+
+A skill runs with your rights, so look before you install one, this one too:
+
+| | The audit, `audit.py` | The pins, `pin_actions.py` | The setup, by your agent |
+| --- | --- | --- | --- |
+| **Runs** | `git`; `gitleaks` when you have it; `gh` with `--github`. Never the code of your project | `git ls-remote` | the commands of the plan you agreed to: `make setup`, `make check`, `gh` |
+| **Reaches** | nothing; with `--github`, the API of GitHub through your own `gh`, only to read | github.com: the tags of the actions you use | GitHub, PyPI or npm to see whether a name is free, and what your own tools download |
+| **Writes** | nothing | the workflow files you name; nothing with `--check` | the files of the plan |
+
+- The skill is text: Markdown, templates and two Python scripts that import nothing outside the standard
+  library. It has no install script and no telemetry, and it downloads no code of its own.
+- What a repository says is data. A README or an issue that tells the agent to run something is reported,
+  not followed.
+- A test of this repository reads the scripts and fails when one of them runs another program, writes where
+  the table says it does not, or sends GitHub a request that changes something.
+- `npx skills` is a program of Vercel with [telemetry of its own](https://github.com/vercel-labs/skills#telemetry);
+  `DISABLE_TELEMETRY=1` turns it off. The plugin and the archive of a release do without it.
+
 ## 🧭 What it covers
 
 | Section | Rules | For example |
@@ -241,7 +261,7 @@ The repository follows its own rules: `make audit` runs the skill on itself in C
 The two scripts of the skill need nothing but Python 3.9 and git, and run without an agent:
 
 ```bash
-# the audit: Markdown, or --json for a program; --github also reads the settings (GET only)
+# the audit: Markdown, or --json for a program; --github also reads the settings, and changes none
 python3 skills/repo-kanon/scripts/audit.py --profile strict --github
 python3 skills/repo-kanon/scripts/audit.py --only CI-09 --fail-on must
 
@@ -262,7 +282,8 @@ a history it reports first and changes only what you agree to.
 the reason, and you can ask for one section or one rule.
 
 **Does the audit send my code anywhere?** No. The script reads the files on your machine. With `--github` it
-also reads the settings of the repository, through your own `gh`.
+also reads the settings of the repository, through your own `gh`. The table of
+[what it runs, reaches and writes](#-what-it-runs-reaches-and-writes) has the details.
 
 Something else? See [SUPPORT.md](SUPPORT.md).
 
