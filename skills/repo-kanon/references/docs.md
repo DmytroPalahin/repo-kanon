@@ -20,7 +20,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## DOC-03 · CONTRIBUTING is the manual of the repository
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** Every rule the checks enforce needs a place where a person learns it before the check fails.
 - **Check:** `CONTRIBUTING.md`, in `.github/`, at the root or in `docs/`, covers: the setup of a development machine, the commands of the `Makefile`, the hooks, the path of a change (issue, branch, pull request), the commit convention, the branch and tag rules, the security settings, the dependencies and how they are updated, the changelog and how a release is made, and troubleshooting.
 - **Fix:** Write it from `assets/docs/CONTRIBUTING.md`; keep every command in a code block that can be pasted.
@@ -41,7 +41,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## DOC-06 · The changelog follows Keep a Changelog
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** The notes of a release are cut from it by a tool: a heading out of format gives an empty release.
 - **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI. A changelog with another name (`CHANGES.md`, `HISTORY.md`, `RELEASE-NOTES.md`) is read as well; when each package of a monorepo keeps its own, a person reads them.
 - **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference. Keep the name and the past entries of a changelog that exists: only new sections take the new form.

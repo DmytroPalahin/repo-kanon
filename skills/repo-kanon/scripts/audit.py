@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import datetime as dt
 import fnmatch
 import functools
@@ -48,11 +48,11 @@ VERSION = "0.1.3"
 
 # ID level profile title: the catalogue of references/*.md
 RULES_TABLE = """
-LAY-01 must core Each kind of file has one place
-LAY-02 must core `.gitignore` covers what must never be committed
+LAY-01 should/must core Each kind of file has one place
+LAY-02 should/must core `.gitignore` covers what must never be committed
 LAY-03 should core `.gitattributes` decides line endings and what is binary
 LAY-04 should core `.editorconfig` gives every editor the same rules
-LAY-05 must core The runtime and every dependency are pinned in files
+LAY-05 should/must core The runtime and every dependency are pinned in files
 LAY-06 must core No secret, no private data, no large binary is tracked
 LAY-07 should core Local configuration has a committed example
 LAY-08 should core `docs/ARCHITECTURE.md` describes the design
@@ -60,18 +60,18 @@ LAY-09 should strict A decision that shapes the project is recorded
 LAY-10 nice strict The layers of the code are checked by a test
 LAY-11 should strict Third-party folders are named the same way everywhere
 LAY-12 should core An agent finds the rules of the repository in `AGENTS.md`
-QA-01 must core One command per task, listed by `make help`
-QA-02 must core `make check` runs what CI runs
+QA-01 should/must core One command per task, listed by `make help`
+QA-02 should/must core `make check` runs what CI runs
 QA-03 should strict The maintenance commands are targets too
 QA-04 should strict A target named anywhere exists
-QA-05 must core pre-commit installs the hooks of a commit, of its message and of a push
-QA-06 must core The basic hooks read every file
-QA-07 must core A hook looks for secrets before a commit is made
+QA-05 should/must core pre-commit installs the hooks of a commit, of its message and of a push
+QA-06 should/must core The basic hooks read every file
+QA-07 should/must core A hook looks for secrets before a commit is made
 QA-08 should core Configuration files are checked against their schema
-QA-09 must core The workflows are linted like code
+QA-09 should/must core The workflows are linted like code
 QA-10 should core Shell scripts pass shellcheck
 QA-11 should core Markdown is linted with a committed configuration
-QA-12 must core Formatting, linting and types run from the locked versions
+QA-12 should/must core Formatting, linting and types run from the locked versions
 QA-13 should core The tests run before a push, not before every commit
 QA-14 should core No rule is switched off without its name and a reason
 TST-01 must core One command runs the whole test suite
@@ -88,10 +88,10 @@ TST-11 should strict Links between the documents are checked without the network
 TST-12 should strict The changelog and the commit validator have tests
 DOC-01 must core The README says what the project is and how to start
 DOC-02 must core A license file GitHub recognises
-DOC-03 must core CONTRIBUTING is the manual of the repository
+DOC-03 should/must core CONTRIBUTING is the manual of the repository
 DOC-04 must core SECURITY.md says how to report a weakness, and what protects the repository
 DOC-05 should core A code of conduct
-DOC-06 must core The changelog follows Keep a Changelog
+DOC-06 should/must core The changelog follows Keep a Changelog
 DOC-07 should core An issue starts from a form
 DOC-08 should strict Every issue says Problem, Proposal, Done when
 DOC-09 should core A pull request starts from a template
@@ -103,7 +103,7 @@ DOC-14 nice strict Translations of the README stay in step
 DOC-15 nice core The README shows the project before it explains it
 DOC-16 nice core SUPPORT.md says where to ask for help
 DOC-17 should core Each community file exists once
-FLOW-01 must core The default branch changes through pull requests only
+FLOW-01 should/must core The default branch changes through pull requests only
 FLOW-02 should strict Every change starts with an issue
 FLOW-03 should strict A branch is named `<type>/<what>`
 FLOW-04 should core Commit messages follow Conventional Commits
@@ -111,22 +111,22 @@ FLOW-05 should strict One emoji names the type of a commit
 FLOW-06 should strict Small commits, one topic each
 FLOW-07 should strict Commits and release tags are signed
 FLOW-08 should core A pull request closes its issue and carries its changelog line
-FLOW-09 must core A pull request merges when its checks are green on an up-to-date branch
+FLOW-09 should/must core A pull request merges when its checks are green on an up-to-date branch
 FLOW-10 should core Versions follow Semantic Versioning, from one place
 FLOW-11 should core A release is a pull request, then a tag on its merge commit
-FLOW-12 must core A release tag is never moved or deleted
-FLOW-13 must core An agent follows the same path, and asks before what cannot be undone
+FLOW-12 should/must core A release tag is never moved or deleted
+FLOW-13 should/must core An agent follows the same path, and asks before what cannot be undone
 FLOW-14 should core Every open issue has a label
 FLOW-15 nice strict An issue closes with every item of Done when ticked
 FLOW-16 should core No pull request waits more than a month
 CI-01 must core CI runs on every pull request and every push to the default branch
 CI-02 must core The token can do nothing unless a job asks
-CI-03 must core Every job has a time limit
-CI-04 must core Checkout does not keep the token on disk
+CI-03 should/must core Every job has a time limit
+CI-04 should/must core Checkout does not keep the token on disk
 CI-05 should core One last job gathers the result of all the others
 CI-06 should core A new push cancels the run it makes useless
-CI-07 must core The lint job runs every hook on every file, and checks the commits
-CI-08 must core Dependencies are installed from the lock file only
+CI-07 should/must core The lint job runs every hook on every file, and checks the commits
+CI-08 should/must core Dependencies are installed from the lock file only
 CI-09 must core No value from an event is pasted into a script
 CI-10 must core No privileged trigger runs code from a pull request
 CI-11 should core A release is built from a version tag, after CI passes, without a cache
@@ -149,10 +149,10 @@ GH-01 should core Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
 GH-03 should core The merge methods give the history the project wants
 GH-04 must core A ruleset kept in the repository protects the default branch
-GH-05 must core A ruleset protects the release tags
+GH-05 should/must core A ruleset protects the release tags
 GH-06 must core Secret scanning and push protection are on
 GH-07 must core Dependabot alerts and security updates are on
-GH-08 must core Private vulnerability reporting is on
+GH-08 should/must core Private vulnerability reporting is on
 GH-09 should core Code scanning analyses the code and the workflows
 GH-10 must core The default token of workflows is read-only and cannot approve
 GH-11 should core GitHub refuses an action that is not pinned
@@ -448,6 +448,11 @@ class Rule:
     level: str
     profile: str
     title: str
+    strict_level: str
+
+    def under(self, profile: str) -> Rule:
+        """The rule at the level it has in a profile: strict asks more of a style."""
+        return replace(self, level=self.strict_level) if profile == "strict" else self
 
     @property
     def prefix(self) -> str:
@@ -464,8 +469,18 @@ def load_rules() -> list[Rule]:
     """The catalogue, in the order of the references."""
     rules: list[Rule] = []
     for line in RULES_TABLE.strip().splitlines():
-        rule_id, level, profile, title = line.split(maxsplit=3)
-        rules.append(Rule(rule_id=rule_id, level=level, profile=profile, title=title))
+        rule_id, levels, profile, title = line.split(maxsplit=3)
+        # "should/must": should in core, must in strict
+        level, _, strict_level = levels.partition("/")
+        rules.append(
+            Rule(
+                rule_id=rule_id,
+                level=level,
+                profile=profile,
+                title=title,
+                strict_level=strict_level or level,
+            )
+        )
     return rules
 
 
@@ -5782,7 +5797,9 @@ def run_checks(
                 subprocess.SubprocessError,
             ) as error:
                 status, detail = manual(f"the check could not run: {error!r}")
-        results.append(Result(rule=rule, status=status, detail=detail))
+        results.append(
+            Result(rule=rule.under(repo.profile), status=status, detail=detail)
+        )
     return results
 
 

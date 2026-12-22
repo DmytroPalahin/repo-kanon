@@ -6,14 +6,14 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## LAY-01 · Each kind of file has one place
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** People and tools find things by convention: a linter told to read `src/` never sees code that lives elsewhere.
 - **Check:** `git ls-files | cut -d/ -f1 | sort | uniq -c` shows the source under `src/` (or the layout the language prescribes), the tests under `tests/`, the documents under `docs/`, helper scripts under `tools/` or `scripts/`, and only standard files at the root. A Go module keeps the code of its package at the root, and Cargo reads `build.rs` there: that is their layout.
 - **Fix:** Move the files with `git mv`, then update the paths in the build configuration, the workflows and the documents.
 
 ## LAY-02 · `.gitignore` covers what must never be committed
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** A secret, a virtual environment or a build output that is committed once stays in the history.
 - **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
 - **Fix:** Start from `assets/gitignore` and keep only the project block for local additions. Untrack a file that should be ignored with `git rm --cached <path>`.
@@ -34,7 +34,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## LAY-05 · The runtime and every dependency are pinned in files
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** A build that resolves versions when it runs gives a different result next month, and installs a compromised release the day it is published.
 - **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`).
 - **Fix:** Create the lock file with the package manager and commit it. Never edit it by hand.

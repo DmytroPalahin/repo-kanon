@@ -6,7 +6,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## FLOW-01 · The default branch changes through pull requests only
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** The checks run on a pull request; a direct push skips all of them.
 - **Check:** `gh api repos/$REPO/rules/branches/main --jq '.[].type'` lists `pull_request`, and `git log --first-parent --format=%s -20 origin/main` shows merges or squashed pull requests, not loose commits.
 - **Fix:** Apply the ruleset of the default branch (`github-settings.md`). A commit made on the default branch by mistake moves to a branch with `git switch -c <branch>`.
@@ -77,7 +77,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## FLOW-09 · A pull request merges when its checks are green on an up-to-date branch
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** The check then tested exactly what the merge gives.
 - **Check:** The ruleset requires the status check with `strict_required_status_checks_policy: true`, and merged branches are deleted (`delete_branch_on_merge`).
 - **Fix:** Bring a branch up to date with `gh pr update-branch`, wait for CI, then `gh pr merge --merge --delete-branch` (or `--squash`).
@@ -98,14 +98,14 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## FLOW-12 · A release tag is never moved or deleted
 
-- **Level:** must · **Profile:** core · **Applies:** the project makes releases
+- **Level:** should (must in strict) · **Profile:** core · **Applies:** the project makes releases
 - **Why:** Someone already downloaded what the tag named. A tag that moves makes every earlier download unverifiable.
 - **Check:** The ruleset of release tags is active (`github-settings.md`).
 - **Fix:** A release that went wrong is fixed by the next patch version.
 
 ## FLOW-13 · An agent follows the same path, and asks before what cannot be undone
 
-- **Level:** must · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** core
 - **Why:** An agent that pushes to the default branch or tags a release on its own removes the one review a solo project has: its owner.
 - **Check:** `AGENTS.md` says it: an agent opens the issue, works on a branch, opens the pull request and waits for CI. It merges only where the maintainer allowed it in that file. It never makes a release, moves a tag, changes a setting or a ruleset on GitHub, or bypasses a check without being asked in the conversation.
 - **Fix:** Write these lines into `AGENTS.md` from `assets/AGENTS.md`.
