@@ -1,16 +1,21 @@
-"""Audit a repository against the rules of repo-kanon. It reads, and changes nothing.
+"""Audit a repository against the rules of repo-kanon. It reads, and writes only its baseline.
 
     python3 audit.py [PATH] [--profile starter|core|strict] [--github [OWNER/REPO]]
                      [--only SECTIONS,RULES] [--skip RULES] [--exclude GLOBS]
                      [--commits-since REV] [--json] [--fail-on none|must|should|nice]
+                     [--write-baseline]
 
 It reads the files of the repository, its Git history and, with --github, the settings of the
 repository through `gh api` (GET requests and one GraphQL query). Each rule gets a status:
 
     pass    the repository follows the rule
     fail    it does not, and the detail says what is missing
+    known   it does not, and the baseline of .kanon.toml accepts that for now
     skip    the rule does not apply here, and the detail says why
     manual  a person has to look: a judgement, or a setting of GitHub read without --github
+
+The file .kanon.toml of the repository holds its profile, the files and the rules left out, and
+the baseline, which --write-baseline writes: the only file this script ever writes.
 
 The rules are described in references/*.md of the repo-kanon skill, under the same ids.
 Copied from repo-kanon into a project as tools/kanon_audit.py, it runs in CI with
@@ -186,10 +191,11 @@ SECTIONS: dict[str, tuple[str, str]] = {
 }
 LEVELS = ("must", "should", "nice")
 PROFILES = ("starter", "core", "strict")  # each holds the rules of the one before
-PASS, FAIL, SKIP, MANUAL = "pass", "fail", "skip", "manual"
+PASS, FAIL, KNOWN, SKIP, MANUAL = "pass", "fail", "known", "skip", "manual"
 MARKS: dict[str, str] = {
     PASS: "✓ pass",
     FAIL: "✗ fail",
+    KNOWN: "• known",
     SKIP: "- skip",
     MANUAL: "? manual",
 }
@@ -903,8 +909,12 @@ TOML_KEY = re.compile(r"""^([A-Za-z0-9_."' -]+?)\s*=\s*(.*)$""")
 def toml_uncomment(line: str) -> str:
     """A line of TOML without its comment."""
     quote: str = ""
+    escaped: bool = False
     for index, char in enumerate(line):
-        if quote:
+        if escaped:
+            escaped = False
+        elif quote:
+            escaped = char == "\\" and quote == '"'
             quote = "" if char == quote else quote
         elif char in "\"'":
             quote = char
@@ -922,7 +932,10 @@ def toml_value(text: str) -> object:
             for first, second in re.findall(r'"([^"]*)"|\'([^\']*)\'', value)
         ]
     if value[:1] in {'"', "'"}:
-        return value[1:-1] if len(value) > 1 else ""
+        try:
+            return json.loads(value)  # the escapes of "a \"b\"" are those of JSON
+        except ValueError:
+            return value[1:-1] if len(value) > 1 else ""
     if value in {"true", "false"}:
         return value == "true"
     return int(value) if re.fullmatch(pattern=r"[-+]?\d+", string=value) else value
@@ -944,7 +957,11 @@ def toml_fallback(text: str) -> dict[str, object]:
             table = toml_path(root=root, dotted=header[1])
         elif match := TOML_KEY.match(line):
             value: str = match[2]
-            while value.count("[") > value.count("]") and index < len(lines):
+            while (
+                value[:1] in {"[", "{"}
+                and value.count("[") > value.count("]")
+                and index < len(lines)
+            ):
                 value += " " + lines[index]
                 index += 1
             keys: list[str] = [key.strip().strip("\"'") for key in match[1].split(".")]
@@ -1566,6 +1583,7 @@ class Repo:
         self.github: GitHub | None = github
         self.since: str | None = since
         self.exclude: tuple[str, ...] = exclude
+        self.baseline: dict[str, int] = {}  # of .kanon.toml: {rule: problems accepted}
         self._texts: dict[str, str] = {}
         self._yaml: dict[str, object] = {}
         # files that exist but cannot be read: the rules that read them are unreliable
@@ -6074,13 +6092,158 @@ def selected(rule: Rule, only: list[str], profile: str) -> bool:
     return not only or bool(keys & set(only))
 
 
-LEFT_OUT = "left out with --skip"
+LEFT_OUT = "left out"
+
+
+# --------------------------------------------------------------------------- .kanon.toml
+
+CONFIG = ".kanon.toml"
+BASELINE_NOTE = """\
+# The findings accepted for now, and how many problems each rule had. One of them fails again
+# when it finds more. Written by --write-baseline.
+"""
+
+
+@dataclass(frozen=True)
+class Config:
+    """What .kanon.toml says about how to audit its repository."""
+
+    profile: str | None = None
+    exclude: tuple[str, ...] = ()
+    skip: dict[str, str] = field(default_factory=dict)
+    baseline: dict[str, int] = field(default_factory=dict)
+
+
+def read_config(text: str) -> Config:
+    """The settings of .kanon.toml. ValueError names everything that is wrong in it."""
+    data: dict[str, object] = parse_toml(text=text)
+    errors: list[str] = [
+        f"unknown key {key}: it holds profile, exclude, skip and baseline"
+        for key in sorted(set(data) - {"profile", "exclude", "skip", "baseline"})
+    ]
+    profile: object = data.get("profile")
+    if profile is not None and profile not in PROFILES:
+        errors.append(f"profile is one of {', '.join(PROFILES)}, not {profile!r}")
+    exclude: object = data.get("exclude", [])
+    globs: list[str] = [item for item in as_list(exclude) if isinstance(item, str)]
+    if not isinstance(exclude, list) or len(globs) != len(exclude):
+        errors.append('exclude is a list of globs: ["docs/*"]')
+    ids: set[str] = {rule.rule_id for rule in RULES}
+    for name in ("skip", "baseline"):
+        if not isinstance(data.get(name, {}), dict):
+            errors.append(f"{name} is a table: [{name}]")
+        errors += [
+            f"unknown rule {key} in [{name}]"
+            for key in as_dict(data.get(name))
+            if key not in ids
+        ]
+    skip: dict[str, object] = as_dict(data.get("skip"))
+    errors += [
+        f'{key} in [skip] needs its reason: {key} = "why"'
+        for key, reason in skip.items()
+        if not isinstance(reason, str) or not reason.strip()
+    ]
+    baseline: dict[str, int] = {}
+    for key, number in as_dict(data.get("baseline")).items():
+        if isinstance(number, int) and not isinstance(number, bool) and number > 0:
+            baseline[key] = number
+        else:
+            errors.append(f"{key} in [baseline] is a number of problems, 1 or more")
+    if errors:
+        raise ValueError("; ".join(errors))
+    return Config(
+        profile=str(profile) if profile else None,
+        exclude=tuple(globs),
+        skip={key.lower(): str(reason).strip() for key, reason in skip.items()},
+        baseline=baseline,
+    )
+
+
+def problems_in(detail: str) -> int:
+    """How many problems the detail of a failure names, those of "and 4 more" included."""
+    hidden: list[str] = re.findall(r"; and (\d+) more\b", detail)
+    return 1 + detail.count("; ") + sum(int(number) - 1 for number in hidden)
+
+
+def with_baseline(results: list[Result], baseline: dict[str, int]) -> list[Result]:
+    """The results, where a failure the baseline accepts is known and no longer fails."""
+    found: list[Result] = []
+    for result in results:
+        accepted: int = baseline.get(result.rule.rule_id, 0)
+        if result.status != FAIL or not accepted:
+            found.append(result)
+        elif problems_in(result.detail) <= accepted:
+            found.append(replace(result, status=KNOWN))
+        else:
+            detail: str = f"more than the {accepted} of the baseline: {result.detail}"
+            found.append(replace(result, detail=detail))
+    return found
+
+
+def new_baseline(results: list[Result], old: dict[str, int]) -> dict[str, int]:
+    """The failures of this run; a rule it did not judge keeps what the baseline says."""
+    judged: set[str] = {
+        result.rule.rule_id for result in results if result.status != MANUAL
+    }
+    counted: dict[str, int] = {
+        result.rule.rule_id: problems_in(result.detail)
+        for result in results
+        if result.status == FAIL
+    }
+    return {
+        rule.rule_id: counted.get(rule.rule_id, old.get(rule.rule_id, 0))
+        for rule in RULES
+        if rule.rule_id in counted
+        or (rule.rule_id in old and rule.rule_id not in judged)
+    }
+
+
+def without_baseline(text: str) -> str:
+    """A .kanon.toml without its table [baseline]; the comments of the next table stay."""
+    kept: list[str] = []
+    table: list[str] | None = None
+    for line in text.splitlines(keepends=True):
+        if line.lstrip().startswith("["):
+            keys: list[int] = [
+                number for number, row in enumerate(table or []) if TOML_KEY.match(row)
+            ]
+            if table and keys:
+                kept += table[keys[-1] + 1 :]
+            table = [] if re.match(r"\s*\[\s*baseline\s*\]", line) else None
+        if table is None:
+            kept.append(line)
+        else:
+            table.append(line)
+    return "".join(kept)
+
+
+def write_baseline(root: Path, profile: str, baseline: dict[str, int]) -> None:
+    """Replace the table [baseline] of .kanon.toml, and leave the rest of the file as it is."""
+    path: Path = root / CONFIG
+    if path.is_symlink():
+        raise ValueError("it is a symbolic link, and is not written")
+    text: str = (
+        path.read_text(encoding="utf-8")
+        if path.is_file()
+        else f'# How repo-kanon audits this repository.\nprofile = "{profile}"\n'
+    )
+    before: Config = read_config(text=text)
+    kept: str = without_baseline(text=text).rstrip("\n")
+    if baseline:
+        rows: str = "".join(f"{key} = {number}\n" for key, number in baseline.items())
+        kept += f"\n\n[baseline]\n{BASELINE_NOTE}{rows}"
+    text = kept.lstrip("\n").rstrip("\n") + "\n"
+    if read_config(text=text) != replace(before, baseline=baseline):
+        raise ValueError(
+            "its [baseline] is not a plain table: remove it, and run again"
+        )
+    path.write_text(text, encoding="utf-8")
 
 
 def run_checks(
     repo: Repo, rules: list[Rule], left_out: dict[str, str] | None = None
 ) -> list[Result]:
-    """Every selected rule, checked; one left out with --skip stays in the report, and says why."""
+    """Every selected rule, checked; one that is left out stays in the report, and says why."""
     results: list[Result] = []
     for rule in rules:
         function: CheckFn | None = CHECKS.get(rule.rule_id)
@@ -6115,7 +6278,7 @@ def counts(results: list[Result]) -> dict[str, int]:
     """How many rules have each status."""
     return {
         status: sum(result.status == status for result in results)
-        for status in (FAIL, PASS, MANUAL, SKIP)
+        for status in (FAIL, KNOWN, PASS, MANUAL, SKIP)
     }
 
 
@@ -6165,7 +6328,11 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
         "",
         f"Profile **{repo.profile}**, {source}, audit {VERSION}.",
         "",
-        " · ".join(f"{MARKS[status]} {count}" for status, count in totals.items()),
+        " · ".join(
+            f"{MARKS[status]} {count}"
+            for status, count in totals.items()
+            if count or status != KNOWN
+        ),
     ]
     if beyond(repo.profile):
         lines += ["", f"Not checked: {beyond(repo.profile)} (--profile)."]
@@ -6179,7 +6346,17 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
         result.rule.rule_id for result in results if result.detail.startswith(LEFT_OUT)
     ]
     if left_out:
-        lines += ["", f"Left out with --skip: {', '.join(left_out)}."]
+        lines += ["", f"Left out: {', '.join(left_out)}."]
+    solved: list[str] = [
+        result.rule.rule_id
+        for result in results
+        if result.status == PASS and result.rule.rule_id in repo.baseline
+    ]
+    if solved and not repo.since:
+        lines += [
+            "",
+            f"In the baseline, but solved: {', '.join(solved)} (--write-baseline drops them).",
+        ]
     if repo.unreadable:
         lines += ["", "## Files the audit could not read", ""]
         lines += [
@@ -6253,7 +6430,8 @@ def json_report(repo: Repo, results: list[Result]) -> str:
 def arguments(argv: list[str] | None) -> argparse.Namespace:
     """The command line."""
     parser = argparse.ArgumentParser(
-        description="Audit a repository against the rules of repo-kanon. It changes nothing."
+        description="Audit a repository against the rules of repo-kanon. It changes nothing "
+        f"but, with --write-baseline, {CONFIG}, whose settings the options override."
     )
     parser.add_argument(
         "path",
@@ -6310,6 +6488,12 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         default="none",
         help="levels whose failure exits with 1: none, must, must,should",
     )
+    parser.add_argument(
+        "--write-baseline",
+        action="store_true",
+        help=f"accept the failures of this run for now: write them to {CONFIG}, where they no "
+        "longer fail until a rule finds more problems than it has today",
+    )
     return parser.parse_args(argv)
 
 
@@ -6348,10 +6532,17 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             github = GitHub(name=name, root=root)
-    exclude: tuple[str, ...] = tuple(
+    try:
+        path: Path = root / CONFIG
+        text: str = path.read_text(encoding="utf-8") if path.is_file() else ""
+        config: Config = read_config(text=text)
+    except (OSError, ValueError) as error:
+        sys.stderr.write(f"error: {CONFIG}: {error}\n")
+        return 2
+    exclude: tuple[str, ...] = config.exclude + tuple(
         item.strip() for item in ",".join(options.exclude).split(",") if item.strip()
     )
-    profile: str = options.profile or "core"
+    profile: str = options.profile or config.profile or "core"
     repo = Repo(
         root=root,
         profile=profile,
@@ -6359,12 +6550,13 @@ def main(argv: list[str] | None = None) -> int:
         since=options.commits_since,
         exclude=exclude,
     )
+    repo.baseline = config.baseline
     only: list[str] = [
         item.strip().lower()
         for item in ",".join(options.only).split(",")
         if item.strip()
     ]
-    skip: dict[str, str] = skip_reasons(values=options.skip)
+    skip: dict[str, str] = {**config.skip, **skip_reasons(values=options.skip)}
     levels: set[str] = {level.strip() for level in options.fail_on.split(",")} - {
         "none",
         "",
@@ -6412,8 +6604,18 @@ def main(argv: list[str] | None = None) -> int:
                 f"checked: add --profile {larger}\n"
             )
     # the size of the project says something only when nobody chose a profile
-    hint: str = "" if options.profile or only else starter_fits(repo=repo)
+    chosen: bool = bool(options.profile or config.profile or only)
+    hint: str = "" if chosen else starter_fits(repo=repo)
     results: list[Result] = run_checks(repo=repo, rules=rules, left_out=skip)
+    if options.write_baseline:
+        repo.baseline = new_baseline(results=results, old=config.baseline)
+        try:
+            write_baseline(root=root, profile=profile, baseline=repo.baseline)
+        except (OSError, ValueError) as error:
+            sys.stderr.write(f"error: {CONFIG}: {error}\n")
+            return 2
+        sys.stderr.write(f"{CONFIG}: a baseline of {len(repo.baseline)} rule(s)\n")
+    results = with_baseline(results=results, baseline=repo.baseline)
     report: str = (
         json_report(repo=repo, results=results)
         if options.json
