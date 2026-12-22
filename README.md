@@ -16,11 +16,11 @@
   <a href="https://github.com/DmytroPalahin/repo-kanon/attestations"><img src="https://img.shields.io/badge/provenance-attested-brightgreen" alt="Build provenance: attested"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/DmytroPalahin/repo-kanon" alt="License: MIT"></a>
   <br>
-  <a href="#-what-it-covers"><img src="https://img.shields.io/badge/rules-117-f2b632?labelColor=0b1020" alt="117 rules"></a>
-  <a href="#-quick-start"><img src="https://img.shields.io/badge/Claude%20Code-plugin-f2b632?logo=claude&labelColor=0b1020" alt="Claude Code plugin"></a>
-  <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-open%20format-f2b632?labelColor=0b1020" alt="Agent Skills, the open format"></a>
-  <a href="#-the-scripts-on-their-own"><img src="https://img.shields.io/badge/python-3.9%2B%2C%20no%20dependencies-f2b632?logo=python&logoColor=white&labelColor=0b1020" alt="Python 3.9 or newer, no dependencies"></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-f2b632?labelColor=0b1020" alt="Pull requests welcome"></a>
+  <a href="#-what-it-covers"><img src="https://img.shields.io/badge/rules-117-f2b632?labelColor=2c3a5c" alt="117 rules"></a>
+  <a href="#-quick-start"><img src="https://img.shields.io/badge/Claude%20Code-plugin-f2b632?logo=claude&labelColor=2c3a5c" alt="Claude Code plugin"></a>
+  <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-open%20format-f2b632?labelColor=2c3a5c" alt="Agent Skills, the open format"></a>
+  <a href="#-the-scripts-on-their-own"><img src="https://img.shields.io/badge/python-3.9%2B%2C%20no%20dependencies-f2b632?logo=python&logoColor=white&labelColor=2c3a5c" alt="Python 3.9 or newer, no dependencies"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-f2b632?labelColor=2c3a5c" alt="Pull requests welcome"></a>
 </p>
 
 <p align="center">
