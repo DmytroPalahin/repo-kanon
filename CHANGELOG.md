@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Fixed
 
 - CI on main no longer turns red when GitHub has no Arm machine of macOS free: the test of
@@ -46,5 +48,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   request, no open security alert; and the guide `references/presentation.md`, with a template
   of `SUPPORT.md`.
 
-[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/DmytroPalahin/repo-kanon/releases/tag/v0.1.0
