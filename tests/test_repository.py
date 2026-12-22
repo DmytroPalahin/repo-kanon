@@ -7,6 +7,7 @@ placeholder SKILL.md does not explain, a copy of a tool that is no longer a copy
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 from pathlib import Path
@@ -250,3 +251,95 @@ def test_each_eval_case_has_a_prompt_graders_and_a_project(case):
         assert statement.strip()
     assert any((case / "files").iterdir())
     assert os.access(case / "place-files.sh", os.X_OK)
+
+
+# ---- the promises of the README about the scripts ----
+
+WRITES = {
+    "write_text",
+    "write_bytes",
+    "unlink",
+    "mkdir",
+    "rename",
+    "rmdir",
+    "touch",
+    "symlink_to",
+}
+NETWORK = {"socket", "http", "urllib.request", "ftplib", "smtplib", "ssl"}
+
+
+def calls_of(script: str) -> tuple[ast.Module, list[ast.Call]]:
+    """The tree of a script of the skill and every call in it."""
+    text = (SKILL / "scripts" / script).read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    return tree, [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+
+
+def called_name(call: ast.Call) -> str:
+    """The name after the last dot: subprocess.run gives run."""
+    return getattr(call.func, "attr", getattr(call.func, "id", ""))
+
+
+def constants(call: ast.Call) -> list[object]:
+    """The arguments of a call that are written out."""
+    return [arg.value for arg in call.args if isinstance(arg, ast.Constant)]
+
+
+@pytest.mark.parametrize(
+    ("script", "programs", "writes"),
+    [
+        ("audit.py", {"git", "gh", "gitleaks"}, set()),
+        ("pin_actions.py", {"git"}, {"write_bytes"}),
+    ],
+)
+def test_a_script_runs_and_writes_what_the_readme_says(script, programs, writes):
+    tree, calls = calls_of(script)
+    # every program is looked up with shutil.which, and started without a shell
+    assert {
+        name
+        for call in calls
+        if called_name(call) == "which"
+        for name in constants(call)
+    } == programs
+    for call in calls:
+        owner = getattr(getattr(call.func, "value", None), "id", "")
+        if owner == "subprocess":
+            assert called_name(call) == "run"
+            assert "shell" not in {keyword.arg for keyword in call.keywords}
+            program = call.args[0]
+            assert isinstance(program, ast.List)
+            assert not isinstance(program.elts[0], ast.Constant)
+        assert owner != "os" or called_name(call) not in {"system", "popen", "execv"}
+        assert called_name(call) not in {"eval", "exec", "Popen"}
+    assert {called_name(call) for call in calls} & WRITES == writes
+    for call in calls:
+        if called_name(call) == "open":
+            assert constants(call) == ["rb"]
+    imported = {
+        name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for name in [getattr(node, "module", None), *(item.name for item in node.names)]
+        if name
+    }
+    assert not imported & NETWORK
+
+
+def test_the_audit_only_reads_github():
+    _, calls = calls_of("audit.py")
+    asked = [
+        constants(call)
+        for call in calls
+        if called_name(call) == "run"
+        and getattr(getattr(call.func, "value", None), "id", "") != "subprocess"
+    ]
+    assert len(asked) >= 5
+    for words in asked:
+        assert (
+            words[:3] == ["api", "--method", "GET"]
+            or words[:2] == ["api", "graphql"]
+            or words[:2] == ["pr", "list"]
+            or words[:1] == ["list"]
+        ), words
+    text = (SKILL / "scripts" / "audit.py").read_text(encoding="utf-8")
+    assert not re.search(r"\bmutation\b\s*[({]", text)
