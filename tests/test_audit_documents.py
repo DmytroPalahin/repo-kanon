@@ -64,7 +64,7 @@ def test_doc_05_finds_the_code_of_conduct_whatever_its_case_and_place(
 
 def test_doc_04_reads_a_security_policy_in_lower_case(make_repo, outcome):
     root = make_repo({".github/security.md": "# Security\n\nMail us.\n"})
-    status, detail = outcome(root, "DOC-04")
+    status, detail = outcome(root, "DOC-04", profile="strict")
     assert status == "fail"
     assert detail.startswith("does not give the scope")
 
@@ -222,3 +222,73 @@ def test_doc_06_leaves_other_forms_to_a_person(make_repo, outcome):
 )
 def test_released_versions_reads_the_usual_headings(text, versions):
     assert audit.released_versions(text) == versions
+
+
+# --------------------------------------------------------------------------- what core asks for
+
+
+@pytest.mark.parametrize(
+    ("text", "status"),
+    [
+        ("Write to security@demo.test.\n", "pass"),
+        ("Contact the maintainer by email.\n", "pass"),
+        ("https://github.com/owner/demo/security/advisories/new\n", "pass"),
+        ("https://hackerone.com/demo\n", "pass"),
+        ("We take security seriously. Open an issue.\n", "fail"),
+    ],
+)
+def test_doc_04_asks_in_core_for_a_private_way_to_report(
+    make_repo, outcome, text, status
+):
+    root = make_repo({"SECURITY.md": f"# Security\n\n{text}"})
+    result, detail = outcome(root, "DOC-04")
+    assert result == status
+    if status == "fail":
+        assert detail == "does not give a private way to report"
+    assert "the supported versions" in outcome(root, "DOC-04", profile="strict")[1]
+
+
+@pytest.mark.parametrize(
+    ("readme", "expected"),
+    [
+        ("# demo\n\nOne thing.\n\n```bash\npip install demo\n```\n", "pass"),
+        ("# demo\n\n## Usage\n\nCall it.\n", "pass"),
+        ("# demo\n\nOne thing.\n", "fail"),
+    ],
+)
+def test_doc_01_asks_in_core_for_a_title_and_a_start(
+    make_repo, outcome, readme, expected
+):
+    command = '[project]\nname = "demo"\n[project.scripts]\ndemo = "demo:main"\n'
+    root = make_repo({"README.md": readme, "pyproject.toml": command})
+    status, detail = outcome(root, "DOC-01")
+    assert status == expected
+    if status == "fail":
+        assert detail == "no quick start"
+    assert "does not name the license" in outcome(root, "DOC-01", profile="strict")[1]
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        pytest.param({}, ("pass", ""), id="the language"),
+        pytest.param(
+            {".env.example": "KEY=\n"},
+            ("fail", "nothing for secrets (.env)"),
+            id="an example of .env",
+        ),
+        pytest.param(
+            {"requirements.txt": "python-dotenv\n"},
+            ("fail", "nothing for secrets (.env)"),
+            id="a library that reads .env",
+        ),
+    ],
+)
+def test_lay_02_asks_in_core_for_what_the_project_makes(
+    make_repo, outcome, files, expected
+):
+    root = make_repo({".gitignore": "__pycache__/\n", "requirements.txt": "", **files})
+    assert outcome(root, "LAY-02") == expected
+    detail = outcome(root, "LAY-02", profile="strict")[1]
+    assert "the operating system" in detail
+    assert "the editors" in detail

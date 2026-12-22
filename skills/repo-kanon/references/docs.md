@@ -8,7 +8,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter
 - **Why:** A visitor decides in ten seconds; the README is the only page most of them read.
-- **Check:** `README.md` has, in this order: the name and one sentence on what the project does, why it exists, a quick start that works when pasted, how to configure it, where the other documents are, and the license. Every badge links to what it claims. A repository that is read rather than run (a cheat sheet, a profile) needs no quick start, and no configuration part when it reads no setting.
+- **Check:** `README.md` has, in this order: the name and one sentence on what the project does, why it exists, a quick start that works when pasted, how to configure it, where the other documents are, and the license. In `core` a title and a start are enough: a section, or a block of code to copy. Every badge links to what it claims. A repository that is read rather than run (a cheat sheet, a profile) needs no quick start, and no configuration part when it reads no setting.
 - **Fix:** Write it from `assets/docs/README.md`. Run the quick start in a fresh clone before committing it.
 
 ## DOC-02 · A license file GitHub recognises
@@ -29,7 +29,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter
 - **Why:** A researcher who finds no private channel opens a public issue, or says nothing.
-- **Check:** `SECURITY.md`, of this repository or lent by the repository `.github` of its owner, has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected.
+- **Check:** `SECURITY.md`, of this repository or lent by the repository `.github` of its owner, has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected. In `core` the private way to report is enough: a link, an address or a program such as HackerOne.
 - **Fix:** Write it from `assets/docs/SECURITY.md`, and turn on private vulnerability reporting (`github-settings.md`).
 
 ## DOC-05 · A code of conduct

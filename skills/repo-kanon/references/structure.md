@@ -15,7 +15,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** starter
 - **Why:** A secret, a virtual environment or a build output that is committed once stays in the history.
-- **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
+- **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). In `core` the language is enough, and `.env` when the project has such a file or a library that reads one: the rest may live in the global ignore file of each person. `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
 - **Fix:** Start from `assets/gitignore` and keep only the project block for local additions. Untrack a file that should be ignored with `git rm --cached <path>`.
 
 ## LAY-03 · `.gitattributes` decides line endings and what is binary
