@@ -541,11 +541,15 @@ RULES: list[Rule] = load_rules()
 CHECKS: dict[str, CheckFn] = {}
 
 
-def check(rule_id: str) -> Callable[[CheckFn], CheckFn]:
-    """Register the function that checks a rule."""
+def check(rule_id: str, *, workflows: bool = False) -> Callable[[CheckFn], CheckFn]:
+    """Register the function that checks a rule, which may apply only to a repository with workflows."""
 
     def register(function: CheckFn) -> CheckFn:
-        CHECKS[rule_id] = function
+        CHECKS[rule_id] = lambda repo: (
+            skipped("no workflow")
+            if workflows and not repo.workflow_files
+            else function(repo)
+        )
         return function
 
     return register
@@ -630,9 +634,9 @@ def listing(items: list[str]) -> str:
     return f"{shown}; and {rest} more" if rest > 0 else shown
 
 
-def verdict(problems: list[str], success: str = "") -> Outcome:
-    """Failed with the problems, or passed."""
-    return failed(listing(problems)) if problems else passed(success)
+def verdict(problems: list[str], success: str = "", about: str = "") -> Outcome:
+    """Failed with the problems, after a word about them, or passed."""
+    return failed(about + listing(problems)) if problems else passed(success)
 
 
 # ---- YAML
@@ -2024,17 +2028,21 @@ class Repo:
     @functools.cached_property
     def commands(self) -> list[Command]:
         """The commands of the project: Makefile, package.json, just, Task, tox, nox, scripts/, hooks."""
-        word = r"\b(?:{0})\b[^\n;|&]*?\s{1}(?![\w:-])"
-        found: list[Command] = [
-            Command(
-                "make",
-                name,
-                f"make {name}",
-                word.format("g?make", re.escape(name)),
-                "\n".join(target.recipe),
-            )
-            for name, target in self.makefile.targets.items()
-        ]
+        found: list[Command] = []
+
+        def add(runner: str, call: str, tool: str, bodies: dict[str, object]) -> None:
+            for name, body in bodies.items():
+                words = rf"\b(?:{tool})\b[^\n;|&]*?\s{re.escape(name)}(?![\w:-])"
+                text: str = body if isinstance(body, str) else json.dumps(body)
+                found.append(Command(runner, name, f"{call} {name}", words, text))
+
+        targets: dict[str, MakeTarget] = self.makefile.targets
+        add(
+            "make",
+            "make",
+            "g?make",
+            {k: "\n".join(v.recipe) for k, v in targets.items()},
+        )
         manager: str = text_of(self.package_json.get("packageManager")).split("@")[0]
         for lock, tool in (
             ("pnpm-lock.yaml", "pnpm"),
@@ -2043,40 +2051,14 @@ class Repo:
         ):
             manager = manager or (tool if lock in self.file_set else "")
         manager = manager or "npm"
-        found += [
-            Command(
-                "package.json",
-                name,
-                f"{manager} run {name}",
-                word.format(f"{NODE_RUNNERS}|{re.escape(manager)}", re.escape(name)),
-                text_of(body),
-            )
-            for name, body in as_dict(self.package_json.get("scripts")).items()
-        ]
+        scripts: dict[str, object] = as_dict(self.package_json.get("scripts"))
+        runners: str = f"{NODE_RUNNERS}|{re.escape(manager)}"
+        add("package.json", f"{manager} run", runners, scripts)
         just: str = self.read(self.has("justfile", "Justfile", ".justfile"))
-        found += [
-            Command(
-                "just",
-                name,
-                f"just {name}",
-                word.format("just", re.escape(name)),
-                body,
-            )
-            for name, body in just_recipes(just).items()
-        ]
+        add("just", "just", "just", {**just_recipes(just)})
         tasks: str | None = self.has("Taskfile.yml", "Taskfile.yaml")
-        found += [
-            Command(
-                "Taskfile",
-                name,
-                f"task {name}",
-                word.format("task", re.escape(name)),
-                json.dumps(body),
-            )
-            for name, body in as_dict(
-                as_dict(self.yaml(tasks) if tasks else None).get("tasks")
-            ).items()
-        ]
+        listed: object = as_dict(self.yaml(tasks) if tasks else None).get("tasks")
+        add("Taskfile", "task", "task", as_dict(listed))
         tox: str = self.read(self.has("tox.ini", "tox.toml")) + (
             json.dumps(dig(self.pyproject, "tool", "tox") or "").strip('"')
         )
@@ -3223,11 +3205,9 @@ def check_qa_08(repo: Repo) -> Outcome:
     return verdict([f"no hook {', '.join(missing)}"] if missing else [])
 
 
-@check("QA-09")
+@check("QA-09", workflows=True)
 def check_qa_09(repo: Repo) -> Outcome:
     """actionlint and zizmor read the workflows."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     problems: list[str] = []
     if not repo.runs("actionlint", "actionlint-docker", "actionlint-system"):
         problems.append("no actionlint hook")
@@ -4166,7 +4146,7 @@ def check_doc_13(repo: Repo) -> Outcome:
         for number, _, heading in headings(repo.read(name))
         if VARIATION in heading
     ]
-    return verdict([f"U+FE0F in the headings of {listing(found)}"] if found else [])
+    return verdict(found, about="U+FE0F in the headings of ")
 
 
 @check("DOC-14")
@@ -4281,7 +4261,7 @@ def check_doc_17(repo: Repo) -> Outcome:
     twice: list[str] = [
         " and ".join(sorted(paths)) for paths in places.values() if len(paths) > 1
     ]
-    return verdict([f"more than one copy: {listing(twice)}"] if twice else [])
+    return verdict(twice, about="more than one copy: ")
 
 
 # ---- workflow
@@ -4355,8 +4335,9 @@ def check_flow_02(repo: Repo) -> Outcome:
         if not as_list(pull.get("closingIssuesReferences"))
     ]
     return verdict(
-        [f"pull requests that close no issue: {listing(orphans)}"] if orphans else [],
+        orphans,
         f"{len(pulls)} pull requests read",
+        about="pull requests that close no issue: ",
     )
 
 
@@ -4379,8 +4360,7 @@ def check_flow_03(repo: Repo) -> Outcome:
         return manual("no merged pull request to read")
     wrong: list[str] = [name for name in branches if not BRANCH_NAME.match(name)]
     return verdict(
-        [f"branches not named <type>/<what>: {listing(wrong)}"] if wrong else [],
-        f"{len(branches)} branch(es)",
+        wrong, f"{len(branches)} branch(es)", about="branches not named <type>/<what>: "
     )
 
 
@@ -4736,8 +4716,7 @@ def check_flow_14(repo: Repo) -> Outcome:
         if not as_list(issue.get("labels"))
     ]
     return verdict(
-        [f"open issues without a label: {listing(bare)}"] if bare else [],
-        f"{len(issues)} open issue(s)",
+        bare, f"{len(issues)} open issue(s)", about="open issues without a label: "
     )
 
 
@@ -4852,11 +4831,9 @@ def permission_problems(repo: Repo) -> list[str]:
     return problems
 
 
-@check("CI-02")
+@check("CI-02", workflows=True)
 def check_ci_02(repo: Repo) -> Outcome:
     """The token can do nothing, or only read, unless a job asks for more."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     return verdict(permission_problems(repo))
 
 
@@ -4870,19 +4847,15 @@ def timeout_problems(repo: Repo) -> list[str]:
     ]
 
 
-@check("CI-03")
+@check("CI-03", workflows=True)
 def check_ci_03(repo: Repo) -> Outcome:
     """Every job has a time limit."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     return verdict(timeout_problems(repo))
 
 
-@check("CI-04")
+@check("CI-04", workflows=True)
 def check_ci_04(repo: Repo) -> Outcome:
     """Every checkout sets persist-credentials: false."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     problems: list[str] = [
         f"{name}: {step_label(job, step)}"
         for name in repo.workflow_files
@@ -4890,9 +4863,7 @@ def check_ci_04(repo: Repo) -> Outcome:
         if text_of(step.get("uses")).startswith("actions/checkout@")
         and text_of(as_dict(step.get("with")).get("persist-credentials")) != "false"
     ]
-    return verdict(
-        [f"checkout keeps the token: {listing(problems)}"] if problems else []
-    )
+    return verdict(problems, about="checkout keeps the token: ")
 
 
 def gate_problems(repo: Repo) -> list[str]:
@@ -5004,11 +4975,9 @@ def check_ci_08(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-@check("CI-09")
+@check("CI-09", workflows=True)
 def check_ci_09(repo: Repo) -> Outcome:
     """No run step pastes a value of the event into the script."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     problems: list[str] = [
         f"{name}: {step_label(job, step)}"
         for name in repo.workflow_files
@@ -5017,9 +4986,7 @@ def check_ci_09(repo: Repo) -> Outcome:
             text_of(step.get("run")) + text_of(as_dict(step.get("with")).get("script"))
         )
     ]
-    return verdict(
-        [f"a value of the event in a script: {listing(problems)}"] if problems else []
-    )
+    return verdict(problems, about="a value of the event in a script: ")
 
 
 def fork_checkouts(workflow: dict[str, object]) -> list[str]:
@@ -5044,11 +5011,9 @@ def fork_checkouts(workflow: dict[str, object]) -> list[str]:
     return found
 
 
-@check("CI-10")
+@check("CI-10", workflows=True)
 def check_ci_10(repo: Repo) -> Outcome:
     """No privileged trigger fetches the code of a pull request; strict has no pull_request_target."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     problems: list[str] = []
     targets: list[str] = []
     runs: list[str] = []
@@ -5203,7 +5168,7 @@ def check_ci_13(repo: Repo) -> Outcome:
     called: bool = any("$/" in repo.read(name) for name in repo.workflow_files)
     if not local and not called:
         return skipped("no workflow calls an action of its own repository")
-    return verdict([f"called with ./ instead of $/: {listing(local)}"] if local else [])
+    return verdict(local, about="called with ./ instead of $/: ")
 
 
 def image_references(repo: Repo) -> list[tuple[str, str]]:
@@ -5244,10 +5209,7 @@ def check_ci_14(repo: Repo) -> Outcome:
     loose: list[str] = [
         f"{where} ({image})" for where, image in images if "@sha256:" not in image
     ]
-    return verdict(
-        [f"not pinned by digest: {listing(loose)}"] if loose else [],
-        f"{len(images)} image(s)",
-    )
+    return verdict(loose, f"{len(images)} image(s)", about="not pinned by digest: ")
 
 
 # ---- security
@@ -5273,11 +5235,9 @@ def unpinned_actions(repo: Repo) -> list[str]:
     return problems
 
 
-@check("SEC-01")
+@check("SEC-01", workflows=True)
 def check_sec_01(repo: Repo) -> Outcome:
     """Every action is pinned to a commit hash, its version in a comment."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     problems: list[str] = unpinned_actions(repo)
     return verdict(
         [f"not pinned to a commit: {listing(problems)}; run scripts/pin_actions.py"]
@@ -5286,11 +5246,9 @@ def check_sec_01(repo: Repo) -> Outcome:
     )
 
 
-@check("SEC-02")
+@check("SEC-02", workflows=True)
 def check_sec_02(repo: Repo) -> Outcome:
     """The workflows are locked with gh actions-lock."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     if not repo.has(".github/workflows/actions.lock"):
         return failed(
             "no .github/workflows/actions.lock: gh extension install github/gh-actions-lock, then gh actions-lock"
@@ -5944,11 +5902,9 @@ def check_gh_10(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-@check("GH-11")
+@check("GH-11", workflows=True)
 def check_gh_11(repo: Repo) -> Outcome:
     """GitHub refuses an action that is not pinned to a commit."""
-    if not repo.workflow_files:
-        return skipped("no workflow")
     return enabled_setting(
         repo,
         "actions/permissions",
@@ -6756,6 +6712,11 @@ def repository_root(path: Path) -> Path:
     return path
 
 
+def names_in(values: list[str]) -> list[str]:
+    """The names of an option that takes several, with commas or given more than once."""
+    return [item.strip() for item in ",".join(values).split(",") if item.strip()]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Audit, print the report, and exit with 1 when a rule of a --fail-on level fails."""
     options: argparse.Namespace = arguments(argv)
@@ -6782,28 +6743,18 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as error:
         sys.stderr.write(f"error: {CONFIG}: {error}\n")
         return 2
-    exclude: tuple[str, ...] = config.exclude + tuple(
-        item.strip() for item in ",".join(options.exclude).split(",") if item.strip()
-    )
     profile: str = options.profile or config.profile or "core"
     repo = Repo(
         root=root,
         profile=profile,
         github=github,
         since=options.commits_since,
-        exclude=exclude,
+        exclude=(*config.exclude, *names_in(options.exclude)),
     )
     repo.baseline = config.baseline
-    only: list[str] = [
-        item.strip().lower()
-        for item in ",".join(options.only).split(",")
-        if item.strip()
-    ]
+    only: list[str] = [item.lower() for item in names_in(options.only)]
     skip: dict[str, str] = {**config.skip, **skip_reasons(options.skip)}
-    levels: set[str] = {level.strip() for level in options.fail_on.split(",")} - {
-        "none",
-        "",
-    }
+    levels: set[str] = set(names_in([options.fail_on])) - {"none"}
     known: set[str] = {
         key
         for rule in RULES
@@ -6866,12 +6817,8 @@ def main(argv: list[str] | None = None) -> int:
     encoding: str = sys.stdout.encoding or "utf-8"
     report = report.encode(encoding, "backslashreplace").decode(encoding)
     sys.stdout.write(report if report.endswith("\n") else report + "\n")
-    return (
-        1
-        if any(
-            result.status == FAIL and result.rule.level in levels for result in results
-        )
-        else 0
+    return int(
+        any(result.status == FAIL and result.rule.level in levels for result in results)
     )
 
 
