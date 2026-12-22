@@ -27,6 +27,6 @@ body:
       label: Done when
       description: What can be checked once the work is finished, one line per item.
       placeholder: |
-        - [ ] the rule is in references/, with Why, Check and Fix
+        - [ ] the rule is in references/, with Why, Check, Fix and Source
         - [ ] audit.py checks it, with a test that passes and one that fails
         - [ ] the templates pass it

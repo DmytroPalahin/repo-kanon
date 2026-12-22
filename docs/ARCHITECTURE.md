@@ -9,7 +9,7 @@ to, the reasons behind each rule, files to start from, and a script that measure
 
 ### Goals
 
-- A standard a person can read: each rule says **Why**, how to **Check** it and how to **Fix** it.
+- A standard a person can read: each rule says **Why**, how to **Check** it, how to **Fix** it and its **Source**.
 - The same standard checked by a script, so that an audit gives the same answer twice.
 - Templates that pass the rules they come with, adapted to each project rather than pasted.
 - Nothing on GitHub changes without a yes ([ADR-0003](adr/0003-github-changes-only-after-a-yes.md)).

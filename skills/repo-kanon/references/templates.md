@@ -11,7 +11,7 @@ A file has to earn its place: somebody reads it, keeps it true and moves it alon
 | `assets/gitignore` | `.gitignore` | LAY-02 |
 | `assets/gitattributes` | `.gitattributes` | LAY-03 |
 | `assets/editorconfig` | `.editorconfig` | LAY-04 |
-| `assets/AGENTS.md` | `AGENTS.md`, and a `CLAUDE.md` that holds the line `@AGENTS.md` | LAY-12, FLOW-13 |
+| `assets/AGENTS.md` | `AGENTS.md`; a `CLAUDE.md` with the line `@AGENTS.md` when the project has one, or people use Claude Code before 2.1.277 | LAY-12, FLOW-13 |
 | `assets/Makefile` | `Makefile`; in `core` only when the project has no runner of its own (npm scripts, just, tox, nox) | QA-01, QA-02, QA-03, TST-01, GH-18 |
 | `assets/pre-commit-config.yaml` | `.pre-commit-config.yaml`; in `core` not next to husky, lefthook or simple-git-hooks: add the missing checks to theirs | QA-05, QA-06, QA-07, QA-08, QA-09, QA-10, QA-12, QA-13 |
 | `assets/markdownlint-cli2.yaml` | `.markdownlint-cli2.yaml` | QA-11 |
