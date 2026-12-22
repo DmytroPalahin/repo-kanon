@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     Outcome = tuple[str, str]
     CheckFn = Callable[["Repo"], Outcome]
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 # ID level profile title: the catalogue of references/*.md
 RULES_TABLE = """

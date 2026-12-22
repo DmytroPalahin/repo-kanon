@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
 argument-hint: "[audit | setup | <section> | <RULE-ID>] [core | strict]"
 metadata:
-  version: 0.1.0
+  version: 0.1.1
 ---
 
 # repo-kanon
