@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - SEC-03 accepts Renovate when it waits 7 days before it offers a release (`minimumReleaseAge`).
 - TST-01, TST-02, QA-01 and QA-02 accept in `core` the commands of `package.json`, `just`, Task, tox, nox and
   `scripts/`, and no longer ask for a Makefile next to them. `strict` still asks for the Makefile.
+- CI-11 finds the workflow that publishes whatever its name and its trigger, and no longer says that there is
+  no release workflow.
 - A rule left out with `--skip` stays in the report as skipped. `--skip 'GH-13: reason'` shows why.
 
 ## [0.1.2] - 2026-12-22

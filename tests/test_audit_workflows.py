@@ -202,6 +202,62 @@ def test_tst_03_a_computed_matrix_is_read_by_a_person(make_repo, outcome):
     )
 
 
+# --------------------------------------------------------------------------- the workflow of releases
+
+
+PUBLISH = "jobs:\n  upload:\n    steps:\n      - run: uv publish\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        pytest.param(
+            {"publish.yml": f"on:\n  release:\n    types: [published]\n{PUBLISH}"},
+            "publish.yml",
+            id="a published release",
+        ),
+        pytest.param(
+            {"publish.yml": f"on:\n  push:\n    branches: [main]\n{PUBLISH}"},
+            "publish.yml",
+            id="a push",
+        ),
+        pytest.param(
+            {
+                "docs.yml": "on: release\njobs: {}\n",
+                "publish.yml": f"on: workflow_dispatch\n{PUBLISH}",
+            },
+            "publish.yml",
+            id="publishing goes before a trigger",
+        ),
+        pytest.param(
+            {
+                "draft.yml": f"on: push\n{PUBLISH}".replace(
+                    "uv publish", "gh release create"
+                ),
+                "publish.yml": f"on: release\n{PUBLISH}",
+            },
+            "publish.yml",
+            id="a registry goes before a draft",
+        ),
+        pytest.param(
+            {
+                "a.yml": f"on: push\n{PUBLISH}",
+                "tag.yml": "on:\n  push:\n    tags: ['v*']\njobs: {}\n",
+            },
+            "tag.yml",
+            id="a tag goes first",
+        ),
+        pytest.param({"ci.yml": "on: push\njobs: {}\n"}, None, id="none"),
+    ],
+)
+def test_the_release_workflow_is_found_whatever_starts_it(
+    make_repo, repo_of, files, expected
+):
+    folder = ".github/workflows"
+    root = make_repo({f"{folder}/{name}": text for name, text in files.items()})
+    assert repo_of(root).release_workflow == (expected and f"{folder}/{expected}")
+
+
 # --------------------------------------------------------------------------- the workflow of CI
 
 

@@ -1799,18 +1799,20 @@ class Repo:
 
     @functools.cached_property
     def release_workflow(self) -> str | None:
-        """The workflow of releases: release.yml, else one a tag starts."""
+        """The workflow of releases: release.yml, else one a tag starts, publishes or a release starts."""
         named: str | None = self.has(
             ".github/workflows/release.yml", ".github/workflows/release.yaml"
         )
         if named:
             return named
+        signs: tuple[Callable[[str], bool], ...] = (
+            lambda name: "tags" in as_dict(triggers(self.workflow(name)).get("push")),
+            lambda name: bool(PUBLISH_STEP.search(self.read(name))),
+            lambda name: bool(RELEASE_STEP.search(self.read(name))),
+            lambda name: "release" in triggers(self.workflow(name)),
+        )
         return next(
-            (
-                name
-                for name in self.workflow_files
-                if "tags" in as_dict(triggers(self.workflow(name)).get("push"))
-            ),
+            (name for sign in signs for name in self.workflow_files if sign(name)),
             None,
         )
 
