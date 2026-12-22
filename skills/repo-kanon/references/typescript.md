@@ -26,7 +26,7 @@ Status: tried on one small library (TypeScript 7, pnpm 12, Node 22 to 26, Decemb
 
 Keep what the project already uses (npm or yarn instead of pnpm, Biome instead of ESLint and Prettier, Jest instead of Vitest) when it meets the same rules: the rules ask for a formatter, a linter, a type check and tests run from the lock file, not for these names.
 
-Node 25 and later no longer ship Corepack: install pnpm once per machine at the version of `packageManager` (`npm install --global pnpm@<version>`, or a version manager), and in CI with `pnpm/action-setup`, which reads that field.
+Node 25 and later no longer ship Corepack: install pnpm once per machine at the version of `packageManager` (`npm install --global pnpm@<version>`, or a version manager), and in CI with `pnpm/action-setup`, which reads that field. From pnpm 11 a release waits for a day before it is installed; `minimumReleaseAge: 4320` in `pnpm-workspace.yaml` makes it three (SEC-13).
 
 typescript-eslint follows the API of the TypeScript compiler, and the compiler of TypeScript 7 is a new one: check the range it accepts before choosing it (`npm view typescript-eslint peerDependencies`; in December 2026, `typescript: <6.1.0`). Outside that range, use Biome for both lint and format (`@biomejs/biome`, `biome.json`, `biome ci .` in CI), and keep `tsc --noEmit` for the types.
 
@@ -222,7 +222,7 @@ Trusted publishing needs npm 11.5.1 or newer on Node 22.14.0 or newer, and no to
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: npm # limited to tags v* (SEC-07)
+    environment: npm # limited to tags v* (SEC-07), with a reviewer (SEC-14)
     permissions:
       contents: read
       id-token: write # trusted publishing: a short-lived token for this workflow only

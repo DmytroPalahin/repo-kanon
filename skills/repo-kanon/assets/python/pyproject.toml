@@ -34,6 +34,15 @@ requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
 
 
+# -----------------------------------------------------------------------------
+# uv
+# -----------------------------------------------------------------------------
+[tool.uv]
+# a release waits before it is installed: others have the time to find a harmful one.
+# A fix that cannot wait: exclude-newer-package = { <name> = false }, until it is older
+exclude-newer = "3 days"
+
+
 # The same ruff rules live in three places; change all three together:
 #   - this file, [tool.ruff]               -> terminal and CI
 #   - VS Code settings.json, ruff.configuration (editorOnly) -> the editor

@@ -557,6 +557,9 @@ dependencies = []
 [dependency-groups]
 dev = ["pytest>=8"]
 
+[tool.uv]
+exclude-newer = "3 days"
+
 [tool.ruff.lint]
 select = ["E", "F", "PGH"]
 

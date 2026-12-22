@@ -109,6 +109,9 @@ github-settings: ## Apply the settings kept on GitHub only: description, topics,
 	@# the workflows of every pull request from outside wait for an approval, not only the first one
 	gh api --method PUT repos/$(REPO)/actions/permissions/fork-pr-contributor-approval \
 		-f approval_policy=all_external_contributors
+	@# a person without write access keeps three pull requests open at most
+	gh api --method PATCH repos/$(REPO)/interaction-limits/pulls/creation-cap --silent \
+		-F enabled=true -F max_open_pull_requests=3 -F include_drafts=true
 
 # Apart from github-settings: it cannot be undone for the releases published meanwhile, and
 # the tag of an immutable release can never be used again, even once the release is deleted.

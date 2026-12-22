@@ -32,7 +32,8 @@ PASSING_IN_THE_MODEL = [
     *("FLOW-01", "FLOW-04", "FLOW-05", "FLOW-08", "FLOW-09", "FLOW-13"),
     *("CI-01", "CI-02", "CI-03", "CI-04", "CI-05", "CI-06", "CI-07", "CI-08"),
     *("CI-09", "CI-10"),
-    *("SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-10", "SEC-15"),
+    *("SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-10", "SEC-13"),
+    "SEC-15",
     *("GH-04", "GH-18"),
 ]
 
@@ -62,6 +63,7 @@ SKIPPED_IN_THE_MODEL = [
     ("SEC-07", "no job publishes to a registry from an environment"),
     ("SEC-09", "no workflow uses a secret"),
     ("SEC-11", "the project publishes no file"),
+    ("SEC-14", "nothing is published to PyPI or npm"),
     ("GH-05", "the project makes no release"),
     ("GH-14", "the project makes no release"),
 ]

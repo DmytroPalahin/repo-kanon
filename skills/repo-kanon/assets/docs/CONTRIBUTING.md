@@ -127,6 +127,7 @@ Kept on GitHub only, applied by `make github-settings`:
 | Actions pinned to a full commit hash | a run that calls an action by tag is refused |
 | Read-only token, no approval by workflows | a run can only read the repository unless a job asks for more |
 | Approval for every outside contributor | the workflows of a pull request from outside wait for a maintainer |
+| Three open pull requests for each outside contributor | the list stays short enough to be read |
 
 `make immutable-releases` locks the files and the tag of every future release; it is kept apart because
 it cannot be undone for the releases published meanwhile.

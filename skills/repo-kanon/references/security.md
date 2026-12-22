@@ -51,7 +51,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** a job publishes to a registry or deploys
 - **Why:** The trusted publisher names the environment. If any branch can use it, any branch can publish.
-- **Check:** `gh api repos/$REPO/environments/<name>` shows a deployment policy limited to tags `v*`. With the strict profile it also requires the maintainer's review.
+- **Check:** `gh api repos/$REPO/environments/<name>` shows a deployment policy limited to tags `v*`.
 - **Fix:** Create the environment with `gh api --method PUT repos/$REPO/environments/<name>`, then add the tag policy.
 
 ## SEC-08 · Scorecard measures the repository
@@ -88,6 +88,42 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Why:** An alert is a known way in, and a week is enough to update, fix or dismiss it with a reason. Old open alerts teach everyone to ignore the next one.
 - **Check:** `gh api repos/$REPO/dependabot/alerts?state=open`, `gh api repos/$REPO/code-scanning/alerts?state=open` and `gh api repos/$REPO/secret-scanning/alerts?state=open` list no alert older than 7 days. A list that GitHub does not keep, because its feature is off, is the business of GH-06, GH-07 and GH-09.
 - **Fix:** Merge the update Dependabot proposes, or update by hand; fix the code CodeQL points to; revoke a leaked secret first, then close its alert. Dismiss an alert only with its reason: a false positive, or code that never runs. The files of a test or an eval, an old project kept old on purpose, are such code: dismiss their alerts as `not_used`, with a comment that names the fixture, and close the pull requests Dependabot opens for them.
+
+## SEC-13 · A new release waits before it is installed
+
+- **Level:** should · **Profile:** core · **Applies:** a lock file of uv, Poetry, npm, pnpm, Yarn 2 or later, or Bun
+- **Why:** The cooldown of Dependabot (SEC-03) holds back its own pull requests only. A person who runs `npm install`, or an agent that adds a package, takes what was published a minute ago. A day or more gives others the time to find a harmful release, and the registry the time to remove it: pnpm and Yarn wait a day by default.
+- **Check:** The package manager of each lock file waits a day or more. A setting in the repository counts, not one in the home folder of a person: CI does not have it.
+
+  | Package manager | Setting, for 3 days | Waits by itself |
+  | --- | --- | --- |
+  | uv 0.9.17 or later | `exclude-newer = "3 days"` in `[tool.uv]` of `pyproject.toml`, or in `uv.toml` | no |
+  | Poetry 2.4 or later | `min-release-age = 3` in `[solver]` of `poetry.toml` | no |
+  | npm | `min-release-age=3` in `.npmrc` (days) | no |
+  | pnpm | `minimumReleaseAge: 4320` in `pnpm-workspace.yaml` (minutes) | a day, from 11.0 |
+  | Yarn | `npmMinimalAgeGate: 3d` in `.yarnrc.yml` | a day, from 4.15 |
+  | Bun | `minimumReleaseAge = 259200` in `[install]` of `bunfig.toml` (seconds) | no |
+
+  The version of pnpm or Yarn is read from `packageManager` in `package.json`.
+- **Fix:** Add the line of the table; three days is what Dependabot waits by default. With uv, run `uv lock` afterwards: the lock file notes the time to wait, not a date, so it stays valid. A security fix may be younger than that, and its pull request then fails: exempt the one package until it is old enough (`exclude-newer-package = { NAME = false }` in uv, `min-release-age-exclude` in npm and Poetry, `minimumReleaseAgeExclude` in pnpm, `minimumReleaseAgeExcludes` in Bun, `npmPreapprovedPackages` in Yarn).
+- **Source:** [Dependency cooldowns in uv](https://docs.astral.sh/uv/concepts/resolution/#dependency-cooldowns), [npm config](https://docs.npmjs.com/cli/v12/using-npm/config#min-release-age), [Supply chain security of pnpm](https://pnpm.io/supply-chain-security), [Yarn configuration](https://yarnpkg.com/configuration/yarnrc), [bunfig.toml](https://bun.sh/docs/runtime/bunfig), [Poetry configuration](https://python-poetry.org/docs/configuration/)
+
+## SEC-14 · A person confirms each publication
+
+- **Level:** should · **Profile:** core · **Applies:** a job publishes to a registry; a public repository, or npm's staged publishing
+- **Why:** With trusted publishing nobody steals a token, but whoever can push a tag, or run code in the release workflow, still publishes. A version on PyPI or npm cannot be taken back from those who installed it. One click of a person stands between the two.
+- **Check:** Each publishing job runs in an environment, and `gh api repos/$REPO/environments/<name>` lists `required_reviewers` in `protection_rules`; or the job runs `npm stage publish`, which waits until a maintainer approves the version with a second factor. In a private repository reviewers need GitHub Enterprise.
+- **Fix:** One call sets the reviewer and keeps the tag policy of SEC-07, for this call replaces every protection of the environment:
+
+  ```bash
+  gh api --method PUT repos/$REPO/environments/<name> \
+    -F "reviewers[][type]=User" -F "reviewers[][id]=$(gh api user --jq .id)" \
+    -F "deployment_branch_policy[protected_branches]=false" \
+    -F "deployment_branch_policy[custom_branch_policies]=true"
+  ```
+
+  A person alone may approve their own release: leave `prevent_self_review` off. With several maintainers turn it on. For npm, `npm stage publish` in CI and `npm stage approve <stage-id>` by a person need npm 11.15 or later.
+- **Source:** [Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers), [Trusted publishing for npm](https://docs.npmjs.com/trusted-publishers), [Staged publishing](https://docs.npmjs.com/staged-publishing)
 
 ## SEC-15 · The files that steer agents have an owner and hide nothing
 

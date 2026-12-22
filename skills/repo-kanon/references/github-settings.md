@@ -147,3 +147,17 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 - **Why:** The public repository `OWNER/.github` lends its community files, issue forms and `FUNDING.yml` to every repository of the owner that has none of its own, so a new repository is never bare.
 - **Check:** `gh api repos/OWNER/.github` answers with a public repository, and its root lists at least one community file (`CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md`) or a `.github` folder.
 - **Fix:** Create the public repository `OWNER/.github` with the community files that hold for every project of the owner, from `assets/docs/`, and the issue forms. A repository's own file always wins over the default. For an organisation, `profile/README.md` of that repository is also the front page of the organisation.
+
+## GH-21 · An outsider keeps only a few pull requests open
+
+- **Level:** nice · **Profile:** core · **Applies:** public repositories
+- **Why:** A tool opens twenty pull requests in the time a maintainer needs to read one. A limit lets a newcomer in and keeps the list short enough to be read.
+- **Check:** `gh api repos/$REPO/interaction-limits/pulls/creation-cap` answers with `"enabled": true`. A repository where only collaborators open pull requests, or that takes none, passes too.
+- **Fix:** Three open pull requests, drafts included, are plenty for a person who is new here. The limit holds for people without write access, and a person who needs more goes on the bypass list:
+
+  ```bash
+  gh api --method PATCH repos/$REPO/interaction-limits/pulls/creation-cap \
+    -F enabled=true -F max_open_pull_requests=3 -F include_drafts=true
+  ```
+
+- **Source:** [Limiting interactions in your repository](https://docs.github.com/en/communities/moderating-comments-and-conversations/limiting-interactions-in-your-repository)
