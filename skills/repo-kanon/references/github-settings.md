@@ -4,11 +4,11 @@ What lives on GitHub rather than in the files: the settings of the repository, i
 
 Every check here only reads, with `gh api`. Every fix changes the repository for everyone who uses it: show the user the list of changes first, apply them only after they agree, then read each value back. `$REPO` is `OWNER/NAME`.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## GH-01 · Description, topics and homepage are set
 
-- **Level:** should · **Profile:** core
+- **Level:** should · **Profile:** starter
 - **Why:** They are what search on GitHub and the preview of a shared link show.
 - **Check:** `gh repo view $REPO --json description,repositoryTopics,homepageUrl` shows a description of one sentence, between 3 and 20 topics, and the address of the documentation when there is one.
 - **Fix:** `gh repo edit $REPO --description "…" --homepage "…"`, and `gh api --method PUT repos/$REPO/topics -f "names[]=…"` for the topics.
@@ -43,7 +43,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## GH-06 · Secret scanning and push protection are on
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** Push protection refuses a push that contains a known kind of secret, before it is public.
 - **Check:** `gh api repos/$REPO --jq .security_and_analysis` shows `secret_scanning` and `secret_scanning_push_protection` as `enabled`.
 - **Fix:** `gh api --method PATCH repos/$REPO -f "security_and_analysis[secret_scanning][status]=enabled" -f "security_and_analysis[secret_scanning_push_protection][status]=enabled"`.
@@ -51,14 +51,14 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## GH-07 · Dependabot alerts and security updates are on
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** Version updates follow a schedule; a security update is opened as soon as an advisory names a dependency.
 - **Check:** `gh api repos/$REPO/vulnerability-alerts` answers 204 (404 means off), and `gh api repos/$REPO/automated-security-fixes --jq .enabled` is `true`.
 - **Fix:** `gh api --method PUT repos/$REPO/vulnerability-alerts`, then `gh api --method PUT repos/$REPO/automated-security-fixes`.
 
 ## GH-08 · Private vulnerability reporting is on
 
-- **Level:** should (must in strict) · **Profile:** core · **Applies:** public repositories
+- **Level:** should (must in strict) · **Profile:** starter · **Applies:** public repositories
 - **Why:** `SECURITY.md` links to it (DOC-04); the link must open a form.
 - **Check:** `gh api repos/$REPO/private-vulnerability-reporting --jq .enabled` is `true`.
 - **Fix:** `gh api --method PUT repos/$REPO/private-vulnerability-reporting`. The notifications of new reports are chosen in the interface of the owner's account: add it to the manual steps.
@@ -72,7 +72,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## GH-10 · The default token of workflows is read-only and cannot approve
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** A workflow that forgets its `permissions` block gets this default; a workflow that may approve pull requests can merge its own changes.
 - **Check:** `gh api repos/$REPO/actions/permissions/workflow` shows `default_workflow_permissions: read` and `can_approve_pull_request_reviews: false`.
 - **Fix:** `gh api --method PUT repos/$REPO/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false`.

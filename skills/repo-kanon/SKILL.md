@@ -39,14 +39,17 @@ With no clear mode, audit first and offer to set up.
 
 ## Profiles
 
-- **core**: what every repository should have. 90 rules.
+- **starter**: what protects a project and lets a stranger use it: a license, a README, tests
+  in CI, safe workflows, no secrets. 25 rules, for a small project or a person alone.
+- **core**: what a repository that others work on should have. 90 rules, the 25 included.
 - **strict**: core plus a fuller discipline: an emoji per commit type, signed commits and tags,
   an issue before every change, branches named `<type>/<what>`, decision records, the
   maintenance targets of the Makefile, the configuration checked in CI. 27 more rules.
 
 Take the profile the user names. Otherwise look at the history: emoji subjects, signed
-commits or a `docs/adr/` folder mean the project already lives by strict; else use core. Say
-which profile you chose and why. The Makefile records it (`PROFILE ?= …`) so that `make audit`
+commits or a `docs/adr/` folder mean the project already lives by strict. When the audit says
+that `starter` fits (few files, or one person who commits), propose it: a short list gets done.
+Else use core. Say which profile you chose and why, and what the next one adds. The Makefile records it (`PROFILE ?= …`) so that `make audit`
 keeps using it.
 
 ## The path
@@ -158,7 +161,8 @@ requests, or once it will; a repository with no commits yet starts on `main`. Co
 with the user's agreement, in small commits of one topic each, in the convention of the
 repository. Push only when they agree.
 
-Copy the templates to these places:
+Copy the templates to these places, each only when a rule of the chosen profile asks for it
+(`starter` needs neither the rulesets, the issue forms nor `docs/`):
 
 | Template | Destination |
 | --- | --- |
@@ -185,7 +189,7 @@ Then:
   | `{{LICENSE}}`, `{{YEAR}}`, `{{DATE}}` | an SPDX id, this year, today as YYYY-MM-DD |
   | `{{MODULE}}`, `{{COMMAND}}` | the import package; the command the package installs |
   | `{{PACKAGE}}` | the name of the package on its registry (PyPI, npm) |
-  | `{{PROFILE}}` | `core` or `strict`, the profile chosen above |
+  | `{{PROFILE}}` | `starter`, `core` or `strict`, the profile chosen above |
 
   Afterwards `git grep -nE '\{\{[A-Z_]+\}\}'` prints nothing (the `${{ … }}` of the workflows
   are expressions of GitHub Actions, not placeholders).

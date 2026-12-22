@@ -2,11 +2,11 @@
 
 The tests of the code, and the tests of the repository itself: its workflows, its rulesets, its documents. Read this file when an audit reaches the test suite, or when the configuration tests are added.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## TST-01 · One command runs the whole test suite
 
-- **Level:** must · **Profile:** core · **Applies:** the repository holds code
+- **Level:** must · **Profile:** starter · **Applies:** the repository holds code
 - **Why:** A suite that needs three steps to start is not run.
 - **Check:** `make test` exists, runs the tests of `tests/` and exits with 0. In `core`, the command of the runner the project has counts as well: a script of `package.json`, a recipe of `just` or Task, tox, nox, `scripts/test`.
 - **Fix:** Add the target; the stack reference gives the configuration of the test runner.

@@ -2,7 +2,7 @@
 
 How a change travels from an idea to a release: issues, branches, commits, pull requests, versions. Read this file when an audit reaches the history of the repository, when `CONTRIBUTING.md` or `AGENTS.md` is written, and before making any change in a repository that follows this standard.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## FLOW-01 · The default branch changes through pull requests only
 

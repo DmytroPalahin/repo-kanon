@@ -2,34 +2,34 @@
 
 The workflows under `.github/workflows/`: what runs on a pull request, what runs on a tag, and how each one is kept from doing harm. Read this file when an audit reaches the workflows, or when one of them is written.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 Never copy a commit hash of an action from a template or from memory: resolve it when the workflow is written (`security.md`, SEC-01).
 
 ## CI-01 · CI runs on every pull request and every push to the default branch
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** A required check that does not run leaves the pull request waiting for ever; a check that runs on some files only proves nothing about the others.
 - **Check:** `.github/workflows/ci.yml` triggers on `pull_request` and on `push` to the default branch, without `paths` or `paths-ignore`. In `strict` it can also be started by hand (`workflow_dispatch`).
 - **Fix:** Start from `assets/github/workflows/ci.yml`. Skip work inside a job, never the whole workflow.
 
 ## CI-02 · The token can do nothing unless a job asks
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** Every step of every job holds the token. A compromised action can only do what the token allows.
 - **Check:** Every workflow starts with `permissions: {}`, and each job lists the scopes it needs (`contents: read` for most). In `core`, a workflow whose token can only read passes too (`permissions: contents: read`), and so does one whose every job states its own permissions; `strict` asks for the line itself.
 - **Fix:** Add the line at the top, then the smallest `permissions` block to each job. The repository default is set to read-only too (`github-settings.md`, GH-10).
 
 ## CI-03 · Every job has a time limit
 
-- **Level:** should (must in strict) · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** starter
 - **Why:** The default is 360 minutes. A job that hangs blocks the merge and burns the minutes of the account.
 - **Check:** Every job has `timeout-minutes` (the `check-github-workflows-require-timeout` hook enforces it).
 - **Fix:** Set it to about three times the usual duration of the job.
 
 ## CI-04 · Checkout does not keep the token on disk
 
-- **Level:** should (must in strict) · **Profile:** core
+- **Level:** should (must in strict) · **Profile:** starter
 - **Why:** By default `actions/checkout` stores the token for later git commands, where an artifact or a later step can pick it up.
 - **Check:** Every `actions/checkout` step sets `persist-credentials: false`, unless a later step of the same job pushes and says so in a comment (zizmor: `artipacked`).
 - **Fix:** Add the input.
@@ -57,21 +57,21 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 ## CI-08 · Dependencies are installed from the lock file only
 
-- **Level:** should (must in strict) · **Profile:** core · **Applies:** the repository has a lock file
+- **Level:** should (must in strict) · **Profile:** starter · **Applies:** the repository has a lock file
 - **Why:** An install that may update the lock file tests versions nobody reviewed.
 - **Check:** Every install in a workflow refuses an out-of-date lock file: `UV_LOCKED=1` or `uv sync --locked`, `npm ci`, `pnpm install --frozen-lockfile`.
 - **Fix:** Set the variable at the workflow level, or use the strict command.
 
 ## CI-09 · No value from an event is pasted into a script
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** A title, a branch name or a comment is written by whoever opens the pull request. Inside `run:`, `${{ … }}` is pasted before the shell reads it, so a title can become a command.
 - **Check:** No `run:` block contains `${{ github.event.* }}`, `${{ github.head_ref }}` or `${{ inputs.* }}` (zizmor: `template-injection`).
 - **Fix:** Pass the value through `env:` and use it as a quoted shell variable.
 
 ## CI-10 · No privileged trigger runs code from a pull request
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** `pull_request_target` and `workflow_run` hold the secrets and a write token. Checking out the code of a fork there and running it is the "pwn request" behind several supply-chain attacks.
 - **Check:** No workflow that runs on `pull_request_target` or `workflow_run` fetches the code of a pull request (a checkout of its head, `gh pr checkout`) without a condition that keeps forks out. One that does not is read by a person: it treats the title, the branch and the artifacts as data and runs none of their content. `strict` accepts no `pull_request_target` at all. In both profiles no checkout sets `allow-unsafe-pr-checkout` (zizmor: `dangerous-triggers`). Since 2 December 2026 GitHub blocks `pull_request_target` by default in public repositories, and `actions/checkout` v7 refuses the code of a fork under these triggers.
 - **Fix:** Use `pull_request`. A workflow that really needs the trigger (labelling, comments) checks out nothing from the pull request, and is allowed by an Actions policy scoped to that one file.
@@ -85,7 +85,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 ## CI-12 · Write permissions exist only in the job that publishes
 
-- **Level:** must · **Profile:** core · **Applies:** the project makes releases or publishes a package
+- **Level:** must · **Profile:** starter · **Applies:** the project makes releases or publishes a package
 - **Why:** A test job with `contents: write` turns any compromised test dependency into a release.
 - **Check:** Only the release job asks for `contents: write`, `id-token: write`, `attestations: write` or `artifact-metadata: write`. Two other jobs may ask for `id-token: write`, because they prove their identity the same way: Scorecard (`security.md`, SEC-08) and the deployment of GitHub Pages (`actions/deploy-pages`). A job that uploads to a registry runs in an `environment` (`security.md`, SEC-07).
 - **Fix:** Move the permissions to the job, and split building from publishing when the build runs code of dependencies.

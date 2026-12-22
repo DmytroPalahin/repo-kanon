@@ -2,11 +2,11 @@
 
 What the repository depends on, how those dependencies are pinned and updated, and how the files it publishes can be verified. Read this file when an audit reaches `dependabot.yml`, the pins of the workflows, or the release and publishing jobs. The settings of GitHub that belong to security are in `github-settings.md`.
 
-Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applies to every repository, `strict` only when the strict profile is on), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
+Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## SEC-01 · Every action is pinned to a full commit hash
 
-- **Level:** must · **Profile:** core · **Applies:** the repository has workflows
+- **Level:** must · **Profile:** starter · **Applies:** the repository has workflows
 - **Why:** A tag can be moved by whoever controls the action's repository. A commit hash cannot be repointed without a SHA-1 collision.
 - **Check:** Every `uses:` outside the repository ends with `@` and 40 hexadecimal characters, followed by the version as a comment (`# v7.0.1`): `git grep -nE 'uses:\s*[^.$][^@]*@' .github | grep -vE '@[0-9a-f]{40}( |$)'` prints nothing (zizmor: `unpinned-uses`).
 - **Fix:** Write the workflow with version tags (`@v7`), then run `python3 scripts/pin_actions.py` in the repository: it reads the tags of each action from github.com and writes `@<commit> # vX.Y.Z`, with the newest tag of the major asked for. Never copy a commit hash from a template or from memory. By hand: `gh api repos/OWNER/ACTION/commits/vX.Y.Z --jq .sha`, and check that the commit belongs to the action's repository, not to a fork. Dependabot keeps the pins current afterwards.
@@ -21,7 +21,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## SEC-03 · Dependabot updates every ecosystem, after a cooldown
 
-- **Level:** must · **Profile:** core
+- **Level:** must · **Profile:** starter
 - **Why:** A dependency that is never updated collects known vulnerabilities; one updated the hour it is published installs a compromised release before anyone notices.
 - **Check:** `.github/dependabot.yml` has one entry per ecosystem the repository uses (`github-actions`, `uv` or `npm`, `pre-commit`, `docker`, `docker-compose`), each with a schedule, a group for minor and patch updates, and `cooldown.default-days: 7`. The keys `semver-major-days`, `semver-minor-days` and `semver-patch-days` appear only for ecosystems that support them (`uv`, `pip`, `npm`; not `github-actions`, `pre-commit` or `docker`). Renovate does the same work: its configuration sets `minimumReleaseAge` to 7 days or more, and a preset kept in another repository is read by a person.
 - **Fix:** Keep the tool the project has: with Renovate, add `"minimumReleaseAge": "7 days"` (`config:best-practices` waits 3 days, for npm only). Without one, start from `assets/github/dependabot.yml`. Without a `cooldown` block GitHub waits 3 days; zizmor (`dependabot-cooldown`) asks for 7. Security updates ignore the cooldown. With the strict profile the commit prefix follows the commit convention (`👷 build(deps)`).
@@ -42,7 +42,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## SEC-06 · Packages are published without a stored token
 
-- **Level:** must · **Profile:** core · **Applies:** the project publishes to PyPI or npm
+- **Level:** must · **Profile:** starter · **Applies:** the project publishes to PyPI or npm
 - **Why:** A registry token stored as a secret is valid until someone revokes it, wherever it leaks. Trusted publishing exchanges a short-lived OIDC token from one named workflow instead.
 - **Check:** No secret named like a registry token exists (`gh secret list`), and the publishing job has `id-token: write`. PyPI: `pypa/gh-action-pypi-publish`, which also uploads attestations by default. npm: `npm publish` with npm 11.5.1 or newer on Node 22.14.0 or newer.
 - **Fix:** Register the trusted publisher on the registry (owner, repository, workflow file, environment), then delete the old token there and in GitHub. The registration is done on the registry's website: it goes on the list of manual steps.
@@ -63,7 +63,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 ## SEC-09 · Secrets reach only the step that needs them
 
-- **Level:** must · **Profile:** core · **Applies:** a workflow uses a secret
+- **Level:** must · **Profile:** starter · **Applies:** a workflow uses a secret
 - **Why:** A secret set for the whole workflow is readable by every action of every job.
 - **Check:** Secrets are passed through `env:` of the step that uses them, no reusable workflow is called with `secrets: inherit`, and no credential is written in a workflow file (zizmor: `secrets-inherit`, `overprovisioned-secrets`, `hardcoded-container-credentials`).
 - **Fix:** Move each secret to its step; put the secrets of a deployment in its environment.

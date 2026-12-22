@@ -12,6 +12,7 @@ import pytest
 import audit
 
 STRICT_RULES = sum(rule.profile == "strict" for rule in audit.RULES)
+STARTER_RULES = sum(rule.profile == "starter" for rule in audit.RULES)
 
 
 def run(capsys, *argv: str) -> tuple[int, str, str]:
@@ -150,10 +151,7 @@ def test_the_markdown_report(capsys, model_root):
         lines[2]
         == f"Profile **core**, GitHub not read (add --github), audit {audit.VERSION}."
     )
-    assert (
-        f"{STRICT_RULES} rules of the strict profile not checked (--profile strict)."
-        in lines
-    )
+    assert f"Not checked: {STRICT_RULES} rules of strict (--profile)." in lines
     assert "## To fix, most important first" in lines
     assert any(line.startswith("1. **SEC-08** (nice) ") for line in lines)
     assert "## Structure (references/structure.md)" in lines
@@ -164,7 +162,54 @@ def test_the_markdown_report(capsys, model_root):
 
 def test_the_strict_report_hides_no_rule(capsys, model_root):
     _, out, _ = run(capsys, str(model_root), "--profile", "strict")
-    assert "rules of the strict profile not checked" not in out
+    assert "Not checked" not in out
+
+
+def test_the_starter_profile_checks_its_rules_and_counts_the_others(capsys, model_root):
+    code, out, _ = run(capsys, str(model_root), "--profile", "starter")
+    assert code == 0
+    core = 117 - STRICT_RULES - STARTER_RULES
+    assert (
+        f"Not checked: {core} rules of core and {STRICT_RULES} rules of strict (--profile)."
+        in out.splitlines()
+    )
+    _, out, _ = run(capsys, str(model_root), "--profile", "starter", "--json")
+    assert len(json.loads(out)["results"]) == STARTER_RULES
+
+
+def test_a_rule_of_a_larger_profile_is_named(capsys, model_root):
+    argv = ("--profile", "starter", "--only", "CI-05,FLOW-05,CI-09")
+    code, out, err = run(capsys, str(model_root), *argv)
+    assert code == 0
+    assert "| CI-09 " in out
+    assert err == (
+        "warning: CI-05 belong to the core profile and are not checked: add --profile core\n"
+        "warning: FLOW-05 belong to the strict profile and are not checked: add --profile strict\n"
+    )
+
+
+HINT = f"`--profile starter` holds the {STARTER_RULES} rules to begin with."
+
+
+def test_the_report_proposes_starter_to_a_small_project(capsys, make_repo):
+    root = str(make_repo({"main.py": "print()\n"}))
+    assert f"This project has 1 file(s): {HINT}" in run(capsys, root)[1].splitlines()
+    # who names a profile, or one rule, has chosen
+    assert HINT not in run(capsys, root, "--profile", "core")[1]
+    assert HINT not in run(capsys, root, "--only", "LAY-01")[1]
+
+
+def test_the_report_proposes_starter_to_a_person_alone(capsys, make_repo, git):
+    files = {f"docs/{number}.md": "# Page\n" for number in range(30)}
+    root = make_repo(files, message="📝 docs: add pages")
+    out = run(capsys, str(root))[1]
+    assert f"One person commits to this project: {HINT}" in out.splitlines()
+    commit = ("commit", "--allow-empty", "--message", "work")
+    git(root, "-c", "user.name=dependabot[bot]", "-c", "user.email=bot@x.test", *commit)
+    git(root, "-c", "user.name=The Same Person", *commit)
+    assert HINT in run(capsys, str(root))[1]
+    git(root, "-c", "user.name=Another", "-c", "user.email=another@x.test", *commit)
+    assert HINT not in run(capsys, str(root))[1]
 
 
 def test_the_report_lists_the_must_before_the_nice(capsys, make_repo):
@@ -177,7 +222,7 @@ def test_the_report_lists_the_must_before_the_nice(capsys, make_repo):
 def test_a_pipe_in_a_detail_does_not_break_the_table(make_repo, repo_of):
     rule = next(rule for rule in audit.RULES if rule.rule_id == "LAY-01")
     result = audit.Result(rule=rule, status="fail", detail="a | b\nc")
-    report = audit.markdown_report(repo_of(make_repo({})), [result], hidden=0)
+    report = audit.markdown_report(repo_of(make_repo({})), [result])
     assert "| a \\| b c |" in report
 
 
