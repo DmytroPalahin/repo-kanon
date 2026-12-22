@@ -53,11 +53,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   cannot read is named in the report.
 - A task that turbo, nx, lerna, pnpm, yarn or npm runs in every package of a monorepo is followed into the
   scripts of the packages (QA-09 to QA-12, TST-02).
-- DOC-06 does not apply to a project that releases nothing, in `starter` and `core`.
+- DOC-06 does not apply to a project that releases nothing, in `starter` and `core`. A package still needs a
+  changelog.
 - QA-14 asks nothing of ESLint or Ruff in a project that does not use them, reads `ruff.toml`, and accepts in
   `core` the flat configuration of ESLint, which reports unused comments by default.
+- A tool that a line only installs or prints does not count as run, and neither does a hook that lefthook skips
+  or a manager of hooks without a hook (QA-05, QA-07, QA-09 to QA-12, TST-01).
+- QA-12 knows `xo` as a linter and a formatter and `tsgo` as a type checker, in every profile.
 - tox counts for TST-03 and TST-06 in `core`: its `env_list` names the versions, and it installs the package it
-  builds.
+  builds. When it may skip a version that is missing, a person has to look.
 - QA-05 no longer fails pre-commit for the kinds of hooks that no hook of the project uses, in `core`.
 - The workflow of CI is found when it runs the tests with a package manager the audit does not know.
 - QA-12 asks a project in plain JavaScript for no type checker, in `core`.
