@@ -5725,11 +5725,20 @@ class Result:
     detail: str
 
 
-def selected(rule: Rule, only: list[str], skip: list[str], profile: str) -> bool:
-    """Whether a rule is checked with these options."""
+def skip_reasons(values: list[str]) -> dict[str, str]:
+    """The rules of --skip in lower case, with the reason of `GH-13: a reason, with commas`."""
+    found: dict[str, str] = {}
+    for value in values:
+        names, _, reason = value.partition(":")
+        for name in names.split(","):
+            if name.strip():
+                found[name.strip().lower()] = reason.strip()
+    return found
+
+
+def selected(rule: Rule, only: list[str], profile: str) -> bool:
+    """Whether a rule is in the report with these options."""
     if profile == "core" and rule.profile == "strict":
-        return False
-    if rule.rule_id.lower() in skip:
         return False
     keys: set[str] = {
         rule.rule_id.lower(),
@@ -5740,12 +5749,20 @@ def selected(rule: Rule, only: list[str], skip: list[str], profile: str) -> bool
     return not only or bool(keys & set(only))
 
 
-def run_checks(repo: Repo, rules: list[Rule]) -> list[Result]:
-    """Every selected rule, checked."""
+LEFT_OUT = "left out with --skip"
+
+
+def run_checks(
+    repo: Repo, rules: list[Rule], left_out: dict[str, str] | None = None
+) -> list[Result]:
+    """Every selected rule, checked; one left out with --skip stays in the report, and says why."""
     results: list[Result] = []
     for rule in rules:
         function: CheckFn | None = CHECKS.get(rule.rule_id)
-        if function is None:
+        reason: str | None = (left_out or {}).get(rule.rule_id.lower())
+        if reason is not None:
+            status, detail = skipped(f"{LEFT_OUT}: {reason or 'no reason given'}")
+        elif function is None:
             status, detail = manual(
                 MANUAL_NOTES.get(
                     rule.rule_id, f"not checked by the script: see {rule.section}.md"
@@ -5800,6 +5817,11 @@ def markdown_report(repo: Repo, results: list[Result], hidden: int) -> str:
             "",
             f"{hidden} rules of the strict profile not checked (--profile strict).",
         ]
+    left_out: list[str] = [
+        result.rule.rule_id for result in results if result.detail.startswith(LEFT_OUT)
+    ]
+    if left_out:
+        lines += ["", f"Left out with --skip: {', '.join(left_out)}."]
     if repo.unreadable:
         lines += ["", "## Files the audit could not read", ""]
         lines += [
@@ -5904,7 +5926,9 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         "--skip",
         action="append",
         default=[],
-        help="rules not to check, comma-separated or repeated, each with a reason in the Makefile",
+        metavar="RULE[: REASON]",
+        help="a rule not to check, with the reason the report shows: 'GH-13: why'; repeated, "
+        "or several rules separated by commas",
     )
     parser.add_argument(
         "--exclude",
@@ -5982,11 +6006,7 @@ def main(argv: list[str] | None = None) -> int:
         for item in ",".join(options.only).split(",")
         if item.strip()
     ]
-    skip: list[str] = [
-        item.strip().lower()
-        for item in ",".join(options.skip).split(",")
-        if item.strip()
-    ]
+    skip: dict[str, str] = skip_reasons(values=options.skip)
     levels: set[str] = {level.strip() for level in options.fail_on.split(",")} - {
         "none",
         "",
@@ -6022,7 +6042,7 @@ def main(argv: list[str] | None = None) -> int:
     rules: list[Rule] = [
         rule
         for rule in RULES
-        if selected(rule=rule, only=only, skip=skip, profile=options.profile)
+        if selected(rule=rule, only=only, profile=options.profile)
     ]
     if only and options.profile == "core":
         strict: list[str] = [
@@ -6040,7 +6060,7 @@ def main(argv: list[str] | None = None) -> int:
         if options.profile == "core"
         else 0
     )
-    results: list[Result] = run_checks(repo=repo, rules=rules)
+    results: list[Result] = run_checks(repo=repo, rules=rules, left_out=skip)
     report: str = (
         json_report(repo=repo, results=results)
         if options.json
