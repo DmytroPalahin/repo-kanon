@@ -110,7 +110,7 @@ claude.ai manages skills.
 | --- | --- | --- |
 | **1. Look** | reads the stack, the releases and the conventions already in place | nothing |
 | **2. Audit** | checks 117 rules: each passes, fails, needs a person, or does not apply | nothing |
-| **3. Plan** | lists the files to add or change, and why, and the rules it leaves out | nothing |
+| **3. Plan** | says how many files it adds and changes, the rule behind each one, and what it leaves out; you strike what you do not want | nothing |
 | **4. Apply** | writes the files from its templates, adapted to your project | files on your machine |
 | **5. Ask** | proposes the settings of GitHub, one group at a time | settings, only after your yes |
 | **6. Verify** | runs the checks it added, and reports what is left for you | nothing |
@@ -219,6 +219,7 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | --- | --- | --- | --- |
 | For | a small project, or one person | a repository that others work on | a maintainer who wants all of it |
 | Rules | 25 | 90 | all 117 |
+| Templates it can draw on | 9 | 31 | all 36 |
 | Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
 Without a name the audit uses `core`, and says so when `starter` would do.

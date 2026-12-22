@@ -135,6 +135,57 @@ def test_every_placeholder_of_the_templates_is_explained_in_skill_md():
     assert unexplained == []
 
 
+def templates_table() -> dict[str, set[str]]:
+    """{template: rules it serves} of references/templates.md."""
+    text = (REFERENCES / "templates.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `([^`]+)` \| .+ \| ([A-Z0-9, -]+) \|$", text, re.MULTILINE)
+    assert len({name for name, _ in rows}) == len(rows)
+    return {name: set(rules.split(", ")) for name, rules in rows}
+
+
+def test_every_template_names_the_rules_it_serves():
+    table = templates_table()
+    files = {
+        path.relative_to(SKILL).as_posix()
+        for path in (SKILL / "assets").rglob("*")
+        if path.is_file()
+        and not any(part.startswith(".") for part in path.relative_to(SKILL).parts)
+    }
+    assert set(table) == files | {"scripts/audit.py"}
+    ids = {rule.rule_id for rule in audit.RULES}
+    assert {name: rules - ids for name, rules in table.items() if rules - ids} == {}
+
+
+def test_the_readme_counts_the_templates_of_each_profile():
+    order = {rule.rule_id: audit.PROFILES.index(rule.profile) for rule in audit.RULES}
+    smallest = [
+        min(order[name] for name in rules) for rules in templates_table().values()
+    ]
+    starter, core, strict = (
+        sum(index <= limit for index in smallest) for limit in range(3)
+    )
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    row = f"| Templates it can draw on | {starter} | {core} | all {strict} |"
+    assert row in readme
+
+
+def test_a_rule_that_names_a_template_is_on_its_line():
+    table = templates_table()
+    absent = []
+    for path in REFERENCES.glob("*.md"):
+        for block in path.read_text(encoding="utf-8").split("\n## ")[1:]:
+            rule = re.match(r"[A-Z]+-\d\d(?= )", block)
+            if not rule:
+                continue
+            for name in re.findall(r"`(assets/[^`\s*{}<>]+)`", block):
+                absent += [
+                    f"{rule[0]}: {name}"
+                    for row, rules in table.items()
+                    if row == name and rule[0] not in rules
+                ]
+    assert absent == []
+
+
 # ---- the catalogue and the audit ----
 
 
