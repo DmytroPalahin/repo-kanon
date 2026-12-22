@@ -29,7 +29,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter
 - **Why:** A researcher who finds no private channel opens a public issue, or says nothing.
-- **Check:** `SECURITY.md`, of this repository or lent by the repository `.github` of its owner, has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected. In `core` the private way to report is enough: a link, an address or a program such as HackerOne.
+- **Check:** `SECURITY.md`, of this repository or lent by the repository `.github` of its owner, has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected. In `core` the private way to report is enough: a link, an address, a person to write to by e-mail, or a program such as HackerOne.
 - **Fix:** Write it from `assets/docs/SECURITY.md`, and turn on private vulnerability reporting (`github-settings.md`).
 
 ## DOC-05 · A code of conduct
