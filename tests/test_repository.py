@@ -23,6 +23,14 @@ EVALS = ROOT / "evals"
 
 SKILL_MD_MAX_LINES = 500
 DESCRIPTION_MAX = 1024
+PORTABLE_FIELDS = {
+    "name",
+    "description",
+    "license",
+    "compatibility",
+    "metadata",
+    "allowed-tools",
+}
 RULE_HEADING = re.compile(
     r"^## (?P<id>[A-Z]+-\d{2}) · (?P<title>.+)\n\n"
     r"- \*\*Level:\*\* (?P<level>\w+) · \*\*Profile:\*\* (?P<profile>\w+)",
@@ -91,6 +99,8 @@ def test_skill_frontmatter_follows_the_agent_skills_format():
     assert ">" not in fields["description"]
     assert fields["license"] == "MIT"
     assert len(body.splitlines()) < SKILL_MD_MAX_LINES
+    # claude.ai refuses an upload whose front matter holds any other key
+    assert {name.split(".")[0] for name in fields} <= PORTABLE_FIELDS
 
 
 def test_every_file_skill_md_names_exists():
@@ -165,6 +175,9 @@ def test_the_numbers_of_rules_in_the_documents_are_true():
     assert f"| checks {total} rules:" in readme
     assert f"follow all {total} rules?** No. `core` has {core}," in readme
     assert f"{total} explained rules" in description
+    skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+    assert f"every repository should have. {core} rules." in skill
+    assert f"checked in CI. {total - core} more rules." in skill
     for prefix, file_name in SECTIONS.items():
         count = sum(rule.rule_id.startswith(f"{prefix}-") for rule in audit.RULES)
         row = re.search(
