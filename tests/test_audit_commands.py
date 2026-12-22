@@ -326,3 +326,12 @@ def test_tox_tests_the_versions_and_the_built_package(
     assert tuple(outcome(root, name)[0] for name in ("TST-03", "TST-06")) == statuses
     for name in ("TST-03", "TST-06"):
         assert outcome(root, name, profile="strict")[0] == "fail"
+
+
+def test_doc_06_waits_for_the_first_release(make_repo, outcome, git):
+    root = make_repo({"package.json": '{"private": true}'}, message="✨ feat: x")
+    status, detail = outcome(root, "DOC-06")
+    assert (status, detail[:24]) == ("skip", "nothing is released yet:")
+    assert outcome(root, "DOC-06", profile="strict")[0] == "fail"
+    git(root, "tag", "v1.0.0")
+    assert outcome(root, "DOC-06")[0] == "manual"

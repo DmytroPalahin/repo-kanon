@@ -1637,6 +1637,11 @@ class Repo:
         return self.git(*args) or ""
 
     @functools.cached_property
+    def is_shallow(self) -> bool:
+        """Whether the clone holds a part of the history only, or none."""
+        return self.out("rev-parse", "--is-shallow-repository").strip() != "false"
+
+    @functools.cached_property
     def is_git(self) -> bool:
         """Whether the folder is a Git repository."""
         return self.git("rev-parse", "--is-inside-work-tree") is not None
@@ -3906,6 +3911,12 @@ def check_doc_05(repo: Repo) -> Outcome:
 def notes_on_github(repo: Repo) -> Outcome:
     """In core, without a changelog: the releases of GitHub may hold the notes."""
     missing: Outcome = failed("CHANGELOG.md is missing")
+    if not (repo.makes_releases or repo.builds_package):
+        missing = (
+            manual("no CHANGELOG.md, and a shallow clone does not show the releases")
+            if repo.is_shallow
+            else skipped("nothing is released yet: the first release needs its notes")
+        )
     if repo.github is None:
         return (
             manual("no CHANGELOG.md: are the notes in the releases of GitHub? --github")
@@ -6380,7 +6391,7 @@ def starter_fits(repo: Repo) -> str:
     """Why the profile starter would do for this project, or nothing."""
     if len(repo.files) <= SMALL_PROJECT:
         return f"This project has {len(repo.files)} file(s)"
-    if repo.out("rev-parse", "--is-shallow-repository").strip() != "false":
+    if repo.is_shallow:
         return ""  # a part of the history does not say who works here
     authors: list[list[str]] = [
         line.casefold().split("\t")
