@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `SKILL.md` gives the true numbers of rules, 90 in `core` and 27 more in `strict`, and no longer has the
   field `argument-hint`, which claude.ai refuses when a skill is uploaded.
+- The audit finds the license and the community files as GitHub does: whatever the case of their name, in
+  `.github/`, at the root or in `docs/`, and with `--github` in the repository `.github` of the owner.
+- The audit reads a changelog named `CHANGES.md`, `HISTORY.md` or `RELEASE-NOTES.md`, and no longer says that
+  the latest release is 0.0.0 when a project has no changelog: it compares the version with the latest tag.
 
 ## [0.1.2] - 2026-12-22
 
