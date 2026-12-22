@@ -617,10 +617,16 @@ def plain_name(name: str) -> str:
     return stem.lower().replace("-", "_")
 
 
+def weight(problem: str) -> int:
+    """How many problems one text names: the parts of "no hook a, b", the 13 of "13 commit(s)"."""
+    counted: list[str] = re.findall(r"\b(\d+) \w+\(s\)", problem)
+    return max([1 + problem.count(", "), *map(int, counted)])
+
+
 def listing(items: list[str]) -> str:
     """A few items, and how many more."""
     shown: str = "; ".join(items[:MAX_LISTED])
-    rest: int = len(items) - MAX_LISTED
+    rest: int = sum(map(weight, items[MAX_LISTED:]))
     return f"{shown}; and {rest} more" if rest > 0 else shown
 
 
@@ -1020,6 +1026,8 @@ def parse_toml(text: str) -> dict[str, object]:
     """
     if not text:
         return {}
+    if text[0] == "\ufeff":
+        raise ValueError("it starts with a byte order mark")
     if importlib.util.find_spec("tomllib") is None:
         return toml_fallback(text)
     try:
@@ -5312,7 +5320,8 @@ def renovate_outcome(repo: Repo) -> Outcome | None:
         return passed(f"Renovate waits {max(ages):g} days ({name})")
     wanted: str = f'minimumReleaseAge: "{COOLDOWN_DAYS} days"'
     if ages:
-        return failed(f"Renovate waits {max(ages):g} day(s): set {wanted} in {name}")
+        waits: str = f"{max(ages):g} of {COOLDOWN_DAYS} days"
+        return failed(f"Renovate waits {waits}: set {wanted} in {name}")
     preset: re.Match[str] | None = RENOVATE_PRESET.search(text)
     if preset:
         return manual(
@@ -6220,6 +6229,8 @@ BASELINE_NOTE = """\
 # The findings accepted for now, and how many problems each rule had. One of them fails again
 # when it finds more. Written by --write-baseline.
 """
+BASELINE_HEAD = re.compile(r"\s*\[\s*baseline\s*\]")
+BASELINE_ROW = re.compile(r"""(\s*["']?([\w-]+)["']?\s*=\s*)\d+""")
 
 
 @dataclass(frozen=True)
@@ -6279,8 +6290,10 @@ def read_config(text: str) -> Config:
 
 def problems_in(detail: str) -> int:
     """How many problems the detail of a failure names, those of "and 4 more" included."""
-    hidden: list[str] = re.findall(r"; and (\d+) more\b", detail)
-    return 1 + detail.count("; ") + sum(int(number) - 1 for number in hidden)
+    return sum(
+        int(more[1]) if (more := re.match(r"and (\d+) more\b", part)) else weight(part)
+        for part in detail.split("; ")
+    )
 
 
 def with_baseline(results: list[Result], baseline: dict[str, int]) -> list[Result]:
@@ -6316,46 +6329,63 @@ def new_baseline(results: list[Result], old: dict[str, int]) -> dict[str, int]:
     }
 
 
-def without_baseline(text: str) -> str:
-    """A .kanon.toml without its table [baseline]; the comments of the next table stay."""
-    kept: list[str] = []
-    table: list[str] | None = None
+def in_baseline(text: str, baseline: dict[str, int]) -> str:
+    """A .kanon.toml with these numbers in its table [baseline]; every other line stays as it is."""
+    end: str = "\r\n" if "\r\n" in text else "\n"
+    missing: dict[str, int] = dict(baseline)
+    lines: list[str] = []
+    inside: bool = False
+    after: int = 0  # the line where new rows go: below the last one of the table
     for line in text.splitlines(keepends=True):
+        row: re.Match[str] | None = BASELINE_ROW.match(line) if inside else None
+        ours: bool = bool(row) or (
+            inside and line.strip() in BASELINE_NOTE.splitlines()
+        )
         if line.lstrip().startswith("["):
-            keys: list[int] = [
-                number for number, row in enumerate(table or []) if TOML_KEY.match(row)
-            ]
-            if table and keys:
-                kept += table[keys[-1] + 1 :]
-            table = [] if re.match(r"\s*\[\s*baseline\s*\]", line) else None
-        if table is None:
-            kept.append(line)
-        else:
-            table.append(line)
-    return "".join(kept)
+            ours = inside = bool(BASELINE_HEAD.match(line))
+        if ours and (not baseline or (row and row[2] not in baseline)):
+            continue
+        lines.append(
+            f"{row[1]}{missing.pop(row[2], 0)}{line[row.end() :]}" if row else line
+        )
+        after = len(lines) if ours else after
+    if not baseline:
+        return "".join(lines).rstrip() + end
+    rows: list[str] = [f"{key} = {number}" for key, number in missing.items()]
+    if not after:
+        after = len(lines)
+        rows = ["", "[baseline]", *BASELINE_NOTE.splitlines(), *rows]
+    if rows and not lines[after - 1].endswith("\n"):
+        lines[after - 1] += end
+    return "".join(lines[:after] + [row + end for row in rows] + lines[after:])
 
 
 def write_baseline(root: Path, profile: str, baseline: dict[str, int]) -> None:
-    """Replace the table [baseline] of .kanon.toml, and leave the rest of the file as it is."""
+    """Write the table [baseline] of .kanon.toml, and leave every other byte of it as it is."""
     path: Path = root / CONFIG
     if path.is_symlink():
         raise ValueError("it is a symbolic link, and is not written")
     text: str = (
-        path.read_text(encoding="utf-8")
+        path.read_bytes().decode("utf-8")
         if path.is_file()
         else f'# How repo-kanon audits this repository.\nprofile = "{profile}"\n'
     )
     before: Config = read_config(text)
-    kept: str = without_baseline(text).rstrip("\n")
-    if baseline:
-        rows: str = "".join(f"{key} = {number}\n" for key, number in baseline.items())
-        kept += f"\n\n[baseline]\n{BASELINE_NOTE}{rows}"
-    text = kept.lstrip("\n").rstrip("\n") + "\n"
+    if path.is_file() and before.baseline == baseline:
+        return
+    # the reader for Python 3.9 takes more than TOML allows: write no file that others refuse
+    tables: int = sum(bool(BASELINE_HEAD.match(line)) for line in text.splitlines())
+    if tables != ("baseline" in parse_toml(text)) or re.search("\"{3}|'{3}", text):
+        raise ValueError(
+            "it needs one plain table [baseline] and no text over several lines "
+            "(three quotes): change that, and run again"
+        )
+    text = in_baseline(text, baseline)
     if read_config(text) != replace(before, baseline=baseline):
         raise ValueError(
             "its [baseline] is not a plain table: remove it, and run again"
         )
-    path.write_text(text, encoding="utf-8")
+    path.write_bytes(text.encode("utf-8"))
 
 
 def run_checks(

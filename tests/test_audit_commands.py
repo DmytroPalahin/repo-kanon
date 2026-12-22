@@ -206,7 +206,7 @@ def test_just_recipes_reads_the_public_ones():
             '{"packageRules": [{"minimumReleaseAge": "1440 minutes"}]}',
             (
                 "fail",
-                'Renovate waits 1 day(s): set minimumReleaseAge: "7 days" in .renovaterc',
+                'Renovate waits 1 of 7 days: set minimumReleaseAge: "7 days" in .renovaterc',
             ),
             id="a day",
         ),

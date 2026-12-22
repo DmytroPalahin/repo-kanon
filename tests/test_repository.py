@@ -370,7 +370,7 @@ def constants(call: ast.Call) -> list[object]:
 @pytest.mark.parametrize(
     ("script", "programs", "writes"),
     [
-        ("audit.py", {"git", "gh", "gitleaks"}, {"write_text"}),
+        ("audit.py", {"git", "gh", "gitleaks"}, {"write_bytes"}),
         ("pin_actions.py", {"git"}, {"write_bytes"}),
     ],
 )

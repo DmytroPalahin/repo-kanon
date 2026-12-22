@@ -142,10 +142,22 @@ def test_the_command_line_wins_over_the_file(capsys, make_repo):
         ("a; b; c; d; e; f; and 4 more", 10),
         ("a; b; c; d; e; f; and 14 more; run scripts/pin_actions.py", 21),
         ("docker has no cooldown.default-days of 7 or more", 1),
+        ("no hook gitleaks, ruff, ty", 3),
+        ("13 commit(s) pushed to main without a pull request since the last one", 13),
+        ("GitHub finds 2 error(s) in CODEOWNERS; no owner for a, b, c", 5),
+        ("Renovate waits 1 of 7 days: set minimumReleaseAge", 1),
     ],
 )
 def test_the_problems_of_a_detail_are_counted(detail, number):
     assert audit.problems_in(detail) == number
+
+
+def test_the_rest_of_a_long_list_counts_what_it_names():
+    items = [f"item {number}" for number in range(audit.MAX_LISTED)]
+    before = audit.listing([*items, "no hook a, b", "no key"])
+    after = audit.listing([*items, "no hook a, b, c, d", "no key"])
+    assert audit.problems_in(before) == audit.MAX_LISTED + 3
+    assert audit.problems_in(after) == audit.MAX_LISTED + 5
 
 
 WORKFLOW = """\
@@ -219,8 +231,7 @@ def test_the_baseline_leaves_the_rest_of_the_file(reader, tmp_path):
 profile = "core"  # because
 
 [baseline]
-# Written by --write-baseline
-DOC-03 = 2
+{note}DOC-03 = 2
 CI-05 = 1
 
 # why these do not apply
@@ -228,7 +239,7 @@ CI-05 = 1
 GH-13 = "one maintainer"
 """
     path = tmp_path / ".kanon.toml"
-    path.write_text(before)
+    path.write_text(before.format(note=audit.BASELINE_NOTE))
     audit.write_baseline(tmp_path, "strict", {"DOC-07": 4})
     text = path.read_text()
     assert text.startswith('# mine\nprofile = "core"  # because\n')
@@ -240,6 +251,67 @@ GH-13 = "one maintainer"
     assert path.read_text() == text
     audit.write_baseline(tmp_path, "strict", {})
     assert "baseline" not in path.read_text()
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n"])
+def test_only_the_numbers_of_the_baseline_change(reader, tmp_path, end):
+    before = """\
+exclude = ["a"]
+[baseline] # accepted
+# until spring
+DOC-03 = 9 # the old pages
+"CI-05"=1
+SEC-01 = 2
+
+# not ours: DOC-03 = 9
+[skip]
+GH-13 = "DOC-03 = 9"
+# the end"""
+    after = before.replace("DOC-03 = 9 #", "DOC-03 = 4 #").replace(
+        "SEC-01 = 2\n", "SEC-01 = 2\nLAY-01 = 3\n"
+    )
+    after = after.replace('"CI-05"=1\n', "")
+    path = tmp_path / ".kanon.toml"
+    path.write_bytes(before.replace("\n", end).encode())
+    new = {"DOC-03": 4, "SEC-01": 2, "LAY-01": 3}
+    audit.write_baseline(tmp_path, "core", new)
+    assert path.read_bytes().decode() == after.replace("\n", end)
+
+
+@pytest.mark.parametrize(
+    "before", ['profile = "core"', 'profile = "core"\n', "[baseline]"]
+)
+def test_a_file_without_a_last_line_break_gets_one(reader, tmp_path, before):
+    path = tmp_path / ".kanon.toml"
+    path.write_text(before)
+    audit.write_baseline(tmp_path, "core", {"DOC-03": 4})
+    text = path.read_text()
+    assert text.startswith(f"{before.strip()}\n")
+    assert text.endswith("\nDOC-03 = 4\n")
+    assert audit.read_config(text).baseline == {"DOC-03": 4}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("baseline = { DOC-03 = 2 }\n", id="a table in a line"),
+        pytest.param('["baseline"]\nDOC-03 = 2\n', id="a quoted name"),
+        pytest.param("baseline.DOC-03 = 2\n", id="a dotted key"),
+        pytest.param("[baseline]\nDOC-03 = 2\n[baseline]\n", id="two tables"),
+        pytest.param("[baseline]\nDOC-03 = 2\nDOC-03 = 2\n", id="a key twice"),
+        pytest.param("[baseline]\nDOC-03 = 0x2\n", id="another way to write 2"),
+        pytest.param("\ufeff[baseline]\nDOC-03 = 2\n", id="a byte order mark"),
+        pytest.param(
+            '[skip]\nDOC-04 = """\n[baseline]\n"""\n', id="a text of several lines"
+        ),
+    ],
+)
+def test_what_is_no_plain_table_is_not_written(reader, tmp_path, text):
+    path = tmp_path / ".kanon.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"."):
+        audit.write_baseline(tmp_path, "core", {"DOC-03": 4})
+    assert path.read_text(encoding="utf-8") == text
 
 
 def test_the_first_baseline_keeps_the_profile_of_the_run(tmp_path):
