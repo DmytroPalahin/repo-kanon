@@ -86,7 +86,7 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** should · **Profile:** core · **Applies:** the project makes releases
 - **Why:** A version written in three files disagrees with itself sooner or later.
-- **Check:** The manifest of the package holds the version of the latest release; the newest section of `CHANGELOG.md` has the same one; the code reads it from the metadata of the package and never repeats it. A test compares the two files. A project that builds no package (a site, a profile, a set of tools) keeps `0.0.0` in its manifest: there the tag `vX.Y.Z` carries the version, and it matches the newest section.
+- **Check:** The manifest of the package holds the version of the latest release; the newest section of `CHANGELOG.md` has the same one; the code reads it from the metadata of the package and never repeats it. A test compares the two files. A project that builds no package (a site, a profile, a set of tools) keeps `0.0.0` in its manifest: there the tag `vX.Y.Z` carries the version, and it matches the newest section. Without a changelog, the manifest is compared with the latest tag.
 - **Fix:** Remove the copies. `CONTRIBUTING.md` says what major, minor and patch mean for this project.
 
 ## FLOW-11 · A release is a pull request, then a tag on its merge commit

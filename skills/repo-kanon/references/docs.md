@@ -15,36 +15,36 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** must · **Profile:** core
 - **Why:** Without a license nobody may use the code, whatever the README says.
-- **Check:** `gh api repos/$REPO/license --jq .license.spdx_id` prints an SPDX identifier, not `NOASSERTION`.
+- **Check:** `gh api repos/$REPO/license --jq .license.spdx_id` prints an SPDX identifier, not `NOASSERTION`. The name of the file may be written in any case, and be `LICENCE`, `COPYING` or `UNLICENSE`.
 - **Fix:** Add the unmodified text of the license as `LICENSE`, and name the same identifier in the manifest of the package.
 
 ## DOC-03 · CONTRIBUTING is the manual of the repository
 
 - **Level:** must · **Profile:** core
 - **Why:** Every rule the checks enforce needs a place where a person learns it before the check fails.
-- **Check:** `CONTRIBUTING.md` covers: the setup of a development machine, the commands of the `Makefile`, the hooks, the path of a change (issue, branch, pull request), the commit convention, the branch and tag rules, the security settings, the dependencies and how they are updated, the changelog and how a release is made, and troubleshooting.
+- **Check:** `CONTRIBUTING.md`, in `.github/`, at the root or in `docs/`, covers: the setup of a development machine, the commands of the `Makefile`, the hooks, the path of a change (issue, branch, pull request), the commit convention, the branch and tag rules, the security settings, the dependencies and how they are updated, the changelog and how a release is made, and troubleshooting.
 - **Fix:** Write it from `assets/docs/CONTRIBUTING.md`; keep every command in a code block that can be pasted.
 
 ## DOC-04 · SECURITY.md says how to report a weakness, and what protects the repository
 
 - **Level:** must · **Profile:** core
 - **Why:** A researcher who finds no private channel opens a public issue, or says nothing.
-- **Check:** `SECURITY.md` has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected.
+- **Check:** `SECURITY.md`, of this repository or lent by the repository `.github` of its owner, has: the scope, the supported versions, a link to private reporting (`https://github.com/$REPO/security/advisories/new`), the delay of the first answer, how to verify a release, and how the repository is protected.
 - **Fix:** Write it from `assets/docs/SECURITY.md`, and turn on private vulnerability reporting (`github-settings.md`).
 
 ## DOC-05 · A code of conduct
 
 - **Level:** should · **Profile:** core · **Applies:** public repositories
 - **Why:** It is part of the community profile of GitHub, and it says whom to write to when a discussion goes wrong.
-- **Check:** `CODE_OF_CONDUCT.md` exists and names a contact.
+- **Check:** `CODE_OF_CONDUCT.md` exists and names a contact. The one of the repository `.github` of the owner counts: GitHub shows it for every repository without its own.
 - **Fix:** Add the Contributor Covenant with the contact of the maintainer.
 
 ## DOC-06 · The changelog follows Keep a Changelog
 
 - **Level:** must · **Profile:** core
 - **Why:** The notes of a release are cut from it by a tool: a heading out of format gives an empty release.
-- **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI.
-- **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference.
+- **Check:** `CHANGELOG.md` has `## [Unreleased]` first, then one `## [X.Y.Z] - YYYY-MM-DD` per release from the newest to the oldest, entries under `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated` or `Security`, and the compare links at the bottom. `make changelog` validates it, in a hook and in CI. A changelog with another name (`CHANGES.md`, `HISTORY.md`, `RELEASE-NOTES.md`) is read as well; when each package of a monorepo keeps its own, a person reads them.
+- **Fix:** Start from `assets/docs/CHANGELOG.md` and add the validating tool of the stack reference. Keep the name and the past entries of a changelog that exists: only new sections take the new form.
 
 ## DOC-07 · An issue starts from a form
 
