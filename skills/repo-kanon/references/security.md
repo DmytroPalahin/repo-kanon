@@ -23,8 +23,8 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** must · **Profile:** core
 - **Why:** A dependency that is never updated collects known vulnerabilities; one updated the hour it is published installs a compromised release before anyone notices.
-- **Check:** `.github/dependabot.yml` has one entry per ecosystem the repository uses (`github-actions`, `uv` or `npm`, `pre-commit`, `docker`, `docker-compose`), each with a schedule, a group for minor and patch updates, and `cooldown.default-days: 7`. The keys `semver-major-days`, `semver-minor-days` and `semver-patch-days` appear only for ecosystems that support them (`uv`, `pip`, `npm`; not `github-actions`, `pre-commit` or `docker`).
-- **Fix:** Start from `assets/github/dependabot.yml`. Without a `cooldown` block GitHub waits 3 days; zizmor (`dependabot-cooldown`) asks for 7. Security updates ignore the cooldown. With the strict profile the commit prefix follows the commit convention (`👷 build(deps)`).
+- **Check:** `.github/dependabot.yml` has one entry per ecosystem the repository uses (`github-actions`, `uv` or `npm`, `pre-commit`, `docker`, `docker-compose`), each with a schedule, a group for minor and patch updates, and `cooldown.default-days: 7`. The keys `semver-major-days`, `semver-minor-days` and `semver-patch-days` appear only for ecosystems that support them (`uv`, `pip`, `npm`; not `github-actions`, `pre-commit` or `docker`). Renovate does the same work: its configuration sets `minimumReleaseAge` to 7 days or more, and a preset kept in another repository is read by a person.
+- **Fix:** Keep the tool the project has: with Renovate, add `"minimumReleaseAge": "7 days"` (`config:best-practices` waits 3 days, for npm only). Without one, start from `assets/github/dependabot.yml`. Without a `cooldown` block GitHub waits 3 days; zizmor (`dependabot-cooldown`) asks for 7. Security updates ignore the cooldown. With the strict profile the commit prefix follows the commit convention (`👷 build(deps)`).
 
 ## SEC-04 · A pull request that adds a known vulnerability fails
 

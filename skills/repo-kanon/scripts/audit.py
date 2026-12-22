@@ -314,6 +314,45 @@ PR_HEAD = re.compile(
 OWN_CODE_ONLY = re.compile(
     r"workflow_run\.event\s*[!=]=|head_repository\.(?:full_name|fork)|head\.repo\.(?:full_name|fork)"
 )
+TEST_RUNNER = re.compile(r"\b(?:pytest|unittest|vitest|jest|mocha|ava|node --test)\b")
+# what a command of a project is for: by its name, else by what it runs
+ROLE_NAME = {
+    "test": re.compile(r"^(?:tests?|unit|specs?|pytest)(?:$|[:._-])"),
+    "lint": re.compile(
+        r"^(?:lint|check|style|format|fmt|typecheck|typing)(?:$|[:._-])"
+    ),
+    "coverage": re.compile(r"(?:^|[:._-])cov(?:erage)?(?:$|[:._-])"),
+}
+ROLE_BODY = {
+    "test": TEST_RUNNER,
+    "lint": re.compile(
+        r"\b(?:eslint|biome|oxlint|xo|standard|prettier|ruff|flake8|pylint|mypy|pyright|black"
+        r"|pre-commit|prek)\b"
+    ),
+    "coverage": re.compile(r"--cov\b|--coverage\b|\bcoverage run\b|\b(?:c8|nyc)\b"),
+}
+# commands a person works with: they start the tests, but not to check them once
+WORKING_COMMAND = re.compile(
+    r"^(?:dev|debug|watch|start|bench|docs?|release|publish)\b"
+)
+NODE_RUNNERS = r"npm|pnpm|yarn|bun|nr"
+RENOVATE_FILES = (
+    "renovate.json",
+    "renovate.json5",
+    ".github/renovate.json",
+    ".github/renovate.json5",
+    ".renovaterc",
+    ".renovaterc.json",
+    ".renovaterc.json5",
+)
+RENOVATE_AGE = re.compile(
+    r"""minimumReleaseAge["']?\s*:\s*["'](\d+)\s*(minute|hour|day|week|month)s?["']"""
+)
+# presets kept in another repository or package: what they set is not in this one
+RENOVATE_PRESET = re.compile(
+    r"""["']((?:github|gitlab|gitea|local|npm)>[^"']+|@[\w-]+(?:/[^"']+)?)["']"""
+)
+DAYS_OF = {"minute": 1 / 1440, "hour": 1 / 24, "day": 1, "week": 7, "month": 30}
 VERSION_KEY = re.compile(r"python|node|^py$")
 PRIVILEGED = ("pull_request_target", "workflow_run")
 TEST_COMMAND = re.compile(
@@ -1154,6 +1193,53 @@ def make_calls(text: str) -> list[str]:
     return found
 
 
+@dataclass(frozen=True)
+class Command:
+    """One command a project offers: `make test`, `npm run test`, `just test`, tox, scripts/test."""
+
+    runner: str
+    name: str
+    how: str  # as a person types it
+    call: str  # the pattern of a call of it
+    body: str = ""  # what it runs
+
+    def does(self, role: str) -> bool:
+        """Whether it tests, lints or measures the coverage."""
+        if ROLE_NAME[role].search(self.name):
+            return True
+        return not WORKING_COMMAND.match(self.name) and bool(
+            ROLE_BODY[role].search(self.body)
+        )
+
+
+def just_recipes(text: str) -> dict[str, str]:
+    """The public recipes of a justfile and their lines."""
+    found: dict[str, str] = {}
+    name: str = ""
+    for line in text.splitlines():
+        header: re.Match[str] | None = re.match(
+            r"^@?(?P<name>[A-Za-z][\w-]*)(?:\s[^:]*)?:(?!=)(?P<after>.*)$", line
+        )
+        if header:
+            name = header["name"]
+            found[name] = header["after"]
+        elif line.strip() and not line[0].isspace():
+            name = ""  # a setting, a comment, a private recipe
+        elif name and line.strip():
+            found[name] += f"\n{line.strip()}"
+    return found
+
+
+def nox_sessions(text: str) -> dict[str, str]:
+    """The sessions of a noxfile and their code."""
+    parts: list[str] = re.split(r"^@nox\.session", text, flags=re.MULTILINE)[1:]
+    return {
+        match[1]: part
+        for part in parts
+        if (match := re.search(r"^def (\w+)\(", part, flags=re.MULTILINE))
+    }
+
+
 # --------------------------------------------------------------------------- workflows
 
 
@@ -1797,6 +1883,140 @@ class Repo:
             stack.extend(target.prerequisites)
             stack.extend(call for line in target.recipe for call in make_calls(line))
         return seen
+
+    @functools.cached_property
+    def commands(self) -> list[Command]:
+        """The commands of the project: Makefile, package.json, just, Task, tox, nox, scripts/, hooks."""
+        word = r"\b(?:{0})\b[^\n;|&]*?\s{1}(?![\w:-])"
+        found: list[Command] = [
+            Command(
+                "make",
+                name,
+                f"make {name}",
+                word.format("g?make", re.escape(name)),
+                "\n".join(target.recipe),
+            )
+            for name, target in self.makefile.targets.items()
+        ]
+        manager: str = text_of(self.package_json.get("packageManager")).split("@")[0]
+        for lock, tool in (
+            ("pnpm-lock.yaml", "pnpm"),
+            ("yarn.lock", "yarn"),
+            ("bun.lock", "bun"),
+        ):
+            manager = manager or (tool if lock in self.file_set else "")
+        manager = manager or "npm"
+        found += [
+            Command(
+                "package.json",
+                name,
+                f"{manager} run {name}",
+                word.format(f"{NODE_RUNNERS}|{re.escape(manager)}", re.escape(name)),
+                text_of(body),
+            )
+            for name, body in as_dict(self.package_json.get("scripts")).items()
+        ]
+        just: str = self.read(self.has("justfile", "Justfile", ".justfile"))
+        found += [
+            Command("just", name, f"just {name}", word.format("just", name), body)
+            for name, body in just_recipes(just).items()
+        ]
+        tasks: str | None = self.has("Taskfile.yml", "Taskfile.yaml")
+        found += [
+            Command(
+                "Taskfile",
+                name,
+                f"task {name}",
+                word.format("task", name),
+                json.dumps(body),
+            )
+            for name, body in as_dict(
+                as_dict(self.yaml(tasks) if tasks else None).get("tasks")
+            ).items()
+        ]
+        tox: str = self.read(self.has("tox.ini", "tox.toml")) + (
+            json.dumps(dig(self.pyproject, "tool", "tox") or "").strip('"')
+        )
+        if tox:
+            found.append(Command("tox", "test", "tox", r"\btox\b", tox))
+            names: list[str] = re.findall(
+                r"^\[testenv:([\w.-]+)\]", tox, flags=re.MULTILINE
+            )
+            names += as_dict(dig(self.pyproject, "tool", "tox", "env"))
+            found += [
+                Command(
+                    "tox",
+                    name,
+                    f"tox run -e {name}",
+                    rf"\btox\b[^\n;|&]*\b{re.escape(name)}\b",
+                )
+                for name in names
+            ]
+        found += [
+            Command("nox", name, f"nox -s {name}", r"\bnox\b", body)
+            for name, body in nox_sessions(self.read(self.has("noxfile.py"))).items()
+        ]
+        for path in self.files:
+            script: re.Match[str] | None = re.match(
+                r"^scripts?/([\w-]+)(?:\.(?:sh|py|[cm]?[jt]s))?$", path
+            )
+            if script and any(
+                pattern.search(script[1]) for pattern in ROLE_NAME.values()
+            ):
+                found.append(
+                    Command(
+                        "scripts/", script[1], path, re.escape(path), self.read(path)
+                    )
+                )
+        if self.precommit is not None:
+            hooks = "pre-commit run --all-files"
+            found.append(Command("hooks", "lint", hooks, r"\bpre-commit\b|\bprek\b"))
+        return found
+
+    def offered(self, role: str) -> Command | None:
+        """The command that tests, lints or measures the coverage: by its name, else by what it runs."""
+        fitting: list[Command] = [item for item in self.commands if item.does(role)]
+        return min(
+            fitting,
+            key=lambda item: (item.name != role, not ROLE_NAME[role].search(item.name)),
+            default=None,
+        )
+
+    @functools.cached_property
+    def own_runner(self) -> str | None:
+        """Where the project lists its commands when it is not a Makefile: package.json, just, tox…"""
+        return next(
+            (
+                item.runner
+                for item in self.commands
+                if item.runner not in {"make", "hooks"} and item.does("test")
+            ),
+            None,
+        )
+
+    @functools.cached_property
+    def called_in_ci(self) -> set[str]:
+        """What the workflows run of the commands of the project, directly or through another one."""
+        text: str = "\n".join(
+            [self.ci_commands]
+            + [
+                text_of(step.get("uses"))
+                for name in self.workflow_files
+                for _, step in steps_of(self.workflow(name))
+            ]
+        )
+        if self.precommit and "ci" in self.precommit:
+            text += "\npre-commit"  # pre-commit.ci runs the hooks
+        called: set[str] = set()
+        waiting: list[Command] = list(self.commands)
+        while waiting:
+            now = [item for item in waiting if re.search(item.call, text)]
+            if not now:
+                break
+            called.update(item.how for item in now)
+            text = "\n".join(item.body for item in now)
+            waiting = [item for item in waiting if item.how not in called]
+        return called
 
     @functools.cached_property
     def precommit(self) -> dict[str, object] | None:
@@ -2456,8 +2676,13 @@ def check_lay_12(repo: Repo) -> Outcome:
 
 @check("QA-01")
 def check_qa_01(repo: Repo) -> Outcome:
-    """make alone prints the help, and every target has a description."""
+    """make alone prints the help, and every target has a description; core accepts another list."""
     makefile: Makefile = repo.makefile
+    if repo.profile != "strict" and repo.own_runner:
+        names: list[str] = [
+            item.name for item in repo.commands if item.runner == repo.own_runner
+        ]
+        return passed(f"{repo.own_runner} lists the commands: {listing(names)}")
     if not makefile.targets:
         return failed("no Makefile")
     problems: list[str] = []
@@ -2473,9 +2698,35 @@ def check_qa_01(repo: Repo) -> Outcome:
     return verdict(problems, f"{len(makefile.targets)} targets")
 
 
+def own_runner_problems(repo: Repo) -> list[str]:
+    """What the commands of a project without a Makefile lack: a test and a lint that CI calls."""
+    problems: list[str] = []
+    for role in ("lint", "test"):
+        fitting: list[Command] = [item for item in repo.commands if item.does(role)]
+        command: Command | None = repo.offered(role)
+        if command is None:
+            problems.append(f"no command to {role}")
+        elif repo.workflow_files and not any(
+            item.how in repo.called_in_ci for item in fitting
+        ):
+            problems.append(f"CI does not call `{command.how}`")
+    return problems
+
+
 @check("QA-02")
 def check_qa_02(repo: Repo) -> Outcome:
     """The usual targets exist, check runs lint and test, and CI calls them."""
+    if repo.profile != "strict" and repo.own_runner:
+        called: list[str] = sorted(
+            item.how
+            for item in repo.commands
+            if item.how in repo.called_in_ci
+            and (item.does("test") or item.does("lint"))
+        )
+        return verdict(
+            own_runner_problems(repo=repo),
+            f"CI calls {listing(called)}" if called else "no workflow calls them yet",
+        )
     targets: dict[str, MakeTarget] = repo.makefile.targets
     if not targets:
         return failed("no Makefile")
@@ -2813,16 +3064,24 @@ def check_qa_14(repo: Repo) -> Outcome:
 
 @check("TST-01")
 def check_tst_01(repo: Repo) -> Outcome:
-    """make test runs a suite that exists."""
+    """One command runs a suite that exists: make test, or the one of another runner in core."""
     if not repo.holds_code:
         return skipped("no code: no manifest")
     problems: list[str] = []
+    how: str = "make test"
     if "test" not in repo.makefile.targets:
-        problems.append("no target test")
+        command: Command | None = repo.offered("test")
+        if repo.profile == "strict" or command is None:
+            other: str = (
+                "" if repo.profile == "strict" else ", and no other command tests"
+            )
+            problems.append(f"no target test{other}")
+        else:
+            how = command.how
     if not repo.test_files:
         problems.append("no test file (tests/)")
     return verdict(
-        problems, f"{len(repo.test_files)} test file(s); run make test to see it pass"
+        problems, f"{len(repo.test_files)} test file(s); run {how} to see it pass"
     )
 
 
@@ -2832,7 +3091,9 @@ def check_tst_02(repo: Repo) -> Outcome:
     if not repo.holds_code:
         return skipped("no code: no manifest")
     problems: list[str] = []
-    if "coverage" not in repo.makefile.targets:
+    if "coverage" not in repo.makefile.targets and (
+        repo.profile == "strict" or repo.offered("coverage") is None
+    ):
         problems.append("no target coverage")
     if "GITHUB_STEP_SUMMARY" not in repo.ci_commands:
         problems.append("CI does not write the coverage into the summary of the run")
@@ -4573,12 +4834,40 @@ NO_SEMVER_COOLDOWN = frozenset(
 )
 
 
+def renovate_outcome(repo: Repo) -> Outcome | None:
+    """How long Renovate waits before it offers a new release; None without Renovate."""
+    name: str | None = repo.has(*RENOVATE_FILES)
+    text: str = repo.read(name)
+    if name is None:
+        if "renovate" not in repo.package_json:
+            return None
+        name = "package.json"
+        text = json.dumps(repo.package_json["renovate"])
+    text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
+    ages: list[float] = [
+        int(number) * DAYS_OF[unit] for number, unit in RENOVATE_AGE.findall(text)
+    ]
+    if ages and max(ages) >= COOLDOWN_DAYS:
+        return passed(f"Renovate waits {max(ages):g} days ({name})")
+    wanted: str = f'minimumReleaseAge: "{COOLDOWN_DAYS} days"'
+    if ages:
+        return failed(f"Renovate waits {max(ages):g} day(s): set {wanted} in {name}")
+    preset: re.Match[str] | None = RENOVATE_PRESET.search(text)
+    if preset:
+        return manual(
+            f"{name} takes its rules from {preset[1]}: read that it sets {wanted}"
+        )
+    return failed(f"Renovate takes a release at once: set {wanted} in {name}")
+
+
 @check("SEC-03")
 def check_sec_03(repo: Repo) -> Outcome:
-    """Dependabot updates every ecosystem, grouped, after a cooldown of a week."""
+    """Dependabot updates every ecosystem, grouped, after a cooldown of a week; or Renovate does."""
     name: str | None = repo.has(".github/dependabot.yml", ".github/dependabot.yaml")
     if name is None:
-        return failed("no .github/dependabot.yml")
+        return renovate_outcome(repo=repo) or failed(
+            "no .github/dependabot.yml and no Renovate"
+        )
     updates: dict[str, dict[str, object]] = {
         text_of(as_dict(item).get("package-ecosystem")): as_dict(item)
         for item in as_list(as_dict(repo.yaml(name)).get("updates"))

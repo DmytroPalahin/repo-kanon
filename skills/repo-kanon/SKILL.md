@@ -158,9 +158,9 @@ Copy the templates to these places:
 | --- | --- |
 | `assets/gitignore`, `gitattributes`, `editorconfig` | `.gitignore`, `.gitattributes`, `.editorconfig` |
 | `assets/pre-commit-config.yaml`, `markdownlint-cli2.yaml`, `lychee.toml` | the same names with a leading dot |
-| `assets/Makefile` | `Makefile` |
+| `assets/Makefile` | `Makefile`; in core, only when the project has no runner of its own (npm scripts, just, tox, nox) |
 | `assets/python/pyproject.toml` | `pyproject.toml`: merged into the existing one |
-| `assets/github/` | `.github/`: workflows, rulesets, issue forms, template of a pull request, Dependabot, CODEOWNERS |
+| `assets/github/` | `.github/`: workflows, rulesets, issue forms, template of a pull request, CODEOWNERS, Dependabot (not next to Renovate) |
 | `assets/docs/README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `CODE_OF_CONDUCT.md` | the root |
 | `assets/docs/ARCHITECTURE.md`, `assets/docs/adr/` | `docs/ARCHITECTURE.md`, `docs/adr/` |
 | `assets/AGENTS.md` | `AGENTS.md`, and a `CLAUDE.md` holding the single line `@AGENTS.md` |

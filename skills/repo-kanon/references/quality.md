@@ -8,14 +8,14 @@ Each rule gives its level (`must`, `should`, `nice`), its profile (`core` applie
 
 - **Level:** must · **Profile:** core
 - **Why:** The command a contributor runs and the command CI runs must be the same one, or "it passes on my machine" comes back.
-- **Check:** A `Makefile` exists, `make` with no argument prints the help, and every target has a description: each target named in `.PHONY` has a line `target: ... ## text`.
-- **Fix:** Start from `assets/Makefile`. Keep the task runner the project already has (`package.json` scripts, `justfile`) when it meets the same check.
+- **Check:** A `Makefile` exists, `make` with no argument prints the help, and every target has a description: each target named in `.PHONY` has a line `target: ... ## text`. In `core`, a project whose commands live in `package.json`, a `justfile`, a `Taskfile.yml`, tox, nox or `scripts/` passes: these list their commands too.
+- **Fix:** Start from `assets/Makefile`. Keep the task runner the project already has, and do not add a Makefile next to it, unless the profile is `strict`.
 
 ## QA-02 · `make check` runs what CI runs
 
 - **Level:** must · **Profile:** core
 - **Why:** A push that fails in CI after it passed locally costs ten minutes each time.
-- **Check:** These targets exist: `setup`, `lint`, `test`, `coverage`, `check`, `clean`, `update`, and `build` when the project builds something. `check` depends on `lint` and `test`, and the workflow of CI calls `make lint` and `make test` rather than its own commands.
+- **Check:** These targets exist: `setup`, `lint`, `test`, `coverage`, `check`, `clean`, `update`, and `build` when the project builds something. `check` depends on `lint` and `test`, and the workflow of CI calls `make lint` and `make test` rather than its own commands. In `core`, a project with another runner has a command that lints and one that tests, and CI calls them.
 - **Fix:** Move the commands of the workflow into targets, then call the targets from the workflow.
 
 ## QA-03 · The maintenance commands are targets too
