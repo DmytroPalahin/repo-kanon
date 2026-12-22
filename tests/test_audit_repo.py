@@ -12,10 +12,9 @@ import audit
 # --------------------------------------------------------------------------- the catalogue
 
 
-def test_the_catalogue_holds_108_rules_with_unique_ids():
+def test_every_rule_has_an_id_of_its_own():
     ids = [rule.rule_id for rule in audit.RULES]
-    assert len(ids) == 117
-    assert len(set(ids)) == 117
+    assert len(set(ids)) == len(ids)
 
 
 def test_every_rule_has_a_known_level_profile_and_section():

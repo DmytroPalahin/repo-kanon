@@ -28,11 +28,11 @@ PASSING_IN_THE_MODEL = [
     *("TST-11", "TST-12"),
     *("DOC-01", "DOC-02", "DOC-03", "DOC-04", "DOC-05", "DOC-06", "DOC-07"),
     *("DOC-08", "DOC-09", "DOC-10", "DOC-11", "DOC-12", "DOC-13", "DOC-15"),
-    *("DOC-16", "DOC-17"),
+    *("DOC-16", "DOC-17", "DOC-18"),
     *("FLOW-01", "FLOW-04", "FLOW-05", "FLOW-08", "FLOW-09", "FLOW-13"),
     *("CI-01", "CI-02", "CI-03", "CI-04", "CI-05", "CI-06", "CI-07", "CI-08"),
     *("CI-09", "CI-10"),
-    *("SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-10"),
+    *("SEC-01", "SEC-02", "SEC-03", "SEC-04", "SEC-10", "SEC-15"),
     *("GH-04", "GH-18"),
 ]
 
@@ -56,6 +56,7 @@ SKIPPED_IN_THE_MODEL = [
     ("CI-12", "the project makes no release and publishes nothing"),
     ("CI-13", "no workflow calls an action of its own repository"),
     ("CI-14", "no container, service or docker:// action"),
+    ("CI-15", "no workflow runs an agent"),
     ("SEC-05", "the project publishes no file"),
     ("SEC-06", "nothing is published to PyPI or npm"),
     ("SEC-07", "no job publishes to a registry from an environment"),
@@ -930,6 +931,23 @@ FAILING = [
         },
         "links: docker://alpine:3 (docker://alpine:3)",
         id="CI-14 docker",
+    ),
+    pytest.param(
+        "DOC-18",
+        {"CONTRIBUTING.md": ("those written with an AI too", "their own too")},
+        "CONTRIBUTING.md says nothing of AI",
+        id="DOC-18 manual",
+    ),
+    pytest.param(
+        "DOC-18",
+        {
+            ".github/PULL_REQUEST_TEMPLATE.md": (
+                "- [ ] I can explain every line; if an AI helped, I say where\n",
+                "",
+            )
+        },
+        "the template of a pull request does not ask about AI",
+        id="DOC-18 template",
     ),
     # security
     pytest.param(

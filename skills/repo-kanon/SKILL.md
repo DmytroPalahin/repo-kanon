@@ -1,6 +1,6 @@
 ---
 name: repo-kanon
-description: Audits a GitHub repository against 117 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Three profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
+description: Audits a GitHub repository against 120 explained rules and sets it up to that standard - layout and dotfiles, Makefile, pre-commit hooks, CI/CD workflows with pinned actions and read-only tokens, Dependabot with cooldowns, releases with provenance, README, CONTRIBUTING, SECURITY, CHANGELOG and AGENTS.md, issue forms and pull request template, labels and triage, commit conventions, and the settings that live on GitHub itself (rulesets, secret scanning, code scanning, private vulnerability reporting), applied with gh after confirmation. Three profiles, templates for Python (uv, ruff, ty, pytest) and TypeScript, and a dependency-free audit script. Use it whenever someone wants to set up, harden, audit, review or clean up a repository, bring it to the level of a well-run open-source project, add or fix GitHub Actions, Dependabot, pre-commit or branch protection, pin actions, write contributing or security docs, or asks what their repository is missing, even if they never say "audit".
 license: MIT
 compatibility: Needs git and Python 3.9 or newer. Reading and changing GitHub settings needs the gh CLI, signed in. Written for Claude Code; works in any agent that runs shell commands.
 metadata:
@@ -41,8 +41,8 @@ With no clear mode, audit first and offer to set up.
 ## Profiles
 
 - **starter**: what protects a project and lets a stranger use it: a license, a README, tests
-  in CI, safe workflows, no secrets. 25 rules, for a small project or a person alone.
-- **core**: what a repository that others work on should have. 90 rules, the 25 included.
+  in CI, safe workflows, no secrets. 26 rules, for a small project or a person alone.
+- **core**: what a repository that others work on should have. 93 rules, the 26 included.
 - **strict**: core plus a fuller discipline: an emoji per commit type, signed commits and tags,
   an issue before every change, branches named `<type>/<what>`, decision records, the
   maintenance targets of the Makefile, the configuration checked in CI. 27 more rules.
@@ -234,6 +234,8 @@ Then:
 - **Turn on the hooks of the tools.** `.pre-commit-config.yaml` ships the commit message hook
   commented out, because it needs `tools/commit_msg.py`. Once `tools/` is copied, turn it on and
   add the changelog hook, as the Hooks part of the stack reference shows.
+- **Help from an AI.** Ask which policy the owner wants for contributions written with an AI
+  (DOC-18). The template allows them and makes the person answer for every line.
 - **The license.** With none, ask which one; `gh api licenses/mit --jq .body` gives the text,
   with the year and the holder to fill in.
 - **The social preview.** Make an image of 1280×640 pixels in the style of the project, under

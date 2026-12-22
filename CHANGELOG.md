@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- CI-15, a new **must** of every profile: a stranger cannot put an agent with rights to work. It reads the
+  workflows that run Claude Code, Codex, Gemini CLI, OpenCode or Copilot CLI: who may start them, and which
+  permissions, secrets and tools they hold. A repository without such a workflow skips it.
+- DOC-18: `CONTRIBUTING.md` says what an AI may do in a contribution, and the template of a pull request asks
+  about it. The templates hold a policy to start from; the skill asks the owner first.
+- SEC-15: the files that steer agents (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.cursor/`, …) have an owner in
+  `CODEOWNERS` and hide no invisible character.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

@@ -132,6 +132,16 @@ git switch main && git pull                      # 7. main, with the merge
   `## [Unreleased]`. Its template has four parts: **What changes**, **Checks**, **What no check covers**
   and **Documentation**.
 
+### Help from an AI
+
+An AI may help with any part of a contribution. The person who opens the pull request answers for all of it:
+
+- You have read every line, run it, and can explain it without the AI.
+- The pull request says where an AI helped, in one sentence. Completion of single lines needs no word.
+- You answer the review yourself. Comments that an agent posts on its own are closed.
+
+What an agent may do in this repository, and what it asks first, is in [AGENTS.md](AGENTS.md).
+
 ## 🤖 Automation
 
 | When | What runs | Configured in |

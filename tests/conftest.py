@@ -65,6 +65,8 @@ def hermetic(tmp_path_factory):
             patch.delenv(name, raising=False)
         patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        # ~/.config/git/ignore counts even without a configuration
+        patch.setenv("XDG_CONFIG_HOME", str(base / "no-config"))
         # a folder of a test that is not a repository is not part of one above it
         patch.setenv("GIT_CEILING_DIRECTORIES", str(base))
         patch.setattr(shutil, "which", hidden_which)
@@ -615,6 +617,7 @@ Install uv, then run `make setup`: it installs the pre-commit hooks.
 ## The path of a change
 
 Open an issue, then a branch `feat/<what>`, then a pull request that closes the issue.
+A person answers for every line, those written with an AI too.
 
 ## Commit messages
 
@@ -744,6 +747,7 @@ Closes #
 - [ ] `make check` passes
 - [ ] A fixed bug has its test
 - [ ] The changelog has a line
+- [ ] I can explain every line; if an AI helped, I say where
 
 ## What no check covers
 

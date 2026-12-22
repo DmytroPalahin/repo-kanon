@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Your GitHub repository, set up the way a careful maintainer would.</strong><br>
-  An agent skill that audits it against <strong>117 explained rules</strong>, fixes what is missing, and tells you why.
+  An agent skill that audits it against <strong>120 explained rules</strong>, fixes what is missing, and tells you why.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <a href="https://github.com/DmytroPalahin/repo-kanon/attestations"><img src="https://img.shields.io/badge/provenance-attested-brightgreen" alt="Build provenance: attested"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/DmytroPalahin/repo-kanon" alt="License: MIT"></a>
   <br>
-  <a href="#-what-it-covers"><img src="https://img.shields.io/badge/rules-117-f2b632?labelColor=2c3a5c" alt="117 rules"></a>
+  <a href="#-what-it-covers"><img src="https://img.shields.io/badge/rules-120-f2b632?labelColor=2c3a5c" alt="120 rules"></a>
   <a href="#-quick-start"><img src="https://img.shields.io/badge/Claude%20Code-plugin-f2b632?logo=claude&labelColor=2c3a5c" alt="Claude Code plugin"></a>
   <a href="https://agentskills.io"><img src="https://img.shields.io/badge/Agent%20Skills-open%20format-f2b632?labelColor=2c3a5c" alt="Agent Skills, the open format"></a>
   <a href="#-the-scripts-on-their-own"><img src="https://img.shields.io/badge/python-3.9%2B%2C%20no%20dependencies-f2b632?logo=python&logoColor=white&labelColor=2c3a5c" alt="Python 3.9 or newer, no dependencies"></a>
@@ -109,7 +109,7 @@ claude.ai manages skills.
 | Step | What the skill does | What changes |
 | --- | --- | --- |
 | **1. Look** | reads the stack, the releases and the conventions already in place | nothing |
-| **2. Audit** | checks 117 rules: each passes, fails, needs a person, or does not apply | nothing |
+| **2. Audit** | checks 120 rules: each passes, fails, needs a person, or does not apply | nothing |
 | **3. Plan** | says how many files it adds and changes, the rule behind each one, and what it leaves out; you strike what you do not want | nothing |
 | **4. Apply** | writes the files from its templates, adapted to your project | files on your machine |
 | **5. Ask** | proposes the settings of GitHub, one group at a time | settings, only after your yes |
@@ -184,14 +184,14 @@ A skill runs with your rights, so look before you install one, this one too:
 | [Repository layout](skills/repo-kanon/references/structure.md) | 12 | `.gitignore`, `.gitattributes`, `.editorconfig`, one command per task in a `Makefile` |
 | [Quality gates](skills/repo-kanon/references/quality.md) | 14 | pre-commit hooks for files, commit messages and pushes; linters, types, secrets |
 | [Tests](skills/repo-kanon/references/tests.md) | 12 | every supported runtime in the matrix, coverage, the built package tested |
-| [CI/CD workflows](skills/repo-kanon/references/ci.md) | 14 | read-only tokens, time limits, no script injection, no `pull_request_target` trap |
-| [Supply chain](skills/repo-kanon/references/security.md) | 12 | actions pinned to commits, Dependabot with a cooldown, trusted publishing, open alerts |
-| [Documents](skills/repo-kanon/references/docs.md) | 17 | a README that shows the project, CONTRIBUTING, SECURITY, SUPPORT, CHANGELOG |
+| [CI/CD workflows](skills/repo-kanon/references/ci.md) | 15 | read-only tokens, time limits, no script injection, agents that a stranger cannot misuse |
+| [Supply chain](skills/repo-kanon/references/security.md) | 13 | actions pinned to commits, Dependabot with a cooldown, trusted publishing, open alerts |
+| [Documents](skills/repo-kanon/references/docs.md) | 18 | a README that shows the project, CONTRIBUTING with a word on AI, SECURITY, SUPPORT, CHANGELOG |
 | [The path of a change](skills/repo-kanon/references/workflow.md) | 16 | issue → branch → pull request, Conventional Commits, SemVer, triage |
 | [Settings on GitHub](skills/repo-kanon/references/github-settings.md) | 20 | rulesets, secret scanning, private vulnerability reporting, labels |
 
 Each rule has an ID that never changes (`CI-09`) and a level: **must**, **should** or **nice**. In `core`,
-18 rules are **must**: those that guard against real harm, such as a leaked secret or a missing license. A
+19 rules are **must**: those that guard against real harm, such as a leaked secret or a missing license. A
 [guide](skills/repo-kanon/references/presentation.md) puts together how the page of a repository looks and how
 a project is kept: the `.github` folder, labels, releases, and a weekly routine of upkeep.
 
@@ -218,7 +218,7 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | | `starter` | `core` | `strict` |
 | --- | --- | --- | --- |
 | For | a small project, or one person | a repository that others work on | a maintainer who wants all of it |
-| Rules | 25 | 90 | all 117 |
+| Rules | 26 | 93 | all 120 |
 | Templates it can draw on | 9 | 31 | all 36 |
 | Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
@@ -325,7 +325,7 @@ missing around them.
 **Is it for a new project or an old one?** Both. In an empty folder it sets everything up; in a project with
 a history it reports first and changes only what you agree to.
 
-**Do I have to follow all 117 rules?** No. `starter` has 25 and `core` has 90, a rule that does not fit your
+**Do I have to follow all 120 rules?** No. `starter` has 26 and `core` has 93, a rule that does not fit your
 project is skipped with the reason, and you can ask for one section or one rule.
 
 **Does the audit send my code anywhere?** No. The script reads the files on your machine. With `--github` it
