@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import html
 from html.parser import HTMLParser
 import re
 
@@ -224,6 +225,20 @@ def test_the_ring_of_the_keyboard_shows_on_the_rod():
     for rod in rods:
         lighter, darker = sorted((light(rod), light(ink)), reverse=True)
         assert (lighter + 0.05) / (darker + 0.05) >= 3, rod
+
+
+def test_a_description_ends_between_two_words(rules, site):
+    for rule in rules:
+        why = rule_pages.plain(dict(rule.fields)["Why"])
+        text = (site[0] / rule.path / "index.html").read_text(encoding="utf-8")
+        (shown,) = re.findall(r'<meta name="description" content="([^"]*)">', text)
+        shown = html.unescape(shown)
+        if shown != why:
+            assert shown.endswith("…"), rule.rule_id
+            assert len(shown) <= 301, rule.rule_id
+            assert why.startswith((shown[:-1] + " ", shown[:-1] + ",")), rule.rule_id
+    assert rule_pages.short("one two three", limit=9) == "one two…"
+    assert rule_pages.short("one two", limit=9) == "one two"
 
 
 @pytest.fixture

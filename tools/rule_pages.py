@@ -284,7 +284,7 @@ class Pages:
 </div>"""
         why = plain(dict(rule.fields)["Why"])
         return self.page(
-            f"{rule.rule_id}: {plain(rule.title)}", why[:300], rule.path, body
+            f"{rule.rule_id}: {plain(rule.title)}", short(why), rule.path, body
         )
 
     @staticmethod
@@ -454,6 +454,13 @@ def plain(text: str) -> str:
     """The words of a line, without its Markdown."""
     text = re.sub(r"\[((?:[^\]`]|`[^`]*`)+)\]\([^)\s]+\)", r"\1", text)
     return re.sub(r"[`*]", "", text).split("\n")[0].strip()
+
+
+def short(text: str, limit: int = 300) -> str:
+    """The start of a text, cut between two words."""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
 def in_strict(rule: Rule) -> str:
