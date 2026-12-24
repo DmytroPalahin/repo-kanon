@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -97,9 +98,22 @@ def test_a_failure_of_the_level_fails_the_step_and_leaves_the_report(
     )
     code, log, summary, output = run_action(root)
     assert code == 1
-    assert "**CI-02** (must)" in summary
+    assert f"**[CI-02]({audit.PAGES}rules/CI-02/)** (must)" in summary
     assert "::error title=repo-kanon::A rule" in log
     assert output == f"report={tmp_path / 'repo-kanon.md'}\n"
+
+
+def test_every_rule_of_the_summary_leads_to_its_page(make_repo, run_action, tmp_path):
+    _, log, summary, _ = run_action(make_repo({"README.md": "# x\n"}))
+    report = (tmp_path / "repo-kanon.md").read_text(encoding="utf-8")
+    assert report in log
+    assert "](https" not in report
+    linked = re.findall(r"^\| \[(\S+)\]\((\S+)\) ", summary, flags=re.MULTILINE)
+    checked = {rule.rule_id for rule in audit.RULES if rule.profile != "strict"}
+    assert {name for name, _ in linked} == checked
+    assert all(address == f"{audit.PAGES}rules/{name}/" for name, address in linked)
+    # nothing but the links was added
+    assert re.sub(r"\[(\S+-\d\d)\]\(https\S+?/\)", r"\1", summary) == report
 
 
 def test_the_inputs_choose_the_profile_and_the_levels(make_repo, run_action):
