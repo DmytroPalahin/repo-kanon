@@ -1,0 +1,218 @@
+"""The site of the rules: a page for each rule, made from the reference files."""
+
+from __future__ import annotations
+
+from collections import Counter
+from html.parser import HTMLParser
+import re
+
+import pytest
+
+import audit
+import rule_pages
+
+VOID = {"meta", "link", "img", "input", "br"}
+
+
+class Page(HTMLParser):
+    """What a page holds: its text, its ids, its links and the files it loads."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.open: list[str] = []
+        self.ids: list[str] = []
+        self.links: list[str] = []
+        self.loads: list[str] = []
+        self.words: list[str] = []
+        self.feed(text)
+        self.close()
+        assert not self.open, f"not closed: {self.open}"
+
+    def handle_starttag(self, tag, attrs):
+        given = dict(attrs)
+        if tag not in VOID:
+            assert not (tag == "a" and "a" in self.open), "a link inside a link"
+            self.open.append(tag)
+        if "id" in given:
+            self.ids.append(given["id"])
+        if tag == "a":
+            self.links.append(given["href"])
+        elif tag == "link" and given["rel"] != "canonical":
+            self.loads.append(given["href"])
+        elif "src" in given:
+            self.loads.append(given["src"])
+
+    def handle_endtag(self, tag):
+        assert self.open.pop() == tag
+
+    def handle_data(self, data):
+        self.words.append(data)
+
+
+def words(text: str) -> Counter[str]:
+    """The words of a text, without its signs."""
+    return Counter(re.sub(r"\W+", " ", text).split())
+
+
+@pytest.fixture(scope="module")
+def rules():
+    return rule_pages.load()
+
+
+@pytest.fixture(scope="module")
+def site(rules, tmp_path_factory):
+    """The whole site, and each of its pages by its path."""
+    out = tmp_path_factory.mktemp("site") / "out"
+    rule_pages.Pages(rules, url="https://example.com/kanon/").write(out)
+    pages = {
+        path.relative_to(out).as_posix(): Page(path.read_text(encoding="utf-8"))
+        for path in out.rglob("*.html")
+    }
+    return out, pages
+
+
+def test_every_rule_of_the_audit_has_a_page(rules, site):
+    known = {rule.rule_id: rule for rule in audit.RULES}
+    assert [rule.rule_id for rule in rules] == list(known)
+    for rule in rules:
+        same = known[rule.rule_id]
+        assert (rule.level, rule.strict_level) == (same.level, same.strict_level)
+        assert (rule.profile, rule.title) == (same.profile, same.title)
+        assert f"rules/{rule.rule_id}/index.html" in site[1]
+
+
+def test_no_word_of_a_rule_is_lost_on_the_way(rules, site):
+    for rule in rules:
+        source = " ".join(
+            [rule.title, rule.applies, *(text for _, text in rule.fields)]
+        )
+        source = re.sub(r"\]\([^)\s]+\)|```\w+", " ", source)
+        page = site[1][f"rules/{rule.rule_id}/index.html"]
+        assert not words(source) - words(" ".join(page.words)), rule.rule_id
+
+
+def test_the_command_of_a_page_checks_its_rule(make_repo, monkeypatch, capsys, site):
+    monkeypatch.chdir(make_repo({"README.md": "# x\n"}))
+    for rule_id, option in (("CI-09", ""), ("GH-05", " --github")):
+        text = "".join(site[1][f"rules/{rule_id}/index.html"].words)
+        assert f"scripts/audit.py --only {rule_id}{option}\n" in text
+    audit.main(["--only", "DOC-01"])
+    out = capsys.readouterr().out
+    assert "DOC-01" in out
+    assert "DOC-02" not in out
+
+
+def test_every_link_between_the_pages_leads_somewhere(site):
+    out, pages = site
+    for name, page in pages.items():
+        assert len(page.ids) == len(set(page.ids)), name
+        for href in page.links + page.loads:
+            if re.match(r"https://", href):
+                continue
+            target, _, anchor = href.partition("#")
+            path = (out / name).parent / target if target else out / name
+            path = path / "index.html" if path.is_dir() else path
+            assert path.is_file(), f"{name}: {href}"
+            if anchor:
+                there = path.resolve().relative_to(out.resolve()).as_posix()
+                assert anchor in pages[there].ids, f"{name}: {href}"
+
+
+def test_a_page_loads_nothing_from_another_site(site):
+    out, pages = site
+    for name, page in pages.items():
+        own = "https://example.com/kanon/" if name == "404.html" else ""
+        assert all(load.startswith(own) for load in page.loads), name
+        assert own or not any("//" in load for load in page.loads), name
+        assert "default-src 'none'" in (out / name).read_text(encoding="utf-8")
+    assert not re.search(
+        r"@import|url\(", (out / "style.css").read_text(encoding="utf-8")
+    )
+
+
+def test_the_list_names_every_rule_and_counts_the_profiles(rules, site):
+    text = (site[0] / "index.html").read_text(encoding="utf-8")
+    assert re.findall(r'<a href="rules/([A-Z]+-\d\d)/">', text) == [
+        r.rule_id for r in rules
+    ]
+    for profile in audit.PROFILES:
+        held = audit.PROFILES[: audit.PROFILES.index(profile) + 1]
+        count = sum(rule.profile in held for rule in audit.RULES)
+        assert f"{profile}, {count} rules" in text
+    assert (site[0] / "sitemap.xml").read_text(encoding="utf-8").count("<loc>") == len(
+        rules
+    ) + 1
+
+
+@pytest.fixture
+def pages(rules):
+    return rule_pages.Pages(rules, url=rule_pages.URL)
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("a `<b>` & c", "a <code>&lt;b&gt;</code> &amp; c"),
+        ("``a `b` c``", "<code>a `b` c</code>"),
+        ("**bold** and *so*", "<strong>bold</strong> and <em>so</em>"),
+        ("2 * 3 * 4", "2 * 3 * 4"),
+        ("see CI-09 and XX-01", 'see <a href="../CI-09/">CI-09</a> and XX-01'),
+        ("this is CI-02", "this is CI-02"),
+        (
+            "[the `x`](https://a.example/?b&c)",
+            '<a href="https://a.example/?b&amp;c">the <code>x</code></a>',
+        ),
+    ],
+)
+def test_the_markdown_of_a_line(pages, text, shown):
+    assert pages.inline(text, own="CI-02") == shown
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- a list",
+        "1. a list",
+        "> a quote",
+        "# a heading",
+        "| a | b |\n| --- | --- |\n| 1 |",
+    ],
+)
+def test_markdown_the_pages_do_not_know_stops_the_build(pages, text):
+    with pytest.raises(ValueError, match="CI-02"):
+        pages.blocks(text, own="CI-02")
+
+
+def test_a_link_that_leads_nowhere_stops_the_build(pages):
+    assert pages.inline("[t](templates.md)").startswith(
+        f'<a href="{rule_pages.SOURCE}/blob/'
+    )
+    with pytest.raises(ValueError, match="leads nowhere"):
+        pages.inline("[t](gone.md)")
+
+
+def test_a_line_outside_of_the_fields_stops_the_build(tmp_path):
+    path = tmp_path / "ci.md"
+    head = "## CI-01 · A title\n\n- **Level:** must · **Profile:** core\n"
+    path.write_text(f"{head}- **Why:** so\n  | a |\n\n- **Open:** more\n")
+    (rule,) = rule_pages.rules_of(path)
+    assert rule.fields == (("Why", "so\n| a |\n\n**Open:** more"),)
+    assert rule.applies == "none, it concerns every repository"
+    path.write_text(f"{head}- **Why:** so\nloose words\n")
+    with pytest.raises(ValueError, match="CI-01: a line outside"):
+        rule_pages.rules_of(path)
+
+
+def test_the_build_replaces_its_own_folder_and_no_other(tmp_path, capsys):
+    out = tmp_path / "out"
+    assert rule_pages.main(["--out", str(out)]) == 0
+    assert f"{len(audit.RULES)} rules" in capsys.readouterr().out
+    (out / "old.html").write_text("")
+    assert rule_pages.main(["--out", str(out)]) == 0
+    assert not (out / "old.html").exists()
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "thesis.txt").write_text("mine")
+    with pytest.raises(ValueError, match="something else"):
+        rule_pages.main(["--out", str(other)])
+    assert (other / "thesis.txt").read_text() == "mine"
