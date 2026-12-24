@@ -361,6 +361,7 @@ Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pi
 - The report is in the summary of the run. The step fails when a **must** rule fails.
 - It reads files and Git, calls nothing on the network and needs no secret, so it is safe on the pull request of a
   stranger. The settings of GitHub are read by hand, with `--github`.
+- It runs on the machines of GitHub with Linux, macOS and Windows.
 - A project that starts with many failures writes them down once with `--write-baseline`: only a new problem fails
   the step then.
 
