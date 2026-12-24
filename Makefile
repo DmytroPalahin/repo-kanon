@@ -37,8 +37,8 @@ TOPICS      := agent-skills skills claude-code claude-plugin github github-actio
 EVENTS      := pull_request push schedule workflow_call workflow_dispatch
 
 .PHONY: help setup lint commits test coverage changelog check package validate links notes \
-	release-check update clean audit github-settings immutable-releases actions-policy rulesets \
-	rulesets-check
+	release-check update clean audit field site github-settings immutable-releases actions-policy \
+	rulesets rulesets-check
 
 help: ## Show this help
 	@printf "\033[1mrepo-kanon\033[0m: make <target>\n\n"
@@ -104,6 +104,9 @@ audit: ## Check the repository against the rules of repo-kanon, with its own scr
 
 field: ## Compare the audit with the one of the last release on the repositories of tools/field.txt (needs the network)
 	python3 tools/field.py $(FIELD_ARGS)
+
+site: ## Build the site of the rules, a page for each of them, into dist/site
+	python3 tools/rule_pages.py $(SITE_ARGS)
 
 github-settings: ## Apply the settings kept on GitHub only: description, topics, merge methods, security (needs gh)
 	@# the labels the issue forms apply, which GitHub does not create by itself (GH-17)

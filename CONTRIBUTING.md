@@ -60,7 +60,8 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 | `skills/repo-kanon/references/` | the catalogue: every rule with its **Why**, **Check**, **Fix** and **Source**, one file per section |
 | `skills/repo-kanon/assets/` | the templates the skill copies into a repository |
 | `skills/repo-kanon/scripts/` | `audit.py` and `pin_actions.py`: the standard library of Python 3.9 only |
-| `tools/` | copies of `assets/tools/`, which this repository runs on itself |
+| `tools/` | copies of `assets/tools/`, which this repository runs on itself; `field.py` and `rule_pages.py`, its own |
+| `docs/site/` | the style and the search of the site of the rules |
 | `evals/` | the cases of `claude plugin eval` |
 | `tests/` | the tests of the scripts, of the skill's files and of the cases |
 
@@ -69,6 +70,8 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 1. **The catalogue**: the rule in `references/<section>.md`, with its level, its profile, **Why**,
    **Check**, **Fix** and **Source**. The **Why** is for a person who has never heard of the problem. The
    **Source** is a page you opened that says so, or the words "a choice of this project".
+   `make site` builds its page in `dist/site/`: paragraphs, tables and code are known there, and a test
+   fails on other Markdown.
 2. **The audit**: its line in `RULES_TABLE` and its check in `scripts/audit.py`. A rule the script cannot
    judge returns `manual` with what to look at; one that does not apply returns `skip` with the reason.
 3. **The templates**: whatever `assets/` needs so that a repository set up by the skill passes the rule.
