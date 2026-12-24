@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The results in the README are measured again: three tasks, three runs each with the skill and without it, on
+  Claude Opus 5.6, with what an outside tool finds, what a run costs, and what the numbers are worth.
 - `--commits-since` must name a commit of the repository. A revision that the checkout does not hold (`origin/main`
   without `fetch-depth: 0`, or where the branch is `master`) read no commit and said nothing: the rules of the
   history passed. It ends the audit with exit 2 now, and a line that says why.
