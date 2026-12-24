@@ -148,7 +148,7 @@ What an agent may do in this repository, and what it asks first, is in [AGENTS.m
 | When | What runs | Configured in |
 | --- | --- | --- |
 | Before a commit and a push | the hooks above | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
-| On every pull request and on `main` | **Lint** (with the audit of this repository by its own skill), **Test** on Python 3.9 to 3.15, **Package**, **Dependency review**, then **CI**: one result, required to merge | [`ci.yml`](.github/workflows/ci.yml) |
+| On every pull request and on `main` | **Lint** (with the audit of this repository by its own skill), **Test** on Python 3.9 to 3.15 and on macOS, **Package**, **Dependency review**, then **CI**: one result, required to merge | [`ci.yml`](.github/workflows/ci.yml) |
 | On a version tag `vX.Y.Z` | the jobs of CI, then the release: `repo-kanon.zip`, attested and published | [`release.yml`](.github/workflows/release.yml) |
 | On a change of a Markdown file, and every Monday | the links of the documents | [`links.yml`](.github/workflows/links.yml) |
 | Every week, and on `main` | OpenSSF Scorecard | [`scorecard.yml`](.github/workflows/scorecard.yml) |
@@ -157,6 +157,9 @@ What an agent may do in this repository, and what it asks first, is in [AGENTS.m
 - Every action is pinned to a commit hash, with its version in a comment: a tag can be moved to other code,
   a commit cannot. GitHub refuses a run that calls an action by tag.
 - Each workflow starts with `permissions: {}`, and each job asks for what it needs.
+- The machines of macOS sometimes die in the middle of a job, without a log. GitHub cancels the job at its time
+  limit, and **Test (macOS, second machine)** runs the tests again, once. A test that failed is not repeated. The
+  run itself then reads "cancelled" while its **CI** job is green: a merge and a release look at **CI**.
 
 ## 🔒 Branch and tag rules
 

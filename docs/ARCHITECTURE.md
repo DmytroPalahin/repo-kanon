@@ -97,7 +97,9 @@ strict profile, with the templates and the projects of the evals left out. Its s
 
 CI runs the hooks, the commit messages and the audit (**Lint**), the tests on Python 3.9 to 3.15 and on the
 Python 3.9 of macOS (**Test**), packs the skill and checks the archive and the manifests (**Package**), and
-reviews the dependencies of a pull request.
+reviews the dependencies of a pull request. A machine of macOS that dies is replaced once, by a second job. A
+release asks the **CI** job for its answer, not the run for its result, which stays "cancelled" after a
+machine died.
 
 ## 🔖 Versioning and releases
 
