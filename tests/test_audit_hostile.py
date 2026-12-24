@@ -180,18 +180,15 @@ def test_on_windows_a_program_is_never_taken_from_the_current_folder(
     tmp_path, monkeypatch
 ):
     """Windows looks in the current folder before PATH: a git.bat of a pull request would run."""
-    real = tmp_path / "bin" / "git.EXE"
-    planted = tmp_path / "repo" / "git.BAT"
+    real = tmp_path / "bin" / "git.exe"
+    planted = tmp_path / "repo" / "git.bat"
     for path in (real, planted):
         path.parent.mkdir()
         path.write_text("", encoding="utf-8")
         path.chmod(0o755)
     monkeypatch.chdir(planted.parent)
     windows = types.SimpleNamespace(
-        name="nt",
-        pathsep=";",
-        environ={"PATHEXT": ".BAT;.EXE"},
-        get_exec_path=lambda: ["", ".", str(real.parent)],
+        name="nt", get_exec_path=lambda: ["", ".", str(real.parent)]
     )
     monkeypatch.setattr(audit, "os", windows)
     assert audit.tool("git") == str(real)

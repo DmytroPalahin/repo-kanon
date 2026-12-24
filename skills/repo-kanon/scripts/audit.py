@@ -1653,7 +1653,7 @@ class Hook:
 
 def tool(name: str) -> str | None:
     """A program of PATH: never one of the current folder, where Windows looks first."""
-    ends = os.environ.get("PATHEXT", "").split(os.pathsep) if os.name == "nt" else [""]
+    ends = (".exe", ".cmd", ".bat") if os.name == "nt" else ("",)
     for path in (Path(d, name + e) for d in os.get_exec_path() for e in ends):
         if path.is_absolute() and shutil.which(path):
             return str(path)
