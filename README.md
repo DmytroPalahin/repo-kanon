@@ -319,6 +319,66 @@ There is no score: one number would hide which rule fails. In `core` and `strict
 requirements of level 1 of the [OpenSSF Baseline](https://baseline.openssf.org/) that the rules found met, and
 those a person still has to read.
 
+## 🤖 On every pull request
+
+From version 0.4.0 on, the repository is a GitHub Action too: the same audit as a step of a workflow. Save this as
+`.github/workflows/repo-kanon.yml`:
+
+```yaml
+name: repo-kanon
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the audit reads the commits after origin/main
+          persist-credentials: false
+      - uses: DmytroPalahin/repo-kanon@v0.4.0
+        with:
+          commits-since: origin/main
+```
+
+Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pins.
+
+- The report is in the summary of the run. The step fails when a **must** rule fails.
+- It reads files and Git, calls nothing on the network and needs no secret, so it is safe on the pull request of a
+  stranger. The settings of GitHub are read by hand, with `--github`.
+- A project that starts with many failures writes them down once with `--write-baseline`: only a new problem fails
+  the step then.
+
+| Input | Default | What it is |
+| --- | --- | --- |
+| `profile` | the one of `.kanon.toml`, or `core` | `starter`, `core` or `strict` |
+| `fail-on` | `must` | the levels that fail the step: `must`, `must,should` or `none` |
+| `commits-since` | every commit | read only the commits after this one |
+| `path` | the workspace | the folder of the repository |
+
+The output `report` is the path of the report, for a step that comes after.
+
+The badge is the one GitHub draws for the workflow, green while no **must** rule fails:
+
+```markdown
+[![repo-kanon](https://github.com/OWNER/REPO/actions/workflows/repo-kanon.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/repo-kanon.yml)
+```
+
 ## 💬 Questions
 
 **Will it replace my tools?** No. If you use Black, flake8 or Jest, they stay. The skill adds what is

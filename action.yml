@@ -1,0 +1,68 @@
+# The audit of repo-kanon as a step of a workflow: README.md, "On every pull request".
+#
+# It runs the audit.py of the commit this action is called at, on the files that were
+# checked out. It reads them, runs git, calls nothing on the network and needs no secret:
+# `contents: read` is enough, also on a pull request from a fork.
+name: repo-kanon audit
+description: Check the repository against explained rules on structure, CI, security, documents and releases
+author: Dmytro Palahin
+branding:
+  icon: check-square
+  color: yellow
+
+inputs:
+  path:
+    description: The repository, from the workspace
+    default: "."
+  profile:
+    description: "starter, core or strict; empty: the one of .kanon.toml, or core"
+    default: ""
+  fail-on:
+    description: "The levels whose failure fails the step: must, must,should or none"
+    default: must
+  commits-since:
+    description: "Read only the commits after this one, as origin/main in a pull request (needs fetch-depth: 0)"
+    default: ""
+
+outputs:
+  report:
+    description: The path of the report, in Markdown
+    value: ${{ steps.audit.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Audit
+      id: audit
+      shell: bash
+      env:
+        # the inputs come as variables: pasted into the script, they could run a command
+        AUDIT_PATH: ${{ inputs.path }}
+        AUDIT_PROFILE: ${{ inputs.profile }}
+        AUDIT_FAIL_ON: ${{ inputs.fail-on }}
+        AUDIT_COMMITS_SINCE: ${{ inputs.commits-since }}
+      run: |
+        report="$RUNNER_TEMP/repo-kanon.md"
+        options=("--fail-on=$AUDIT_FAIL_ON")
+        [ -z "$AUDIT_PROFILE" ] || options+=("--profile=$AUDIT_PROFILE")
+        [ -z "$AUDIT_COMMITS_SINCE" ] || options+=("--commits-since=$AUDIT_COMMITS_SINCE")
+
+        # -I: no module is taken from the folder that is audited
+        status=0
+        python3 -I "$GITHUB_ACTION_PATH/skills/repo-kanon/scripts/audit.py" \
+          "${options[@]}" -- "$AUDIT_PATH" > "$report" || status=$?
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        cat "$report" >> "$GITHUB_STEP_SUMMARY"
+
+        # the report quotes files of the repository: none of its lines is a command here
+        stop="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
+        echo "::stop-commands::$stop"
+        cat "$report"
+        echo "::$stop::"
+
+        case "$status" in
+          0) ;;
+          1) echo "::error title=repo-kanon::A rule of a level of fail-on fails: the summary of this run has the report" ;;
+          *) echo "::error title=repo-kanon::The audit did not run: the lines above say why" ;;
+        esac
+        exit "$status"
