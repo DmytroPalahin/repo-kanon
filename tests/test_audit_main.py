@@ -166,6 +166,7 @@ def test_the_markdown_report(capsys, model_root):
         == f"Profile **core**, GitHub not read (add --github), audit {audit.VERSION}."
     )
     assert f"Not checked: {STRICT_RULES} rules of strict (--profile)." in lines
+    assert out.count(audit.PAGES) == 1  # said once: a link in each row is text to read
     assert "## Do first" in lines
     assert any(line.startswith("1. **SEC-08** (nice) ") for line in lines)
     assert "## Structure (references/structure.md)" in lines

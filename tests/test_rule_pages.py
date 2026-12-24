@@ -102,6 +102,13 @@ def test_the_command_of_a_page_checks_its_rule(make_repo, monkeypatch, capsys, s
     assert "DOC-02" not in out
 
 
+def test_a_report_leads_to_the_pages(rules):
+    assert f"{rule_pages.URL}/" == audit.PAGES
+    assert f"{audit.PAGES}rules/CI-09/" in {
+        f"{rule_pages.URL}/{rule.path}" for rule in rules
+    }
+
+
 def test_every_link_between_the_pages_leads_somewhere(site):
     out, pages = site
     for name, page in pages.items():

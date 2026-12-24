@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     CheckFn = Callable[["Repo"], Outcome]
 
 VERSION = "0.3.0"
+PAGES = "https://dmytropalahin.github.io/repo-kanon/"
 
 # ID level profile title: the catalogue of references/*.md
 RULES_TABLE = """
@@ -6614,6 +6615,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
             "",
             f"In the baseline, but solved: {', '.join(solved)} (--write-baseline drops them).",
         ]
+    lines += ["", f"What each rule says, and why: {PAGES} (CI-09 is at rules/CI-09/)."]
     for prefix, (section, title) in SECTIONS.items():
         rows = [result for result in results if result.rule.prefix == prefix]
         if not rows:

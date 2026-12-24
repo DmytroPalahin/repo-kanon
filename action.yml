@@ -52,7 +52,10 @@ runs:
         python3 -I "$GITHUB_ACTION_PATH/skills/repo-kanon/scripts/audit.py" \
           "${options[@]}" -- "$AUDIT_PATH" > "$report" || status=$?
         echo "report=$report" >> "$GITHUB_OUTPUT"
-        cat "$report" >> "$GITHUB_STEP_SUMMARY"
+        # in the summary the ID of a rule is a link to its page: what it asks, why, and the fix
+        pages="https://dmytropalahin.github.io/repo-kanon/rules"
+        sed -E "s#^([|] |[0-9]+[.] [*][*])([A-Z]+-[0-9]{2})( |[*][*])#\\1[\\2]($pages/\\2/)\\3#" \
+          "$report" >> "$GITHUB_STEP_SUMMARY"
 
         # the report quotes files of the repository: none of its lines is a command here
         stop="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
