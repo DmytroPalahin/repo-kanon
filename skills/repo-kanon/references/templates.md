@@ -21,6 +21,7 @@ A file has to earn its place: somebody reads it, keeps it true and moves it alon
 | `assets/github/workflows/release.yml` | `.github/workflows/release.yml` | CI-11, CI-12, SEC-05, SEC-06, SEC-07, SEC-14 |
 | `assets/github/workflows/links.yml` | `.github/workflows/links.yml` | DOC-12 |
 | `assets/github/workflows/scorecard.yml` | `.github/workflows/scorecard.yml` | SEC-08 |
+| `assets/github/workflows/repo-kanon.yml` | `.github/workflows/repo-kanon.yml`, when the audit runs in CI as the action and not as a script of `tools/` | TST-08, TST-09, TST-10, TST-11 |
 | `assets/github/actionlint.yaml` | `.github/actionlint.yaml`, when actionlint refuses a new runner or a new syntax | QA-09 |
 | `assets/github/dependabot.yml` | `.github/dependabot.yml`, not next to Renovate | SEC-03 |
 | `assets/github/rulesets/main.json` | `.github/rulesets/main.json` | GH-04, FLOW-01, FLOW-09, TST-08 |
@@ -47,7 +48,7 @@ A file has to earn its place: somebody reads it, keeps it true and moves it alon
 
 ## Templates that go together
 
-- **The audit in CI.** In `strict`, `make audit` runs in the Lint job. In `starter` and `core` no rule asks for it: offer it, and say what it costs, a script of 6,000 lines in `tools/`. Without it, remove the target `audit` from the `Makefile` and its step from `ci.yml`.
+- **The audit in CI.** There are two ways, and a repository takes one. The script: `scripts/audit.py` copied to `tools/kanon_audit.py`, which `make audit` runs in the Lint job and on the machine of each person, without the network; it costs a script of almost 7,000 lines in `tools/`. The action: `repo-kanon.yml`, one workflow and no script; the audit then runs on GitHub only, and Dependabot proposes its new versions. In `strict` a rule asks for one of them (TST-08 to TST-11): the templates come with the script, so for the action remove the target `audit` from the `Makefile` and its step from `ci.yml`. In `starter` and `core` no rule asks for it: offer it, the action first, and say what each way costs. Without it, remove the target and the step as well.
 - **The settings of the audit.** `.kanon.toml` is worth its place without the script too, as soon as the profile is not `core` or a rule is left out: the next audit starts from it.
 - **The tools of the commits.** `commit_msg.py` and `changelog.py` serve the hooks, the `Makefile` and the workflows of the templates. When the project has commitlint, release-please, changesets or semantic-release, keep that tool, and take its calls out of the templates instead.
 - **A workflow that exists is changed, not replaced.** `ci.yml` is for a project without CI. In one that has it, add the missing lines (`permissions`, `timeout-minutes`, `persist-credentials`) to its own workflows.

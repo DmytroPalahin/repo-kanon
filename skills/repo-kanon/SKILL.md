@@ -312,8 +312,9 @@ a `.env`, never put private data in a public file.
 The repository now explains itself: `CONTRIBUTING.md` for people, `AGENTS.md` for agents, both
 describing the same path of a change (issue, branch, commits, changelog line, pull request,
 green CI, merge; a release as a pull request, then a signed tag). From then on, follow the
-`AGENTS.md` of the repository. `make audit` in CI keeps the rules true, and Dependabot keeps
-the pins and versions current, after a cooldown of a week.
+`AGENTS.md` of the repository. The audit in CI keeps the rules true, as `make audit` or as the
+workflow `repo-kanon.yml`, and Dependabot keeps the pins and versions current, after a cooldown
+of a week.
 
 ## Files of this skill
 

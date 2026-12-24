@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A template for the workflow of the action, `assets/github/workflows/repo-kanon.yml`: the skill can set up the audit
+  on every pull request without a copy of the script in `tools/`. `references/templates.md` says when to take the
+  action and when the script.
+
+### Changed
+
+- This repository runs the released action on itself, on every pull request and on `main`, next to the audit of the
+  commit in its Lint job.
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

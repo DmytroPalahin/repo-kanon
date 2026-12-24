@@ -1,0 +1,49 @@
+name: repo-kanon
+
+# The audit of repo-kanon, as the action a user gets: on every pull request and on main,
+# the last release of the action checks this repository. The report is in the summary of
+# the run, and a must rule that fails fails the run. The badge of README.md shows the last
+# run on main:
+#   [![repo-kanon](https://github.com/DmytroPalahin/repo-kanon/actions/workflows/repo-kanon.yml/badge.svg)](https://github.com/DmytroPalahin/repo-kanon/actions/workflows/repo-kanon.yml)
+# The Lint job of ci.yml runs the audit of the commit itself (make audit), and the ruleset
+# of main requires it. This workflow is not required: the audit of the last release does
+# not know a rule or a setting that came after it. When the two disagree, the pull request
+# says why, and the next release brings them together.
+#
+# Made from the template of the skill (skills/repo-kanon/assets/github/workflows/repo-kanon.yml).
+# The actions are pinned by skills/repo-kanon/scripts/pin_actions.py, and Dependabot
+# proposes the next release of the action.
+
+on:
+  push:
+    branches: [main]
+  pull_request: # every pull request, without path filters
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions: {} # the job asks for what it needs
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history: the audit reads the commits after origin/main
+          persist-credentials: false # the token of the run does not stay on disk
+
+      # .kanon.toml gives the profile and the rules left out. Other inputs: `profile`,
+      # `fail-on` (must, by default: "must,should" is stricter, "none" only reports)
+      - name: Audit the repository
+        uses: DmytroPalahin/repo-kanon@5d1532d87323c94a4788266e79b390aff61e5b80 # v0.4.0
+        with:
+          # only the commits after origin/main are read: without it, the whole history is
+          commits-since: origin/main

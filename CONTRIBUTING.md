@@ -156,6 +156,7 @@ What an agent may do in this repository, and what it asks first, is in [AGENTS.m
 | On a version tag `vX.Y.Z` | the jobs of CI, then the release: `repo-kanon.zip`, attested and published | [`release.yml`](.github/workflows/release.yml) |
 | On a change of a Markdown file, and every Monday | the links of the documents | [`links.yml`](.github/workflows/links.yml) |
 | Every week, and on `main` | OpenSSF Scorecard | [`scorecard.yml`](.github/workflows/scorecard.yml) |
+| On every pull request and on `main` | the audit of this repository by the last release of the action, as a user gets it; not required to merge | [`repo-kanon.yml`](.github/workflows/repo-kanon.yml) |
 | On `main`, when a rule or the site changes | the site of the rules, on GitHub Pages | [`site.yml`](.github/workflows/site.yml) |
 | On the 1st and the 15th of the month | Dependabot: one pull request per group of updates | [`dependabot.yml`](.github/dependabot.yml) |
 
@@ -268,12 +269,13 @@ versions follow [Semantic Versioning](https://semver.org/):
 | patch | a fix, or a clearer text |
 
 The version is written in `.claude-plugin/plugin.json`, in `plugin.json`, in the `metadata.version` of
-`SKILL.md` and in `VERSION` of `audit.py` (which prints it in its report); a test keeps the four equal. A release
-is a pull request, then a tag on its merge commit:
+`SKILL.md` and in `VERSION` of `audit.py` (which prints it in its report); a test keeps the four equal. The
+README and the template `repo-kanon.yml` call the action at that version (`DmytroPalahin/repo-kanon@vX.Y.Z`),
+and a test keeps them with it. A release is a pull request, then a tag on its merge commit:
 
 1. On a branch `chore/release-X.Y.Z`: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add an empty
-   `## [Unreleased]`, update the links at the bottom, set the version in the four files, and commit:
-   `🚀 chore(release): X.Y.Z`.
+   `## [Unreleased]`, update the links at the bottom, set the version in the four files and in the two calls
+   of the action, and commit: `🚀 chore(release): X.Y.Z`.
 2. Merge the pull request once CI is green.
 3. Tag the merge commit:
 

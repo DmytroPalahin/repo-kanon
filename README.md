@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml"><img src="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/repo-kanon.yml"><img src="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/repo-kanon.yml/badge.svg" alt="repo-kanon: the audit of this repository by the released action"></a>
   <a href="https://github.com/DmytroPalahin/repo-kanon/releases/latest"><img src="https://img.shields.io/github/v/release/DmytroPalahin/repo-kanon?label=release" alt="Latest release"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/DmytroPalahin/repo-kanon"><img src="https://api.scorecard.dev/projects/github.com/DmytroPalahin/repo-kanon/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://github.com/DmytroPalahin/repo-kanon/attestations"><img src="https://img.shields.io/badge/provenance-attested-brightgreen" alt="Build provenance: attested"></a>
@@ -223,7 +224,7 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | --- | --- | --- | --- |
 | For | a small project, or one person | a repository that others work on | a maintainer who wants all of it |
 | Rules | 26 | 96 | all 123 |
-| Templates it can draw on | 9 | 31 | all 36 |
+| Templates it can draw on | 9 | 31 | all 37 |
 | Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
 Without a name the audit uses `core`, and says so when `starter` would do.
@@ -357,7 +358,7 @@ those a person still has to read.
 ## 🤖 On every pull request
 
 From version 0.4.0 on, the repository is a GitHub Action too: the same audit as a step of a workflow. Save this as
-`.github/workflows/repo-kanon.yml`:
+`.github/workflows/repo-kanon.yml`, or let the skill do it: the workflow is one of its templates.
 
 ```yaml
 name: repo-kanon
@@ -382,16 +383,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the audit reads the commits after origin/main
           persist-credentials: false
-      - uses: DmytroPalahin/repo-kanon@v0.4.0
+      - name: Audit the repository
+        uses: DmytroPalahin/repo-kanon@v0.4.0
         with:
           commits-since: origin/main
 ```
 
-Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pins.
+Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pins. This repository runs it on
+itself: [`repo-kanon.yml`](.github/workflows/repo-kanon.yml).
 
 - The report is in the summary of the run. The step fails when a **must** rule fails.
 - It reads files and Git, calls nothing on the network and needs no secret, so it is safe on the pull request of a
