@@ -35,6 +35,17 @@ PORTABLE_FIELDS = {
     "metadata",
     "allowed-tools",
 }
+COMMON_FIELDS = {
+    "name",
+    "version",
+    "description",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "extensions",
+}
 RULE_HEADING = re.compile(
     r"^## (?P<id>[A-Z]+-\d{2}) · (?P<title>.+)\n\n"
     r"- \*\*Level:\*\* (?P<level>\w+)(?: \((?P<strict>\w+) in strict\))? · \*\*Profile:\*\* (?P<profile>\w+)",
@@ -281,6 +292,21 @@ def test_the_version_is_the_same_in_the_plugin_skill_md_and_the_audit():
     assert re.fullmatch(r"\d+\.\d+\.\d+", str(plugin["version"]))
     assert fields["metadata.version"] == plugin["version"]
     assert plugin["version"] == audit.VERSION
+
+
+def test_the_common_manifest_says_the_same_as_the_one_of_claude_code():
+    """Agent Plugins 1.0.0, the one version that Codex reads: https://agent-plugins.org.
+
+    The format refuses other fields, and Claude Code finds the evals by `experimental`.
+    """
+    common = load_json(ROOT / "plugin.json")
+    claude = load_json(ROOT / ".claude-plugin" / "plugin.json")
+    assert common.pop("$schema") == (
+        "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+    )
+    assert claude.pop("experimental") == {"evals": "evals"}
+    assert common == claude
+    assert set(common) <= COMMON_FIELDS
 
 
 def test_the_marketplace_lists_this_plugin():
