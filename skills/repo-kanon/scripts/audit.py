@@ -6790,6 +6790,11 @@ def main(argv: list[str] | None = None) -> int:
         exclude=(*config.exclude, *names_in(options.exclude)),
     )
     repo.baseline = config.baseline
+    since = repo.since or ""
+    known_commit = ("rev-parse", "--verify", "--quiet", since + "^{commit}")
+    if since and repo.is_git and (since[0] == "-" or repo.git(*known_commit) is None):
+        err(f"error: --commits-since: {since} is no commit here; in CI, fetch-depth: 0")
+        return 2
     only = [item.lower() for item in names_in(options.only)]
     skip = {**config.skip, **skip_reasons(options.skip)}
     levels = set(names_in([options.fail_on])) - {"none"}

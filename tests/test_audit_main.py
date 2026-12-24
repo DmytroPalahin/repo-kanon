@@ -368,6 +368,24 @@ def test_commits_since_is_given_to_the_rules_of_the_history(capsys, model_root):
     assert results["FLOW-04"][0] == "pass"
 
 
+@pytest.mark.parametrize("revision", ["origin/main", "--output=made", "-n1"])
+def test_commits_since_names_a_commit_of_the_repository(capsys, make_repo, revision):
+    """An unknown revision read no commit and said nothing; an option went to git."""
+    root = make_repo({"README.md": "# demo\n"}, message="✨ feat: start the demo")
+    before = sorted(path.name for path in root.iterdir())
+    code, out, err = run(capsys, str(root), f"--commits-since={revision}")
+    assert (code, out) == (2, "")
+    assert err == (
+        f"error: --commits-since: {revision} is no commit here; in CI, fetch-depth: 0\n"
+    )
+    assert sorted(path.name for path in root.iterdir()) == before
+
+
+def test_commits_since_is_not_asked_of_a_folder_without_git(capsys, make_repo):
+    root = make_repo({"README.md": "# demo\n"}, git=False)
+    assert run(capsys, str(root), "--commits-since", "origin/main")[0] == 0
+
+
 def test_github_auto_without_gh_warns_and_reads_no_setting(capsys, model_root):
     code, out, err = run(capsys, str(model_root), "--github", "--only", "GH-03")
     assert code == 0
