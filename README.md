@@ -373,7 +373,7 @@ Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pi
 | --- | --- | --- |
 | `profile` | the one of `.kanon.toml`, or `core` | `starter`, `core` or `strict` |
 | `fail-on` | `must` | the levels that fail the step: `must`, `must,should` or `none` |
-| `commits-since` | every commit | read only the commits after this one |
+| `commits-since` | every commit | read only the commits after this one; the step stops when the checkout does not hold it |
 | `path` | the workspace | the folder of the repository |
 
 The output `report` is the path of the report, for a step that comes after.
