@@ -42,7 +42,7 @@ jobs:
       # .kanon.toml gives the profile and the rules left out. Other inputs: `profile`,
       # `fail-on` (must, by default: "must,should" is stricter, "none" only reports)
       - name: Audit the repository
-        uses: DmytroPalahin/repo-kanon@v0.4.0
+        uses: DmytroPalahin/repo-kanon@v0.5.0
         with:
           # only the commits after origin/main are read: without it, the whole history is
           commits-since: origin/main
