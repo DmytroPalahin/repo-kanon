@@ -35,7 +35,8 @@ again. Never skip a hook with `--no-verify`.
 - **`tools/commit_msg.py` and `tools/changelog.py` are copies** of `skills/repo-kanon/assets/tools/`: change the
   asset, then copy it. `tools/field.py` and `tools/rule_pages.py` are this repository's own.
 - **The version** is in `.claude-plugin/plugin.json`, `plugin.json`, the `metadata.version` of `SKILL.md` and `VERSION`
-  in `audit.py`: change the four together.
+  in `audit.py`: change the four together, and with them the two calls of the action (`DmytroPalahin/repo-kanon@vX.Y.Z`)
+  in `README.md` and in the template `repo-kanon.yml`.
 - **`evals/*/files/` are projects with faults on purpose**: the hooks and the audit leave them out; do not
   "fix" them.
 - No `# noqa` and no new ignore in the configuration of ruff or ty: fix the code.
