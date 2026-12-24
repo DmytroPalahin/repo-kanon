@@ -99,6 +99,17 @@ td {
   vertical-align: top;
 }
 
+/* a column that the table of a rule puts in the middle, or at the end */
+th.mid,
+td.mid {
+  text-align: center;
+}
+
+th.end,
+td.end {
+  text-align: right;
+}
+
 .skip {
   position: absolute;
   left: -100vw;

@@ -3,7 +3,10 @@
     python3 tools/rule_pages.py [--out dist/site] [--url https://dmytropalahin.github.io/repo-kanon]
 
 Everything comes from skills/repo-kanon/references/*.md, so nothing is written twice. The renderer
-knows the Markdown that the rules use and stops at anything else: a page never shows half a table.
+knows the Markdown that the rules use: paragraphs, tables, fenced code with backticks, links, code,
+bold and italic with stars. It stops at a list, a quote, a heading, a fence of tildes, an image, a
+link by reference, an address between < and >, and a link it cannot read: a page never shows half
+a table. It does not see an italic made with underscores or a bare address: they stay as written.
 No page asks another site for a file.
 """
 
@@ -54,6 +57,9 @@ RULE = re.compile(
     r"(?: · \*\*Applies:\*\* (?P<applies>.+))?\n",
     flags=re.MULTILINE,
 )
+# Markdown that the pages do not know, left in the words between what they know
+UNKNOWN = re.compile(r"\]\(|\]\[|<https?:")
+ALIGN = {(True, True): "mid", (False, True): "end"}
 FIELD = re.compile(r"^- \*\*(?P<name>[A-Z][\w -]*):\*\* ?(?P<text>.*)$")
 RULE_ID = re.compile(r"\b[A-Z]{2,4}-\d{2}\b")
 INLINE = re.compile(
@@ -104,6 +110,8 @@ class Pages:
             if match["code"] is not None:
                 parts.append(code(match["code"]))
             elif match["label"] is not None:
+                if text[: match.start()].endswith("!"):
+                    raise ValueError(f"{own}: an image is not known here: {match[0]!r}")
                 label = self.inline(match["label"], own=own)
                 parts.append(
                     f'<a href="{html.escape(address(match["href"]))}">{label}</a>'
@@ -124,6 +132,8 @@ class Pages:
                 return name
             return f'<a href="../{name}/">{name}</a>'
 
+        if UNKNOWN.search(text):
+            raise ValueError(f"{own}: this Markdown is not known here: {text!r}")
         return RULE_ID.sub(link, html.escape(text, quote=False))
 
     def blocks(self, text: str, own: str) -> str:
@@ -145,7 +155,7 @@ class Pages:
                 while lines and lines[0].startswith("|"):
                     rows.append(lines.pop(0))
                 done.append(self.table(rows, own))
-            elif re.match(r"[-*+>#] |\d+\. ", line):
+            elif re.match(r"\s*([-*+>#] |\d+\. )|~~~", line):
                 raise ValueError(f"{own}: this Markdown is not known here: {line!r}")
             else:
                 done.append(f"<p>{self.inline(line, own=own)}</p>")
@@ -154,7 +164,10 @@ class Pages:
     def table(self, rows: list[str], own: str) -> str:
         """A table with its head."""
         cells = [
-            [cell.strip() for cell in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+            [
+                cell.strip().replace("\\|", "|")
+                for cell in re.split(r"(?<!\\)\|", row.strip().strip("|"))
+            ]
             for row in rows
         ]
         head, rule, *body = cells
@@ -162,12 +175,21 @@ class Pages:
             re.fullmatch(r":?-+:?", cell) for cell in rule
         ):
             raise ValueError(f"{own}: a table with rows of different lengths")
+        # `:-:` puts a column in the middle, `-:` at the end
+        sides = [
+            ALIGN.get((cell.startswith(":"), cell.endswith(":")), "") for cell in rule
+        ]
+        marks = [f' class="{side}"' if side else "" for side in sides]
         top = "".join(
-            f'<th scope="col">{self.inline(cell, own=own)}</th>' for cell in head
+            f'<th scope="col"{mark}>{self.inline(cell, own=own)}</th>'
+            for cell, mark in zip(head, marks)
         )
         rest = "".join(
             "<tr>"
-            + "".join(f"<td>{self.inline(cell, own=own)}</td>" for cell in row)
+            + "".join(
+                f"<td{mark}>{self.inline(cell, own=own)}</td>"
+                for cell, mark in zip(row, marks)
+            )
             + "</tr>"
             for row in body
         )

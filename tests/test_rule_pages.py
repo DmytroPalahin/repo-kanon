@@ -208,11 +208,40 @@ def test_the_markdown_of_a_line(pages, text, shown):
         "> a quote",
         "# a heading",
         "| a | b |\n| --- | --- |\n| 1 |",
+        "text\n  - a list inside a list",
+        "   3. a list inside a list",
+        "~~~\ncode\n~~~",
+        "an image: ![a rod](https://a.example/rod.png)",
+        "a link by [reference][1]",
+        "an address: <https://a.example/>",
+        "a link with [a space](https://a.example/a b)",
     ],
 )
 def test_markdown_the_pages_do_not_know_stops_the_build(pages, text):
     with pytest.raises(ValueError, match="CI-02"):
         pages.blocks(text, own="CI-02")
+
+
+def test_markdown_the_pages_do_not_see_stays_as_written(pages):
+    """An italic of underscores and a bare address are words: nothing can tell them from a name."""
+    text = "see _this_ at https://a.example/ and __init__.py [sic]"
+    assert pages.blocks(text, own="CI-02") == f"<p>{text}</p>"
+
+
+def test_a_table_keeps_its_sides_and_its_bars(pages):
+    """`:-:` and `-:` place a column, and `\\|` is a bar inside a cell."""
+    shown = pages.blocks(
+        "| a | b | c |\n| --- | :-: | --: |\n| `x \\| y` | 1 \\| 2 | 3 |", own="CI-02"
+    )
+    assert '<th scope="col">a</th><th scope="col" class="mid">b</th>' in shown
+    assert '<th scope="col" class="end">c</th>' in shown
+    assert (
+        '<td><code>x | y</code></td><td class="mid">1 | 2</td><td class="end">3</td>'
+        in shown
+    )
+    style = (rule_pages.STATIC / "style.css").read_text(encoding="utf-8")
+    assert "td.mid" in style
+    assert "td.end" in style
 
 
 def test_a_link_that_leads_nowhere_stops_the_build(pages):
