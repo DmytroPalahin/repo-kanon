@@ -17,6 +17,10 @@ on:
   pull_request:
   workflow_dispatch: # manual run from the Actions tab
   workflow_call: # release.yml: no release when a check fails
+    outputs:
+      passed:
+        description: "true when every check passed, on macOS on the first or the second machine"
+        value: ${{ jobs.ci.outputs.passed }}
 
 permissions: {} # each job asks for what it needs
 
@@ -84,27 +88,20 @@ jobs:
         run: make audit AUDIT_ARGS="--commits-since origin/main"
 
   test:
-    name: Test (Python ${{ matrix.python }}, ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: Test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
     strategy:
       fail-fast: false # a failure on one Python does not hide the others
       matrix:
-        os: [ubuntu-latest]
         # every minor version `requires-python` allows (rule TST-03): the scripts run on
         # the python3 of the person who uses the skill, from 3.9, which macOS ships
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
-        include:
-          # the python3 of macOS, where most people run the skill. An Intel machine: the
-          # Arm ones of macos-latest are often all taken, and GitHub cancels a job that
-          # found none in 15 minutes, which turns the CI job below red
-          - os: macos-26-intel
-            python: "3.9"
     env:
       UV_PYTHON: ${{ matrix.python }} # uv installs this Python and builds the environment with it
-    steps:
+    steps: &test-steps
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,6 +120,33 @@ jobs:
 
       - name: Tests, with their coverage in the summary of the run
         run: make coverage COVERAGE_ARGS="--cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY"
+
+  # The python3 of macOS, where most people run the skill. An Intel machine: the Arm ones
+  # of macos-latest are often all taken, and GitHub cancels a job that found none.
+  test-macos:
+    name: Test (macOS)
+    runs-on: macos-26-intel
+    timeout-minutes: 7 # twice the slowest run seen: a machine that died is given up soon
+    permissions:
+      contents: read
+    env:
+      UV_PYTHON: "3.9"
+    steps: *test-steps
+
+  # Some of these machines die in the middle of a job, without a log: GitHub cancels the
+  # job at its time limit (https://github.com/actions/runner-images/issues/15582). A new
+  # machine then runs the same tests, once. A test that failed is not tried again.
+  test-macos-again:
+    name: Test (macOS, second machine)
+    needs: test-macos
+    if: ${{ !cancelled() && needs.test-macos.result == 'cancelled' }}
+    runs-on: macos-26-intel
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    env:
+      UV_PYTHON: "3.9"
+    steps: *test-steps
 
   package:
     name: Package
@@ -181,20 +205,28 @@ jobs:
   # above can be renamed or split without touching the ruleset.
   ci:
     name: CI # named in .github/rulesets/main.json: both change together
-    needs: [lint, test, package, dependencies]
+    needs: [lint, test, test-macos, test-macos-again, package, dependencies]
     if: always() # also when a job above failed or was cancelled
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
+    outputs:
+      # GitHub calls a whole run "cancelled" for one job that was, even repeated with
+      # success: release.yml reads this answer in place of the result of the run
+      passed: ${{ steps.verdict.outputs.passed }}
     steps:
+      # the first machine of macOS counts, or the second one when it had to run
       - name: Every job above passed
+        id: verdict
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
-              echo "::error::a job of this run did not pass: $result"
-              exit 1
-            fi
-          done
+          jq --raw-output '
+            del(if ."test-macos-again".result == "success"
+                then ."test-macos" else ."test-macos-again" end)
+            | to_entries[] | "\(.key) \(.value.result)"' <<< "$NEEDS" | tee results.txt
+          if grep --invert-match ' success$' results.txt; then
+            echo "::error::the jobs above did not pass"
+            exit 1
+          fi
+          echo "passed=true" >> "$GITHUB_OUTPUT"

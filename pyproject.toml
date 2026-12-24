@@ -268,6 +268,9 @@ addopts = ["-ra", "--import-mode=importlib", "--strict-config", "--strict-marker
 # the scripts are files, not a package: the tests import them from their folders
 pythonpath = ["skills/repo-kanon/scripts", "tools"]
 xfail_strict = true
+# a test that runs for a minute prints where it stands, and goes on: the log of a job that
+# GitHub stops at its time limit then shows the line that hangs
+faulthandler_timeout = 60
 # every warning is an error; silence third-party ones one by one, e.g.
 #   "ignore::DeprecationWarning:some_package.*"
 filterwarnings = ["error"]
