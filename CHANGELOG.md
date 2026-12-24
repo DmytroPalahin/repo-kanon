@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A GitHub Action, `DmytroPalahin/repo-kanon`: the audit on every pull request, with the report in the summary of the
   run. It fails when a **must** rule fails, or the levels of `fail-on`. It reads files only and needs no secret. The
-  status badge of its workflow shows on a README that the repository keeps to the rules.
+  status badge of its workflow shows on a README that the repository keeps to the rules. TST-08 to TST-11 accept it in
+  place of the copied script.
 
 ### Fixed
 
