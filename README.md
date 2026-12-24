@@ -251,35 +251,65 @@ DOC-03 = 2
 
 ## 🧪 Results
 
-The same agent did the same tasks with the skill and without it (December 2026, Claude Opus 5.5, one run per
-case):
+The same agent did three tasks with the skill and without it, three times each (24 December 2026, Claude
+Opus 5.6, the skill as of commit `8f6f847`). In all nine runs that had the skill, the agent picked it up by
+itself.
 
 | | Before | Agent alone | Agent with repo-kanon |
 | --- | ---: | ---: | ---: |
-| Criteria met, all four cases | | 42 of 46 | **46 of 46** |
-| Rules that pass, one project with insecure workflows | 0 | 7 | **15** |
-| Rules that fail, the same project | 20 | 12 | **4** |
+| Criteria met, of 111 | | 74 | **92** |
+| **Must** rules that fail: insecure workflows to harden | 11 | 5 | **2** |
+| **Must** rules that fail: a Python package, strict profile | 18 | 16 | **0** |
+| **Must** rules that fail: a TypeScript library | 4 | 2 | **0** |
+| Runs where every job has a time limit, of 9 | | 5 | **9** |
+| Runs where only the job that publishes may write, of 9 | | 3 | **9** |
+| Findings of [zizmor](https://docs.zizmor.sh/) in the insecure workflows | 11 | 1 | **0** |
+| Cost of a run, at API prices | | $0.81 | $1.36 |
+| Time of a run | | 5 min | 7 min |
 
-Most of the gap is in scope: with the skill, the setups add the documents, rulesets, GitHub settings and
-checks that agents tend to leave out. Two things to keep in mind: one run per case is a small sample, and the
-last two rows are counted by the skill's own audit, which knows only its own rules.
+The rows of rules, findings, cost and time give the median of the runs. What these numbers are worth:
+
+- **The sample is small**: nine runs on each side, on one model.
+- **The first row undercounts both columns.** Its judges are a model that reads the record of a run, not the
+  files. What an agent copied from a template they did not see: they found the commit-message hook in 1 of 3
+  runs with the skill, and it is in all 3. They failed "pinned to real commits" in 14 of 18 runs, and each of
+  the 229 references is the commit of its tag on GitHub, in both columns.
+- **The rows of rules are the skill's own audit** of the files a run left. It knows only its own rules, and an
+  agent that has never read them fails more of them. zizmor is the view from outside: it finds close to nothing
+  after the work, with the skill or without it. The gap is in what it does not look at: time limits, the
+  permissions of each job, Dependabot, the documents.
+- **The skill costs more**: about two thirds more for a run, and two minutes.
+- **The sandbox reached GitHub but not PyPI or npm.** The TypeScript library could not install what it needs,
+  so its criterion "the tests still pass" failed in all six runs.
+
+The skill starts when it should. Four requests that need it and do not name it (is this repository ready to
+go public, lock my workflows down, set up a new library, set up my repository in Russian) ran three times
+each: all 12 runs called it. Three that do not need it (a commit message, a question about Actions, a bug to
+fix) ran three times each: none of the 9 runs did.
 
 <details>
 <summary><b>How it was measured, and how to run it yourself</b></summary>
 
-[`evals/`](evals) holds three cases: a Python package set up from nothing, insecure workflows hardened
-without touching the project's own tools, and a TypeScript library. Each starts from a small project in
-`files/`, and its graders say what a good result looks like. The fourth case was an audit of a pilot
-repository, which is not published.
+[`evals/`](evals) holds the three cases: insecure workflows hardened without touching the project's own
+tools, a Python package set up from nothing, and a TypeScript library. Each starts from a small project in
+`files/`, and its graders say what a good result looks like: 12, 12 and 13 criteria, each judged three times.
 
 ```bash
-claude plugin eval . --scaffold --runs 1
+claude plugin eval . --scaffold --runs 3
 ```
 
-The last two rows are the CI and supply-chain rules of the core profile (`--only ci,security`) on the project
-of `harden-ci-keep-tools`. Two more rules need a person to look, and two do not apply. The four that still
-fail were reported with the reason: pre-commit, which that project does not use, `gh actions-lock`, which was
-not installed, the build attestation and Scorecard.
+The rows of rules come from `scripts/audit.py` on a copy of the files of each run, without their Git history,
+in the profile the task asked for. zizmor 1.33.1 read the workflows offline, with its own defaults: 7 findings
+of high severity, 3 of medium and 1 for information before, and one for information in each run of the agent
+alone. Over all nine runs it finds 5 of low severity with the skill, and 1 of high, 3 of low and 3 for
+information without it. The hashes of the actions were compared with the tags of GitHub by `git ls-remote`.
+The seven requests that test whether the skill starts ran on version 0.3.0, whose description is the same;
+they are not in this repository.
+
+The picture at the top is older: one run of version 0.1 on Claude Opus 5.5, on the insecure workflows, counted
+with the CI and supply-chain rules of the core profile (`--only ci,security`). Two more rules need a person to
+look, and two do not apply. The four that still fail were reported with the reason: pre-commit, which that
+project does not use, `gh actions-lock`, which was not installed, the build attestation and Scorecard.
 
 </details>
 
