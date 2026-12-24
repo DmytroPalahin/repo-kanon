@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   place of the copied script.
 - A `plugin.json` at the root, in the common format of [Agent Plugins](https://agent-plugins.org) 1.0.0: Copilot, Codex
   and Cursor find the skill as a plugin.
+- A page for each rule: why it matters, what is checked, how to fix it and where it comes from, with a list to
+  search in. `make site` builds them from the reference files.
 
 ### Fixed
 
