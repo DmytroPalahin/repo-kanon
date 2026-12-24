@@ -57,6 +57,8 @@ RULE = re.compile(
     r"(?: · \*\*Applies:\*\* (?P<applies>.+))?\n",
     flags=re.MULTILINE,
 )
+# a page of this site says so in its head: the build replaces a folder of its own only
+MARK = '<meta name="generator" content="repo-kanon tools/rule_pages.py">'
 # Markdown that the pages do not know, left in the words between what they know
 UNKNOWN = re.compile(r"\]\(|\]\[|<https?:")
 ALIGN = {(True, True): "mid", (False, True): "end"}
@@ -220,6 +222,7 @@ class Pages:
 <meta property="og:image" content="{self.url}/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
+{MARK}
 <link rel="icon" href="{up}icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{up}style.css">
 </head>
@@ -395,9 +398,19 @@ class Pages:
         }
 
     def write(self, out: Path) -> None:
-        """Every file of the site, in an empty folder."""
-        if out.exists() and any(out.iterdir()) and not (out / "sitemap.xml").is_file():
-            raise ValueError(f"{out} holds something else than this site")
+        """Every file of the site, in an empty folder or in place of an older build."""
+        first = out / "index.html"
+        if out.exists() and any(out.iterdir()):
+            head = (
+                first.read_text(encoding="utf-8", errors="replace")
+                if first.is_file()
+                else ""
+            )
+            if MARK not in head:
+                raise ValueError(
+                    f"{out} holds something else than this site, or a build of it from "
+                    "before the pages named their generator: nothing is deleted there"
+                )
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         for name in ("style.css", "rules.js"):

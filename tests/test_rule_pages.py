@@ -339,6 +339,9 @@ def test_the_build_replaces_its_own_folder_and_no_other(tmp_path, capsys):
     other = tmp_path / "other"
     other.mkdir()
     (other / "thesis.txt").write_text("mine")
-    with pytest.raises(ValueError, match="something else"):
-        rule_pages.main(["--out", str(other)])
-    assert (other / "thesis.txt").read_text() == "mine"
+    # a sitemap, or the first page of another site, does not make a folder ours
+    for name in ("sitemap.xml", "index.html"):
+        (other / name).write_text("<html></html>")
+        with pytest.raises(ValueError, match="something else"):
+            rule_pages.main(["--out", str(other)])
+        assert (other / "thesis.txt").read_text() == "mine"
