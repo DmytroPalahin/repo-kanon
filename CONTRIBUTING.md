@@ -156,6 +156,7 @@ What an agent may do in this repository, and what it asks first, is in [AGENTS.m
 | On a version tag `vX.Y.Z` | the jobs of CI, then the release: `repo-kanon.zip`, attested and published | [`release.yml`](.github/workflows/release.yml) |
 | On a change of a Markdown file, and every Monday | the links of the documents | [`links.yml`](.github/workflows/links.yml) |
 | Every week, and on `main` | OpenSSF Scorecard | [`scorecard.yml`](.github/workflows/scorecard.yml) |
+| On every pull request and on `main` | the audit of this repository by the last release of the action, as a user gets it; not required to merge | [`repo-kanon.yml`](.github/workflows/repo-kanon.yml) |
 | On `main`, when a rule or the site changes | the site of the rules, on GitHub Pages | [`site.yml`](.github/workflows/site.yml) |
 | On the 1st and the 15th of the month | Dependabot: one pull request per group of updates | [`dependabot.yml`](.github/dependabot.yml) |
 

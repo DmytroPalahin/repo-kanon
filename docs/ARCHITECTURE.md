@@ -96,6 +96,7 @@ strict profile, with the templates and the projects of the evals left out. Its s
 | [`release.yml`](../.github/workflows/release.yml) | a tag `vX.Y.Z` | the release and its attestation, in one job |
 | [`links.yml`](../.github/workflows/links.yml) | a change of a Markdown file, every Monday | nothing |
 | [`scorecard.yml`](../.github/workflows/scorecard.yml) | `main`, every week | its score, for the badge of the README |
+| [`repo-kanon.yml`](../.github/workflows/repo-kanon.yml) | every pull request, `main` | nothing |
 | [`site.yml`](../.github/workflows/site.yml) | `main`, when a rule or the site changes | the site of the rules, on GitHub Pages |
 
 CI runs the hooks, the commit messages and the audit (**Lint**), the tests on Python 3.9 to 3.15 and on the

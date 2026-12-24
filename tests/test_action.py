@@ -108,6 +108,20 @@ def test_the_readme_and_the_template_call_the_action_of_this_version():
         assert called == [f"v{audit.VERSION}"]
 
 
+def test_this_repository_runs_the_template_with_its_actions_pinned():
+    """Below its first comment, the workflow of this repository is the template."""
+
+    def body(path: Path) -> str:
+        text = path.read_text(encoding="utf-8").split("\non:\n")[1]
+        return re.sub(r"(uses: [\w./-]+)@\S+(?: # v[\d.]+)?", r"\1", text)
+
+    own = ROOT / ".github" / "workflows" / "repo-kanon.yml"
+    assert body(own) == body(TEMPLATE)
+    pins = re.findall(r"uses: \S+@(\S+)", own.read_text(encoding="utf-8"))
+    assert len(pins) == 2
+    assert all(re.fullmatch(r"[0-9a-f]{40}", pin) for pin in pins)
+
+
 def test_a_failure_of_the_level_fails_the_step_and_leaves_the_report(
     make_repo, run_action, tmp_path
 ):

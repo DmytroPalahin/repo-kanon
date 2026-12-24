@@ -393,7 +393,8 @@ jobs:
           commits-since: origin/main
 ```
 
-Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pins.
+Then pin both actions with `pin_actions.py`, as above: Dependabot updates the pins. This repository runs it on
+itself: [`repo-kanon.yml`](.github/workflows/repo-kanon.yml).
 
 - The report is in the summary of the run. The step fails when a **must** rule fails.
 - It reads files and Git, calls nothing on the network and needs no secret, so it is safe on the pull request of a
