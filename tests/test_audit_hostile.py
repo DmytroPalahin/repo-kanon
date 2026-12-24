@@ -147,6 +147,20 @@ def test_a_terminal_without_a_character_gets_its_number(make_repo):
     assert b"\\u2717 fail" in result.stdout
 
 
+def test_an_error_is_one_line_whatever_a_file_says(make_repo, capsys):
+    """A line of its own in the log of CI is a command to the runner when it starts with `::`."""
+    root = make_repo(
+        {".kanon.toml": '"x\\n::warning::taken\\r\\u2028::error::y" = 1\n'}
+    )
+    assert audit.main([str(root)]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == (
+        "error: .kanon.toml: unknown key x ::warning::taken ::error::y: "
+        "it holds profile, exclude, skip and baseline\n"
+    )
+
+
 def test_a_program_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
     """PATH with an empty entry names the current folder: the git of a repository would run."""
     planted = tmp_path / "git"

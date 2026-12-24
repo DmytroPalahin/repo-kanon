@@ -6415,6 +6415,11 @@ def plain(text: str, limit: int = LONGEST_LINE) -> str:
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
+def err(text: str) -> None:
+    """A line of the errors: what a file says cannot start a line of its own there."""
+    sys.stderr.write(plain(text) + "\n")
+
+
 def cell(text: str) -> str:
     """Text that fits in a cell of a Markdown table."""
     return plain(text).replace("|", "\\|")
@@ -6759,16 +6764,14 @@ def main(argv: list[str] | None = None) -> int:
     options = arguments(argv)
     folder = Path(options.path).resolve()
     if not folder.is_dir():
-        sys.stderr.write(f"error: {folder} is not a folder\n")
+        err(f"error: {folder} is not a folder")
         return 2
     root = repository_root(folder)
     github: GitHub | None = None
     if options.github:
         name = detect_repository(root) if options.github == "auto" else options.github
         if name is None:
-            sys.stderr.write(
-                "warning: gh does not see a GitHub repository here; GitHub is not read\n"
-            )
+            err("warning: gh does not see a GitHub repository here; GitHub is not read")
         else:
             github = GitHub(name=name, root=root)
     try:
@@ -6776,7 +6779,7 @@ def main(argv: list[str] | None = None) -> int:
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
         config = read_config(text)
     except (OSError, ValueError) as error:
-        sys.stderr.write(f"error: {CONFIG}: {error}\n")
+        err(f"error: {CONFIG}: {error}")
         return 2
     profile = options.profile or config.profile or "core"
     repo = Repo(
@@ -6807,7 +6810,8 @@ def main(argv: list[str] | None = None) -> int:
         if item not in {rule.rule_id.lower() for rule in RULES}
     ]
     if errors:
-        sys.stderr.write("".join(f"error: {error}\n" for error in errors))
+        for error in errors:
+            err(f"error: {error}")
         return 2
     rules = [rule for rule in RULES if selected(rule, only, profile)]
     for larger in PROFILES[PROFILES.index(profile) + 1 :]:
@@ -6817,9 +6821,9 @@ def main(argv: list[str] | None = None) -> int:
             if rule.profile == larger and rule.rule_id.lower() in only
         ]
         if named:
-            sys.stderr.write(
+            err(
                 f"warning: {', '.join(named)} belong to the {larger} profile and are not "
-                f"checked: add --profile {larger}\n"
+                f"checked: add --profile {larger}"
             )
     # the size of the project says something only when nobody chose a profile
     chosen = bool(options.profile or config.profile or only)
@@ -6830,9 +6834,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             write_baseline(root, profile, repo.baseline)
         except (OSError, ValueError) as error:
-            sys.stderr.write(f"error: {CONFIG}: {error}\n")
+            err(f"error: {CONFIG}: {error}")
             return 2
-        sys.stderr.write(f"{CONFIG}: a baseline of {len(repo.baseline)} rule(s)\n")
+        err(f"{CONFIG}: a baseline of {len(repo.baseline)} rule(s)")
     results = with_baseline(results, repo.baseline)
     report = (
         json_report(repo, results)
