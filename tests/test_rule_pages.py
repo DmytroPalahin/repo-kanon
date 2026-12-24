@@ -91,15 +91,40 @@ def test_no_word_of_a_rule_is_lost_on_the_way(rules, site):
         assert not words(source) - words(" ".join(page.words)), rule.rule_id
 
 
-def test_the_command_of_a_page_checks_its_rule(make_repo, monkeypatch, capsys, site):
+def command_of(page: Page) -> list[str]:
+    """The options of the command a page gives to check its rule."""
+    (line,) = re.findall(
+        r"^python3 \S+/scripts/audit\.py (.+)$", "".join(page.words), re.MULTILINE
+    )
+    return line.split()
+
+
+def test_the_command_of_a_page_selects_its_rule(rules, site):
+    """A rule of the profile strict is left out without --profile strict: the command names it."""
+    for rule in rules:
+        options = audit.arguments(
+            command_of(site[1][f"rules/{rule.rule_id}/index.html"])
+        )
+        only = [item.lower() for item in audit.names_in(options.only)]
+        chosen = [
+            known.rule_id
+            for known in audit.RULES
+            if audit.selected(known, only, options.profile or "core")
+        ]
+        assert chosen == [rule.rule_id]
+        assert bool(options.github) == (rule.section == "github-settings"), rule.rule_id
+
+
+@pytest.mark.parametrize("rule_id", ["DOC-01", "TST-08", "CI-09"])
+def test_the_command_of_a_page_checks_its_rule(
+    rule_id, make_repo, monkeypatch, capsys, site
+):
+    """The command as a reader runs it: the report holds this rule and no other, and no warning."""
     monkeypatch.chdir(make_repo({"README.md": "# x\n"}))
-    for rule_id, option in (("CI-09", ""), ("GH-05", " --github")):
-        text = "".join(site[1][f"rules/{rule_id}/index.html"].words)
-        assert f"scripts/audit.py --only {rule_id}{option}\n" in text
-    audit.main(["--only", "DOC-01"])
-    out = capsys.readouterr().out
-    assert "DOC-01" in out
-    assert "DOC-02" not in out
+    audit.main(command_of(site[1][f"rules/{rule_id}/index.html"]))
+    out, err = capsys.readouterr()
+    assert re.findall(r"^\| ([A-Z]+-\d\d) ", out, flags=re.MULTILINE) == [rule_id]
+    assert err == ""
 
 
 def test_a_report_leads_to_the_pages(rules):

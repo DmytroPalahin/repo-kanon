@@ -269,7 +269,16 @@ class Pages:
     def commands(rule: Rule) -> str:
         """How a reader checks this rule alone. The settings are on GitHub, not in the files."""
         settings = rule.section == "github-settings"
-        option = " --github" if settings else ""
+        strict = rule.profile == "strict"
+        option = (" --profile strict" if strict else "") + (
+            " --github" if settings else ""
+        )
+        named = (
+            " <code>--profile strict</code> is there because the smaller profiles leave "
+            "this rule out."
+            if strict
+            else ""
+        )
         more = (
             "<code>--github</code> reads the settings with <code>gh</code>, and changes nothing."
             if settings
@@ -284,7 +293,7 @@ class Pages:
         return (
             "<p>With the script of the skill, in the folder of the repository:</p>\n"
             f"<pre><code>python3 path/to/repo-kanon/scripts/audit.py --only {rule.rule_id}{option}"
-            f"</code></pre>\n<p>{more}</p>\n"
+            f"</code></pre>\n<p>{more}{named}</p>\n"
             f"<p>Ask an agent that has the skill: <q>check {rule.rule_id} and fix it</q>. {action}</p>"
         )
 
