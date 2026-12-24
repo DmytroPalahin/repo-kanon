@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     Outcome = tuple[str, str]
     CheckFn = Callable[["Repo"], Outcome]
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 PAGES = "https://dmytropalahin.github.io/repo-kanon/"
 
 # ID level profile title: the catalogue of references/*.md
