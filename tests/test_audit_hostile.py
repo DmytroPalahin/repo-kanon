@@ -147,18 +147,30 @@ def test_a_terminal_without_a_character_gets_its_number(make_repo):
     assert b"\\u2717 fail" in result.stdout
 
 
+HOSTILE_KEY = '"x\\n::warning::taken\\r\\u2028::error::y" = 1\n'
+ONE_LINE = (
+    "error: .kanon.toml: unknown key x ::warning::taken ::error::y: "
+    "it holds profile, exclude, skip and baseline\n"
+)
+# tomllib reads the escapes of a key; the reader for Python 3.9 and 3.10 leaves such a line out
+NEEDS_TOMLLIB = pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="the key is read with tomllib only"
+)
+
+
+@NEEDS_TOMLLIB
 def test_an_error_is_one_line_whatever_a_file_says(make_repo, capsys):
     """A line of its own in the log of CI is a command to the runner when it starts with `::`."""
-    root = make_repo(
-        {".kanon.toml": '"x\\n::warning::taken\\r\\u2028::error::y" = 1\n'}
-    )
-    assert audit.main([str(root)]) == 2
-    out, err = capsys.readouterr()
-    assert out == ""
-    assert err == (
-        "error: .kanon.toml: unknown key x ::warning::taken ::error::y: "
-        "it holds profile, exclude, skip and baseline\n"
-    )
+    assert audit.main([str(make_repo({".kanon.toml": HOSTILE_KEY}))]) == 2
+    assert capsys.readouterr() == ("", ONE_LINE)
+
+
+def test_an_error_is_one_line_on_every_python(make_repo, capsys, monkeypatch):
+    """The same with the key as tomllib gives it, where there is no tomllib."""
+    key = "x\n::warning::taken\r\u2028::error::y"
+    monkeypatch.setattr(audit, "parse_toml", lambda _: {key: 1})
+    assert audit.main([str(make_repo({".kanon.toml": HOSTILE_KEY}))]) == 2
+    assert capsys.readouterr() == ("", ONE_LINE)
 
 
 def test_a_program_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):

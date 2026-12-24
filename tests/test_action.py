@@ -180,8 +180,14 @@ def test_the_report_cannot_give_commands_to_the_runner(make_repo, run_action):
     assert [line.split("::")[1] for line in commands(log)] == ["error title=repo-kanon"]
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="the key is read with tomllib only"
+)
 def test_an_error_cannot_give_commands_to_the_runner(make_repo, run_action):
-    """The errors quote .kanon.toml, which a pull request can write."""
+    """The errors quote .kanon.toml, which a pull request can write.
+
+    The next test gives every Python an audit that writes such errors.
+    """
     root = make_repo({".kanon.toml": '"x\\n::warning::taken" = 1\n'})
     code, log, _, _ = run_action(root)
     assert code == 2
