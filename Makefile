@@ -20,6 +20,8 @@ COVERAGE_ARGS ?=
 AUDIT_ARGS ?=
 # field: --rule DOC-06 for the details of one rule, --profile starter, --against v0.1.3
 FIELD_ARGS ?=
+# site: --out for another folder than dist/site, --url for another address than the published one
+SITE_ARGS ?=
 # validate: the Claude Code command line; CI runs it with npx at a fixed version
 CLAUDE ?= claude
 # the skill, as a release ships it
@@ -87,7 +89,7 @@ notes: ## Print the release notes of VERSION, e.g. make notes VERSION=0.1.0
 release-check: ## Check that HEAD can be tagged, e.g. make release-check VERSION=0.1.0
 	@test -n "$(VERSION)" || { echo "usage: make release-check VERSION=X.Y.Z" >&2; exit 2; }
 	@$(PYTHON) tools/changelog.py release-check "$(VERSION)"
-	@# the version lives in plugin.json; the tests keep SKILL.md and audit.py in step
+	@# the version lives in .claude-plugin/plugin.json; the tests keep plugin.json, SKILL.md and audit.py in step
 	@test "$$(jq -r .version .claude-plugin/plugin.json)" = "$(VERSION)" || \
 		{ echo "✗ .claude-plugin/plugin.json is not at version $(VERSION)" >&2; exit 1; }
 	@echo "✓ .claude-plugin/plugin.json is at version $(VERSION)"
