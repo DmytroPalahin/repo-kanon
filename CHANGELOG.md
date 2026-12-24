@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   It now reads anchors, aliases, merge keys and such values. In 40 public workflows with anchors, 0.3.0 missed 291
   jobs; none is missed now.
 - A file that the audit read only in part is named in the report, with the line where it stopped.
+- A release of this project stops no more when a machine of macOS dies in the middle of the tests: a second machine
+  runs them again, once. A test that failed is not repeated.
 
 ## [0.3.0] - 2026-12-22
 
