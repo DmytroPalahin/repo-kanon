@@ -258,11 +258,12 @@ versions follow [Semantic Versioning](https://semver.org/):
 | minor | a new rule, check, template, stack or mode |
 | patch | a fix, or a clearer text |
 
-The version is written in `.claude-plugin/plugin.json`, in the `metadata.version` of `SKILL.md` and in
-`VERSION` of `audit.py` (which prints it in its report); a test keeps the three equal. A release is a pull request, then a tag on its merge commit:
+The version is written in `.claude-plugin/plugin.json`, in `plugin.json`, in the `metadata.version` of
+`SKILL.md` and in `VERSION` of `audit.py` (which prints it in its report); a test keeps the four equal. A release
+is a pull request, then a tag on its merge commit:
 
 1. On a branch `chore/release-X.Y.Z`: rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`, add an empty
-   `## [Unreleased]`, update the links at the bottom, set the version in the three files, and commit:
+   `## [Unreleased]`, update the links at the bottom, set the version in the four files, and commit:
    `🚀 chore(release): X.Y.Z`.
 2. Merge the pull request once CI is green.
 3. Tag the merge commit:

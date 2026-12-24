@@ -62,6 +62,7 @@ an agent does). [CONTRIBUTING.md](../CONTRIBUTING.md#a-new-rule-or-a-change-to-o
 ```text
 .
 ├── .claude-plugin/             the manifests that make the repository a Claude Code plugin and marketplace
+├── plugin.json                 the same plugin in the common format, for Copilot, Codex and Cursor
 ├── skills/repo-kanon/          the skill, as a release ships it
 │   ├── SKILL.md                what the agent reads first
 │   ├── references/             the rules, one file per section and per stack
@@ -69,7 +70,7 @@ an agent does). [CONTRIBUTING.md](../CONTRIBUTING.md#a-new-rule-or-a-change-to-o
 │   └── scripts/                audit.py, pin_actions.py
 ├── evals/                      the cases of `claude plugin eval`: a project, a prompt, graders
 ├── tests/                      the tests of the scripts, of the skill's files and of the cases
-├── action.yml                  the audit as a GitHub Action, for the CI of other repositories
+├── action.yml                 the audit as a GitHub Action, for the CI of other repositories
 ├── tools/                      copies of assets/tools/, run by this repository on itself
 ├── docs/                       this file, the decision records, the social preview
 └── .github/                    workflows, rulesets, forms, Dependabot
@@ -104,7 +105,7 @@ machine died.
 
 ## 🔖 Versioning and releases
 
-The version is written in `.claude-plugin/plugin.json`, in the `metadata.version` of `SKILL.md` and in
+The version is written in `.claude-plugin/plugin.json`, in `plugin.json`, in the `metadata.version` of `SKILL.md` and in
 `VERSION` of `audit.py`, which a test keeps equal, and in the tag of each release. `pyproject.toml` stays at `0.0.0`: it describes the tools
 of development, not something that is published.
 

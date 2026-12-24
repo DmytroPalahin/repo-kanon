@@ -33,8 +33,8 @@ again. Never skip a hook with `--no-verify`.
 - **`SKILL.md` stays under 500 lines**, and its frontmatter `description` under 1,024 characters.
 - **`tools/commit_msg.py` and `tools/changelog.py` are copies** of `skills/repo-kanon/assets/tools/`: change the
   asset, then copy it. `tools/field.py` is this repository's own.
-- **The version** is in `.claude-plugin/plugin.json`, the `metadata.version` of `SKILL.md` and `VERSION`
-  in `audit.py`: change the three together.
+- **The version** is in `.claude-plugin/plugin.json`, `plugin.json`, the `metadata.version` of `SKILL.md` and `VERSION`
+  in `audit.py`: change the four together.
 - **`evals/*/files/` are projects with faults on purpose**: the hooks and the audit leave them out; do not
   "fix" them.
 - No `# noqa` and no new ignore in the configuration of ruff or ty: fix the code.
