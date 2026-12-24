@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   run. It fails when a **must** rule fails, or the levels of `fail-on`. It reads files only and needs no secret. The
   status badge of its workflow shows on a README that the repository keeps to the rules. TST-08 to TST-11 accept it in
   place of the copied script.
+- A `plugin.json` at the root, in the common format of [Agent Plugins](https://agent-plugins.org) 1.0.0: Copilot, Codex
+  and Cursor find the skill as a plugin.
 
 ### Fixed
 
