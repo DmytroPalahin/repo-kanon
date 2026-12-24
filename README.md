@@ -223,7 +223,7 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | --- | --- | --- | --- |
 | For | a small project, or one person | a repository that others work on | a maintainer who wants all of it |
 | Rules | 26 | 96 | all 123 |
-| Templates it can draw on | 9 | 31 | all 36 |
+| Templates it can draw on | 9 | 31 | all 37 |
 | Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
 Without a name the audit uses `core`, and says so when `starter` would do.
@@ -357,7 +357,7 @@ those a person still has to read.
 ## 🤖 On every pull request
 
 From version 0.4.0 on, the repository is a GitHub Action too: the same audit as a step of a workflow. Save this as
-`.github/workflows/repo-kanon.yml`:
+`.github/workflows/repo-kanon.yml`, or let the skill do it: the workflow is one of its templates.
 
 ```yaml
 name: repo-kanon
@@ -382,11 +382,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout repository
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the audit reads the commits after origin/main
           persist-credentials: false
-      - uses: DmytroPalahin/repo-kanon@v0.4.0
+      - name: Audit the repository
+        uses: DmytroPalahin/repo-kanon@v0.4.0
         with:
           commits-since: origin/main
 ```

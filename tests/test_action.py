@@ -18,6 +18,7 @@ ACTION = audit.as_dict(
 )
 (STEP,) = audit.dicts(audit.dig(ACTION, "runs", "steps"))
 SCRIPT = audit.said(STEP, "run")
+TEMPLATE = ROOT / "skills/repo-kanon/assets/github/workflows/repo-kanon.yml"
 DEFAULTS = {
     "AUDIT_PATH": ".",
     "AUDIT_PROFILE": "",
@@ -72,9 +73,14 @@ def test_every_input_reaches_the_script_as_a_variable():
     assert set(DEFAULTS) == set(audit.as_dict(STEP["env"]))
 
 
-def test_the_readme_shows_a_workflow_that_keeps_the_rules(make_repo, outcome):
+def readme_section() -> str:
+    """What the README says about the action."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    section = readme.split("## 🤖 On every pull request\n")[1].split("\n## ")[0]
+    return readme.split("## 🤖 On every pull request\n")[1].split("\n## ")[0]
+
+
+def test_the_readme_shows_a_workflow_that_keeps_the_rules(make_repo, outcome):
+    section = readme_section()
     workflow = section.split("```yaml\n")[1].split("```")[0]
     root = make_repo({".github/workflows/ci.yml": workflow})
     for rule in ("CI-01", "CI-02", "CI-03", "CI-04", "CI-06", "CI-09", "CI-10"):
@@ -86,6 +92,20 @@ def test_the_readme_shows_a_workflow_that_keeps_the_rules(make_repo, outcome):
         audit.dig(audit.YamlReader(workflow).document(), "jobs", "audit", "steps")
     )
     assert set(audit.as_dict(call["with"])) <= set(inputs)
+
+
+def test_the_template_is_the_workflow_of_the_readme():
+    """The skill copies the one, a person the other: they get the same workflow."""
+    shown = readme_section().split("```yaml\n")[1].split("```")[0]
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert audit.YamlReader(template).document() == audit.YamlReader(shown).document()
+
+
+def test_the_readme_and_the_template_call_the_action_of_this_version():
+    """A release changes both, or they name the audit of the release before."""
+    for text in (readme_section(), TEMPLATE.read_text(encoding="utf-8")):
+        called = re.findall(r"uses: DmytroPalahin/repo-kanon@(\S+)", text)
+        assert called == [f"v{audit.VERSION}"]
 
 
 def test_a_failure_of_the_level_fails_the_step_and_leaves_the_report(

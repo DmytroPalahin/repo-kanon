@@ -1,0 +1,48 @@
+name: repo-kanon
+
+# The audit of repo-kanon, as an action: on every pull request and on main it checks the
+# repository against the rules that its files and its history can show. The report is in
+# the summary of the run, each rule with a link to its page, and a must rule that fails
+# fails the run. The badge for README.md, green while none does:
+#   [![repo-kanon](https://github.com/{{REPO}}/actions/workflows/repo-kanon.yml/badge.svg)](https://github.com/{{REPO}}/actions/workflows/repo-kanon.yml)
+# The action reads files and runs git: it calls nothing on the network and needs no
+# secret, so it is safe on the pull request of a fork. The settings of GitHub are read by
+# hand, with --github.
+#
+# repo-kanon template, for a repository without tools/kanon_audit.py: one of the two runs
+# the audit in CI, not both. Pin the actions before the first commit:
+#   python3 <skill>/scripts/pin_actions.py .github/workflows/
+
+on:
+  push:
+    branches: [main]
+  pull_request: # every pull request, without path filters
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions: {} # the job asks for what it needs
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history: the audit reads the commits after origin/main
+          persist-credentials: false # the token of the run does not stay on disk
+
+      # .kanon.toml gives the profile and the rules left out. Other inputs: `profile`,
+      # `fail-on` (must, by default: "must,should" is stricter, "none" only reports)
+      - name: Audit the repository
+        uses: DmytroPalahin/repo-kanon@v0.4.0
+        with:
+          # only the commits after origin/main are read: without it, the whole history is
+          commits-since: origin/main
