@@ -37,7 +37,11 @@ jobs:
 
   release:
     name: Publish the release
-    needs: checks # no release when a check of CI failed
+    needs: checks
+    # No release without the word of the CI job: "true" once every check passed. The result
+    # of the call says "cancelled" when a machine of macOS died, also after the second one
+    # passed the tests (ci.yml, test-macos-again).
+    if: ${{ !cancelled() && needs.checks.outputs.passed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
