@@ -402,13 +402,14 @@ def constants(call: ast.Call) -> list[object]:
 )
 def test_a_script_runs_and_writes_what_the_readme_says(script, programs, writes):
     tree, calls = calls_of(script)
-    # every program is looked up with shutil.which, and started without a shell
+    # every program is looked up with tool(), in PATH only, and started without a shell
     assert {
         name
         for call in calls
-        if called_name(call) == "which"
+        if called_name(call) == "tool"
         for name in constants(call)
     } == programs
+    assert [constants(call) for call in calls if called_name(call) == "which"] == [[]]
     for call in calls:
         owner = getattr(getattr(call.func, "value", None), "id", "")
         if owner == "subprocess":

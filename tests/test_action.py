@@ -136,6 +136,9 @@ def test_the_inputs_choose_the_profile_and_the_levels(make_repo, run_action):
         {"AUDIT_PROFILE": "core; touch made"},
         {"AUDIT_FAIL_ON": "must --write-baseline"},
         {"AUDIT_FAIL_ON": "`touch made`"},
+        {"AUDIT_COMMITS_SINCE": "--output=made"},
+        {"AUDIT_COMMITS_SINCE": "origin/main; touch made"},
+        {"AUDIT_COMMITS_SINCE": "origin/main"},
     ],
 )
 def test_an_input_is_neither_a_command_nor_another_option(
@@ -145,8 +148,26 @@ def test_an_input_is_neither_a_command_nor_another_option(
     code, log, _, _ = run_action(root, **inputs)
     assert code == 2
     assert "::error title=repo-kanon::The audit did not run" in log
-    assert not (root / ".kanon.toml").exists()
-    assert not (root / "made").exists()
+    assert sorted(path.name for path in root.iterdir()) == [".git", "README.md"]
+
+
+def commands(log: str) -> list[str]:
+    """The lines of a log that the runner reads as commands: it trims them first."""
+    found: list[str] = []
+    stop = ""
+    for line in log.splitlines():
+        if stop:
+            stop = "" if line == f"::{stop}::" else stop
+        elif line.startswith("::stop-commands::"):
+            stop = line.removeprefix("::stop-commands::")
+            assert re.fullmatch(r"[0-9a-f]{32}", stop)
+        elif line.lstrip().startswith(("::", "##[")):
+            found.append(line)
+    assert not stop
+    return found
+
+
+DID_NOT_RUN = "::error title=repo-kanon::The audit did not run: the lines above say why"
 
 
 def test_the_report_cannot_give_commands_to_the_runner(make_repo, run_action):
@@ -155,14 +176,58 @@ def test_the_report_cannot_give_commands_to_the_runner(make_repo, run_action):
     assert code == 1
     start = log.index("::stop-commands::")
     word = log[start:].split("\n", 1)[0].removeprefix("::stop-commands::")
-    assert len(word) == 32
     assert start < log.index("repo-kanon audit of") < log.index(f"\n::{word}::\n")
+    assert [line.split("::")[1] for line in commands(log)] == ["error title=repo-kanon"]
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="the key is read with tomllib only"
+)
+def test_an_error_cannot_give_commands_to_the_runner(make_repo, run_action):
+    """The errors quote .kanon.toml, which a pull request can write.
+
+    The next test gives every Python an audit that writes such errors.
+    """
+    root = make_repo({".kanon.toml": '"x\\n::warning::taken" = 1\n'})
+    code, log, _, _ = run_action(root)
+    assert code == 2
+    assert "taken" in log
+    assert commands(log) == [DID_NOT_RUN]
+
+
+def test_all_the_audit_writes_is_inside_the_block(make_repo, run_action, tmp_path):
+    """Whatever the audit prints, and where: a traceback also quotes what it read."""
+    script = tmp_path / "action" / "skills" / "repo-kanon" / "scripts" / "audit.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(
+        "import sys\n"
+        "sys.stdout.write('::warning::out')\n"
+        "sys.stderr.write('::warning::err\\n  ::error::err\\n##[error]err')\n"
+        "sys.exit(2)\n",
+        encoding="utf-8",
+    )
+    code, log, _, _ = run_action(
+        make_repo({}), GITHUB_ACTION_PATH=str(tmp_path / "action")
+    )
+    assert code == 2
+    assert "::warning::out::warning::err\n  ::error::err\n##[error]err\n" in log
+    assert commands(log) == [DID_NOT_RUN]
+
+
+def test_the_report_is_utf_8_whatever_the_machine_writes(make_repo, run_action):
+    """On Windows a redirected Python writes the code page, and -I leaves PYTHONUTF8 out."""
+    _, log, summary, _ = run_action(
+        make_repo({"README.md": "# demo\n"}), LC_ALL="en_US.ISO8859-1"
+    )
+    assert "✗ fail" in summary
+    assert "\\u2717" not in log
 
 
 def test_the_audit_imports_nothing_from_the_repository(make_repo, run_action):
-    root = make_repo(
-        {"json.py": "raise SystemExit('taken')\n", "README.md": "# demo\n"}
-    )
+    """`python -c` has the current folder first in its path: -I leaves it out."""
+    taken = "raise SystemExit('taken')\n"
+    root = make_repo({"secrets.py": taken, "json.py": taken, "README.md": "# demo\n"})
     code, log, _, _ = run_action(root)
     assert code == 1
     assert "taken" not in log
+    assert [line.split("::")[1] for line in commands(log)] == ["error title=repo-kanon"]

@@ -15,9 +15,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   place of the copied script.
 - A `plugin.json` at the root, in the common format of [Agent Plugins](https://agent-plugins.org) 1.0.0: Copilot, Codex
   and Cursor find the skill as a plugin.
-- [A page for each rule](https://dmytropalahin.github.io/repo-kanon/): why it matters, what is checked, how to fix it and where it comes from, with a list to
-  search in. `make site` builds them from the reference files, and a change on `main` publishes them on GitHub
-  Pages. A report says where they are, and in the summary of the GitHub Action the ID of a rule leads to its page.
+- [A page for each rule](https://dmytropalahin.github.io/repo-kanon/): why it matters, what is checked, how to fix
+  it and where it comes from, with a list to search in. `make site` builds them from the reference files, and a
+  change on `main` publishes them on GitHub Pages. A report says where they are, and in the summary of the GitHub
+  Action the ID of a rule leads to its page.
+
+### Changed
+
+- `--commits-since` must name a commit of the repository. A revision that the checkout does not hold (`origin/main`
+  without `fetch-depth: 0`, or where the branch is `master`) read no commit and said nothing: the rules of the
+  history passed. It ends the audit with exit 2 now, and a line that says why.
 
 ### Fixed
 
@@ -28,6 +35,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A file that the audit read only in part is named in the report, with the line where it stopped.
 - A release of this project stops no more when a machine of macOS dies in the middle of the tests: a second machine
   runs them again, once. A test that failed is not repeated.
+
+### Security
+
+- A `.kanon.toml` of a pull request could give the log of CI a line of its own, and GitHub reads such a line as a
+  command when it starts with `::`. It took Python 3.11 or newer, which reads the escapes of a key. Every error of
+  the audit is one line now.
+- On Windows the audit and `pin_actions.py` could start a `git.bat`, a `gh.bat` or a `gitleaks.bat` of the folder
+  they ran in. A program is taken from `PATH` only, by its full path.
+- A value of `--commits-since` that starts with `-` reached `git log` as an option: `--output=…` wrote a file.
 
 ## [0.3.0] - 2026-12-22
 

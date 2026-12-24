@@ -8,8 +8,11 @@ fails a test and does not stop the suite.
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
+import types
 
 import pytest
 
@@ -142,3 +145,63 @@ def test_a_terminal_without_a_character_gets_its_number(make_repo):
     )
     assert result.returncode == 0, result.stderr
     assert b"\\u2717 fail" in result.stdout
+
+
+HOSTILE_KEY = '"x\\n::warning::taken\\r\\u2028::error::y" = 1\n'
+ONE_LINE = (
+    "error: .kanon.toml: unknown key x ::warning::taken ::error::y: "
+    "it holds profile, exclude, skip and baseline\n"
+)
+# tomllib reads the escapes of a key; the reader for Python 3.9 and 3.10 leaves such a line out
+NEEDS_TOMLLIB = pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="the key is read with tomllib only"
+)
+
+
+@NEEDS_TOMLLIB
+def test_an_error_is_one_line_whatever_a_file_says(make_repo, capsys):
+    """A line of its own in the log of CI is a command to the runner when it starts with `::`."""
+    assert audit.main([str(make_repo({".kanon.toml": HOSTILE_KEY}))]) == 2
+    assert capsys.readouterr() == ("", ONE_LINE)
+
+
+def test_an_error_is_one_line_on_every_python(make_repo, capsys, monkeypatch):
+    """The same with the key as tomllib gives it, where there is no tomllib."""
+    key = "x\n::warning::taken\r\u2028::error::y"
+    monkeypatch.setattr(audit, "parse_toml", lambda _: {key: 1})
+    assert audit.main([str(make_repo({".kanon.toml": HOSTILE_KEY}))]) == 2
+    assert capsys.readouterr() == ("", ONE_LINE)
+
+
+def test_a_program_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
+    """PATH with an empty entry names the current folder: the git of a repository would run."""
+    planted = tmp_path / "git"
+    planted.write_text("#!/bin/sh\necho taken\n", encoding="utf-8")
+    planted.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", os.environ["PATH"]]))
+    found = audit.tool("git")
+    assert found is not None
+    assert Path(found).is_absolute()
+    assert Path(found).parent != tmp_path
+    assert audit.tool("no-such-program") is None
+    assert audit.git_output(tmp_path, "--version") != "taken\n"
+
+
+def test_on_windows_a_program_is_never_taken_from_the_current_folder(
+    tmp_path, monkeypatch
+):
+    """Windows looks in the current folder before PATH: a git.bat of a pull request would run."""
+    real = tmp_path / "bin" / "git.exe"
+    planted = tmp_path / "repo" / "git.bat"
+    for path in (real, planted):
+        path.parent.mkdir()
+        path.write_text("", encoding="utf-8")
+        path.chmod(0o755)
+    monkeypatch.chdir(planted.parent)
+    windows = types.SimpleNamespace(
+        name="nt", get_exec_path=lambda: ["", ".", str(real.parent)]
+    )
+    monkeypatch.setattr(audit, "os", windows)
+    assert audit.tool("git") == str(real)
+    assert audit.tool("gh") is None

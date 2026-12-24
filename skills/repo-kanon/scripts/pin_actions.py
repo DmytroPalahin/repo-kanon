@@ -60,6 +60,15 @@ class Pin:
     newer: str | None = None
 
 
+def tool(name: str) -> str | None:
+    """A program of PATH: never one of the current folder, where Windows looks first."""
+    ends = (".exe", ".cmd", ".bat") if os.name == "nt" else ("",)
+    for path in (Path(d, name + e) for d in os.get_exec_path() for e in ends):
+        if path.is_absolute() and shutil.which(path):
+            return str(path)
+    return None
+
+
 def numbers(tag: str) -> tuple[int, ...]:
     """v10.4.2 → (10, 4, 2), to sort tags as versions."""
     return tuple(int(part) for part in tag.lstrip("v").split("."))
@@ -70,7 +79,7 @@ class Tags:
 
     def __init__(self) -> None:
         self.cache: dict[str, dict[str, str]] = {}
-        self.git: str | None = shutil.which("git")
+        self.git: str | None = tool("git")
 
     def of(self, repository: str) -> dict[str, str]:
         """{tag: commit} of a repository; an annotated tag gives its commit, not itself."""

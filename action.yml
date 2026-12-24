@@ -43,25 +43,28 @@ runs:
         AUDIT_COMMITS_SINCE: ${{ inputs.commits-since }}
       run: |
         report="$RUNNER_TEMP/repo-kanon.md"
+        errors="$RUNNER_TEMP/repo-kanon.err"
         options=("--fail-on=$AUDIT_FAIL_ON")
         [ -z "$AUDIT_PROFILE" ] || options+=("--profile=$AUDIT_PROFILE")
         [ -z "$AUDIT_COMMITS_SINCE" ] || options+=("--commits-since=$AUDIT_COMMITS_SINCE")
 
         # -I: no module is taken from the folder that is audited
+        # -X utf8: the report is UTF-8 on Windows too, where -I leaves PYTHONUTF8 out
         status=0
-        python3 -I "$GITHUB_ACTION_PATH/skills/repo-kanon/scripts/audit.py" \
-          "${options[@]}" -- "$AUDIT_PATH" > "$report" || status=$?
+        python3 -I -X utf8 "$GITHUB_ACTION_PATH/skills/repo-kanon/scripts/audit.py" \
+          "${options[@]}" -- "$AUDIT_PATH" > "$report" 2> "$errors" || status=$?
         echo "report=$report" >> "$GITHUB_OUTPUT"
         # in the summary the ID of a rule is a link to its page: what it asks, why, and the fix
         pages="https://dmytropalahin.github.io/repo-kanon/rules"
         sed -E "s#^([|] |[0-9]+[.] [*][*])([A-Z]+-[0-9]{2})( |[*][*])#\\1[\\2]($pages/\\2/)\\3#" \
           "$report" >> "$GITHUB_STEP_SUMMARY"
 
-        # the report quotes files of the repository: none of its lines is a command here
+        # the report and the errors quote files of the repository: none of their lines is
+        # a command here. The empty line ends a last line that has no end of its own.
         stop="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
         echo "::stop-commands::$stop"
-        cat "$report"
-        echo "::$stop::"
+        cat "$report" "$errors"
+        printf '\n::%s::\n' "$stop"
 
         case "$status" in
           0) ;;

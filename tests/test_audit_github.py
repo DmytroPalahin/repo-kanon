@@ -723,7 +723,7 @@ def test_github_run_reads_the_answer_of_gh(monkeypatch, tmp_path, result, answer
         calls.append(args)
         return result
 
-    monkeypatch.setattr(audit.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(audit, "tool", lambda name: f"/bin/{name}")
     monkeypatch.setattr(subprocess, "run", run)
     github = audit.GitHub(name="owner/demo", root=tmp_path)
     assert github.get("license") == answer
@@ -738,7 +738,7 @@ def test_github_run_without_gh_or_in_time(monkeypatch, tmp_path):
     def run(args, **options):
         raise subprocess.TimeoutExpired(cmd=args, timeout=1)
 
-    monkeypatch.setattr(audit.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(audit, "tool", lambda name: f"/bin/{name}")
     monkeypatch.setattr(subprocess, "run", run)
     assert github.get() == (0, "gh did not answer in time")
 
@@ -752,7 +752,7 @@ def test_github_run_without_gh_or_in_time(monkeypatch, tmp_path):
     ],
 )
 def test_detect_repository_asks_gh(monkeypatch, tmp_path, result, name):
-    monkeypatch.setattr(audit.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(audit, "tool", lambda name: f"/bin/{name}")
     monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: result)
     assert audit.detect_repository(tmp_path) == name
 
