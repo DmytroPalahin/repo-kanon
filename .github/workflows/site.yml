@@ -1,0 +1,59 @@
+name: Site
+
+# Publishes the site of the rules on GitHub Pages: a page for each rule of the catalogue,
+# built by tools/rule_pages.py. It runs when a rule or the site changes on main, and by hand.
+# GitHub Pages must be on, with "GitHub Actions" as its source: `make pages`, once.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - skills/repo-kanon/references/**
+      - tools/rule_pages.py
+      - docs/site/**
+      - docs/assets/**
+      - .github/workflows/site.yml
+  workflow_dispatch: # manual run from the Actions tab
+
+permissions: {} # each job asks for what it needs
+
+concurrency:
+  group: site
+  cancel-in-progress: false # a deployment that has started ends
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Build a page for each rule
+        run: make site
+
+      - name: Keep the pages for the next job
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/site
+
+  deploy:
+    name: Publish the site
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publish the pages
+      id-token: write # prove to GitHub Pages that they come from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -37,8 +37,8 @@ TOPICS      := agent-skills skills claude-code claude-plugin github github-actio
 EVENTS      := pull_request push schedule workflow_call workflow_dispatch
 
 .PHONY: help setup lint commits test coverage changelog check package validate links notes \
-	release-check update clean audit field site github-settings immutable-releases actions-policy \
-	rulesets rulesets-check
+	release-check update clean audit field site pages github-settings immutable-releases \
+	actions-policy rulesets rulesets-check
 
 help: ## Show this help
 	@printf "\033[1mrepo-kanon\033[0m: make <target>\n\n"
@@ -149,6 +149,10 @@ github-settings: ## Apply the settings kept on GitHub only: description, topics,
 # the tag of an immutable release can never be used again, even once the release is deleted.
 immutable-releases: ## Make every future release immutable: its files and its tag are locked (needs gh)
 	gh api --method PUT repos/$(REPO)/immutable-releases
+
+pages: ## Turn on GitHub Pages for the workflow site.yml, and link the site from the repository (needs gh)
+	gh api --method POST repos/$(REPO)/pages --silent -f build_type=workflow
+	gh repo edit $(REPO) --homepage "$$(gh api repos/$(REPO)/pages --jq .html_url)"
 
 actions-policy: ## Let the events of the workflows start them, and no other event (needs gh and jq)
 	@set -eu; name="Events of the workflows"; \
