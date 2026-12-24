@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml"><img src="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/repo-kanon.yml"><img src="https://github.com/DmytroPalahin/repo-kanon/actions/workflows/repo-kanon.yml/badge.svg" alt="repo-kanon: the audit of this repository by the released action"></a>
   <a href="https://github.com/DmytroPalahin/repo-kanon/releases/latest"><img src="https://img.shields.io/github/v/release/DmytroPalahin/repo-kanon?label=release" alt="Latest release"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/DmytroPalahin/repo-kanon"><img src="https://api.scorecard.dev/projects/github.com/DmytroPalahin/repo-kanon/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://github.com/DmytroPalahin/repo-kanon/attestations"><img src="https://img.shields.io/badge/provenance-attested-brightgreen" alt="Build provenance: attested"></a>
