@@ -660,6 +660,8 @@ def verdict(problems: list[str], success: str = "", about: str = "") -> Outcome:
 
 
 TOO_DEEP = "nested too deep to read"
+TOO_LONG = "too long to read, with its aliases written out"
+YAML_VALUES = 200_000  # a hostile file repeats an alias in an alias, without end
 
 
 def as_dict(value: object) -> Data:
@@ -700,6 +702,8 @@ def text_of(value: object) -> str:
 YAML_KEY = re.compile(
     r"""^(?P<key>"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'#\[\]{}&*!|>%@`,][^#]*?)\s*:(?:[ \t]+|$)(?P<rest>.*)$"""
 )
+
+YAML_NODE = re.compile(r"(?P<mark>[&*])(?P<name>[^\s,\[\]{}]+)(?:\s+(?P<rest>.*))?$")
 
 
 def is_item(text: str) -> bool:
@@ -806,26 +810,34 @@ def flow_value(text: str, index: int) -> tuple[object, int]:
     return flow_plain(text, index)
 
 
-def still_open(text: str, depth: int = 0, quote: str = "") -> tuple[int, str]:
-    """How many brackets of a flow collection are open after a line, and the open quote."""
-    for char in text:
-        if quote:
+def still_open(text: str, depth: int = 0, quote: str = "") -> tuple[str, int, str]:
+    """A line of a flow value without its comment, its open brackets and its open quote."""
+    before = " "
+    escaped = False
+    for index, char in enumerate(text):
+        if escaped:
+            escaped = False
+        elif quote:
+            escaped = char == "\\" and quote == '"'
             quote = "" if char == quote else quote
-        elif char in "\"'":
+        elif char in "\"'" and before in " [{,:'":  # not the one of a word: [don't]
             quote = char
+        elif char == "#" and before == " ":
+            return text[:index], depth, quote
         elif char in "[{":
             depth += 1
         elif char in "]}":
             depth -= 1
-    return depth, quote
+        before = char
+    return text, depth, quote
 
 
 class YamlReader:
     """The subset of YAML that workflows and configuration files use.
 
     Block mappings and sequences, flow collections over one line or a few, quoted and plain
-    scalars, block scalars. Not anchors, tags or several documents: what it cannot read
-    comes back as text.
+    scalars, block scalars, anchors and aliases outside a flow collection, merge keys. Not
+    tags or several documents: what it cannot read comes back as text.
     """
 
     def __init__(self, text: str) -> None:
@@ -833,11 +845,17 @@ class YamlReader:
             line.rstrip() for line in text.expandtabs(2).splitlines()
         ]
         self.pos: int = 0
+        self.values: int = 0
+        # a value, and how many values it holds
+        self.anchors: dict[str, tuple[object, int]] = {}
 
     def document(self) -> object:
-        """The value of the whole document."""
+        """The value of the whole document; ValueError when it is too deep or too long."""
         head = self.peek()
-        return None if head is None else self.block(indent=head[0])
+        try:
+            return None if head is None else self.block(indent=head[0])
+        except RecursionError:
+            raise ValueError(TOO_DEEP) from None
 
     def peek(self) -> tuple[int, str] | None:
         """The indent and the text of the next line that holds something."""
@@ -863,7 +881,7 @@ class YamlReader:
         if YAML_KEY.match(head[1]):
             return self.mapping(indent=indent)
         self.pos += 1
-        return yaml_scalar(strip_comment(head[1]))
+        return self.value(rest=head[1], indent=indent - 1)
 
     def mapping(self, indent: int) -> Data:
         """The keys at this indent."""
@@ -880,7 +898,8 @@ class YamlReader:
             result[text_of(yaml_scalar(match["key"]))] = self.value(
                 rest=match["rest"], indent=indent
             )
-        return result
+        merged = result.pop("<<", None)
+        return {**merged, **result} if isinstance(merged, dict) else result
 
     def sequence(self, indent: int) -> list[object]:
         """The items at this indent."""
@@ -903,6 +922,18 @@ class YamlReader:
     def value(self, rest: str, indent: int) -> object:
         """The value after a key or a dash, which may go on over the next lines."""
         text = rest.strip()
+        self.values += 1
+        if self.values > YAML_VALUES:
+            raise ValueError(TOO_LONG)
+        if node := YAML_NODE.match(text):
+            before = self.values
+            if node["mark"] == "*":
+                value, count = self.anchors.get(node["name"], (text, 0))
+                self.values += count
+            else:
+                value = self.value(rest=node["rest"] or "", indent=indent)
+                self.anchors[node["name"]] = value, self.values - before
+            return value
         if not text or text.startswith("#"):
             head = self.peek()
             if head is not None and head[0] > indent:
@@ -912,16 +943,15 @@ class YamlReader:
             return None
         if text[0] in "|>":
             return self.block_scalar(indent=indent)
-        if text[0] in "[{":
+        if text[0] in "[{\"'":
+            text, depth, quote = still_open(text)
             parts = [text]
-            depth, quote = still_open(text)
-            while depth > 0 and self.pos < len(self.lines):
-                parts.append(strip_comment(self.lines[self.pos].strip()))
-                depth, quote = still_open(parts[-1], depth, quote)
+            while (depth > 0 or quote) and self.pos < len(self.lines):
+                line = self.lines[self.pos].strip()
+                text, depth, quote = still_open(line, depth, quote)
+                parts.append(text)
                 self.pos += 1
             return flow_value(" ".join(parts), index=0)[0]
-        if text[0] in "\"'":
-            return flow_quoted(text, index=0)[0]
         parts = [strip_comment(text)]
         while self.pos < len(self.lines):
             line = self.lines[self.pos]
@@ -958,14 +988,6 @@ class YamlReader:
         while kept and not kept[-1]:
             kept.pop()
         return "\n".join(kept)
-
-
-def parse_yaml(text: str) -> object:
-    """A YAML document, as far as YamlReader understands it; ValueError when it is too deep."""
-    try:
-        return YamlReader(text=text).document()
-    except RecursionError:
-        raise ValueError(TOO_DEEP) from None
 
 
 # ---- TOML
@@ -1775,8 +1797,11 @@ class Repo:
         if not name:
             return {}
         if name not in self._yaml:
+            reader = YamlReader(self.read(name))
             try:
-                self._yaml[name] = as_dict(parse_yaml(self.read(name)))
+                self._yaml[name] = as_dict(reader.document())
+                if reader.peek():
+                    self.unreadable[name] = f"not read after line {reader.pos}"
             except ValueError as error:
                 self.unreadable[name] = str(error)
                 self._yaml[name] = {}

@@ -50,6 +50,12 @@ HOSTILE = {
         | {"Makefile": "".join(f"t{i}:\n\techo {i}\n" for i in range(700))}
         | ci(*(f"command {i}" for i in range(1500)))
     ),
+    "aliases of aliases": {
+        ".github/workflows/ci.yml": "a0: &a0\n  - x\n"
+        + "".join(
+            f"a{i}: &a{i}\n{f'  - *a{i - 1}{chr(10)}' * 9}" for i in range(1, 40)
+        ),
+    },
     "deep YAML": {
         "lefthook.yml": f"pre-commit: {DEEP}\n",
         ".github/workflows/ci.yml": "".join(" " * i + "a:\n" for i in range(3000)),
@@ -99,7 +105,7 @@ def test_the_audit_ends_soon_and_without_a_traceback(make_repo, name):
     ],
 )
 def test_a_flow_collection_is_read_to_its_end(text, value):
-    assert audit.parse_yaml(text) == {"x": value}
+    assert audit.YamlReader(text).document() == {"x": value}
 
 
 def test_a_file_that_is_too_deep_is_named(make_repo, capsys):
@@ -107,6 +113,22 @@ def test_a_file_that_is_too_deep_is_named(make_repo, capsys):
     assert audit.main([str(root)]) == 0
     assert (
         "- `.github/workflows/ci.yml` is nested too deep to read"
+        in capsys.readouterr().out
+    )
+
+
+def test_a_file_that_grows_without_end_is_named(make_repo, capsys):
+    root = make_repo(HOSTILE["aliases of aliases"])
+    assert audit.main([str(root)]) == 0
+    assert "- `.github/workflows/ci.yml` is too long to read" in capsys.readouterr().out
+
+
+def test_a_file_read_in_part_is_named(make_repo, capsys):
+    """What comes after is not judged: silence would look like a pass."""
+    root = make_repo({".github/workflows/ci.yml": "on: push\n!odd\njobs: {}\n"})
+    assert audit.main([str(root)]) == 0
+    assert (
+        "- `.github/workflows/ci.yml` is not read after line 1"
         in capsys.readouterr().out
     )
 

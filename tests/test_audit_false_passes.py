@@ -175,3 +175,27 @@ def test_doc_04_asks_in_strict_for_a_way_and_not_for_a_word(make_repo, outcome):
     ):
         root = make_repo({"SECURITY.md": text.format(way)})
         assert outcome(root, "DOC-04", profile="strict")[0] == status, way
+
+
+TITLE = "run: echo ${{ github.event.pull_request.title }}"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("steps: &steps\n      - run: make", f"steps:\n      - {TITLE}"),
+        (
+            "env: &env\n      A: 1\n    steps:\n      - run: make",
+            f"steps:\n      - {TITLE}",
+        ),
+        (f"steps:\n      - &title\n        {TITLE}", "steps:\n      - *title"),
+        (f"steps: &steps\n      - {TITLE}", "steps: *steps"),
+    ],
+)
+def test_a_job_below_a_yaml_anchor_is_judged(make_repo, outcome, first, second):
+    """The reader once took an anchor for a text, stopped there and lost every job after it."""
+    text = f"on: pull_request\njobs:\n  one:\n    {first}\n  two:\n    {second}\n"
+    root = make_repo({".github/workflows/ci.yml": text})
+    status, detail = outcome(root, "CI-09")
+    assert status == "fail"
+    assert "ci.yml: two: a step" in detail
