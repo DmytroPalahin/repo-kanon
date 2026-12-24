@@ -39,7 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - A `.kanon.toml` of a pull request could give the log of CI a line of its own, and GitHub reads such a line as a
-  command when it starts with `::`. Every error of the audit is one line now.
+  command when it starts with `::`. It took Python 3.11 or newer, which reads the escapes of a key. Every error of
+  the audit is one line now.
 - On Windows the audit and `pin_actions.py` could start a `git.bat`, a `gh.bat` or a `gitleaks.bat` of the folder
   they ran in. A program is taken from `PATH` only, by its full path.
 - A value of `--commits-since` that starts with `-` reached `git log` as an option: `--output=…` wrote a file.
