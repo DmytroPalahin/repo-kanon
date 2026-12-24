@@ -504,7 +504,7 @@ class Rule:
     @property
     def keys(self) -> set[str]:
         """What --only calls it: its id, or its section."""
-        title: str = SECTIONS[self.prefix][1]
+        title = SECTIONS[self.prefix][1]
         return {self.section, *map(str.lower, (self.rule_id, self.prefix, title))}
 
 
@@ -629,13 +629,13 @@ def in_days(value: object, unit: str = "d") -> float:
 
 def plain_name(name: str) -> str:
     """CODE_OF_CONDUCT.md and code-of-conduct.rst have the same plain name."""
-    stem: str = re.sub(r"\.(?:md|rst|txt|adoc)$", "", name, flags=re.IGNORECASE)
+    stem = re.sub(r"\.(?:md|rst|txt|adoc)$", "", name, flags=re.IGNORECASE)
     return stem.lower().replace("-", "_")
 
 
 def weight(problem: str) -> int:
     """How many problems one text names: the parts of "no hook a, b", the 13 of "13 commit(s)"."""
-    counted: list[str] = re.findall(r"\b(\d+) \w+\(s\)", problem)
+    counted = re.findall(r"\b(\d+) \w+\(s\)", problem)
     return max([1 + problem.count(", "), *map(int, counted)])
 
 
@@ -647,7 +647,7 @@ def naming(text: str, names: list[str]) -> list[str]:
 def listing(items: list[str]) -> str:
     """A few items, and how many more."""
     shown = "; ".join(items[:MAX_LISTED])
-    rest: int = sum(map(weight, items[MAX_LISTED:]))
+    rest = sum(map(weight, items[MAX_LISTED:]))
     return f"{shown}; and {rest} more" if rest > 0 else shown
 
 
@@ -660,6 +660,8 @@ def verdict(problems: list[str], success: str = "", about: str = "") -> Outcome:
 
 
 TOO_DEEP = "nested too deep to read"
+TOO_LONG = "too long to read, with its aliases written out"
+YAML_VALUES = 200_000  # a hostile file repeats an alias in an alias, without end
 
 
 def as_dict(value: object) -> Data:
@@ -701,6 +703,8 @@ YAML_KEY = re.compile(
     r"""^(?P<key>"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s"'#\[\]{}&*!|>%@`,][^#]*?)\s*:(?:[ \t]+|$)(?P<rest>.*)$"""
 )
 
+YAML_NODE = re.compile(r"(?P<mark>[&*])(?P<name>[^\s,\[\]{}]+)(?:\s+(?P<rest>.*))?$")
+
 
 def is_item(text: str) -> bool:
     """A line that starts an item of a sequence."""
@@ -711,13 +715,13 @@ def strip_comment(text: str) -> str:
     """A plain scalar without its comment."""
     if text.startswith("#"):
         return ""
-    cut: int = text.find(" #")
+    cut = text.find(" #")
     return (text[:cut] if cut >= 0 else text).strip()
 
 
 def yaml_scalar(text: str) -> object:
     """A scalar: quoted text, true, false, null, a whole number or plain text."""
-    value: str = text.strip()
+    value = text.strip()
     if not value:
         return None
     if len(value) > 1 and value[0] == '"' and value[-1] == '"':
@@ -727,7 +731,7 @@ def yaml_scalar(text: str) -> object:
             return value[1:-1]
     if len(value) > 1 and value[0] == "'" and value[-1] == "'":
         return value[1:-1].replace("''", "'")
-    lower: str = value.lower()
+    lower = value.lower()
     if lower in {"true", "false"}:
         return lower == "true"
     if lower in {"null", "~"}:
@@ -746,7 +750,7 @@ def skip_spaces(text: str, index: int) -> int:
 
 def flow_plain(text: str, index: int) -> tuple[object, int]:
     """A plain scalar inside a flow collection."""
-    end: int = index
+    end = index
     while end < len(text) and text[end] not in ",]}":
         if text[end] == ":" and (end + 1 >= len(text) or text[end + 1] in " ,]}"):
             break
@@ -756,8 +760,8 @@ def flow_plain(text: str, index: int) -> tuple[object, int]:
 
 def flow_quoted(text: str, index: int) -> tuple[object, int]:
     """A quoted scalar inside a flow collection."""
-    quote: str = text[index]
-    end: int = index + 1
+    quote = text[index]
+    end = index + 1
     while end < len(text):
         if quote == '"' and text[end] == "\\":
             end += 2
@@ -777,7 +781,7 @@ def flow_value(text: str, index: int) -> tuple[object, int]:
     if index >= len(text):
         return None, index
     if text[index] in "[{":
-        closing: str = "]" if text[index] == "[" else "}"
+        closing = "]" if text[index] == "[" else "}"
         items: list[object] = []
         mapping: Data = {}
         index += 1
@@ -788,10 +792,10 @@ def flow_value(text: str, index: int) -> tuple[object, int]:
             if text[index] == ",":
                 index += 1
                 continue
-            start: int = index
+            start = index
             item, index = flow_value(text, index)
             index = skip_spaces(text, index)
-            pair: bool = index < len(text) and text[index] == ":"
+            pair = index < len(text) and text[index] == ":"
             value: object = None
             if pair:
                 value, index = flow_value(text, index + 1)
@@ -806,26 +810,34 @@ def flow_value(text: str, index: int) -> tuple[object, int]:
     return flow_plain(text, index)
 
 
-def still_open(text: str, depth: int = 0, quote: str = "") -> tuple[int, str]:
-    """How many brackets of a flow collection are open after a line, and the open quote."""
-    for char in text:
-        if quote:
+def still_open(text: str, depth: int = 0, quote: str = "") -> tuple[str, int, str]:
+    """A line of a flow value without its comment, its open brackets and its open quote."""
+    before = " "
+    escaped = False
+    for index, char in enumerate(text):
+        if escaped:
+            escaped = False
+        elif quote:
+            escaped = char == "\\" and quote == '"'
             quote = "" if char == quote else quote
-        elif char in "\"'":
+        elif char in "\"'" and before in " [{,:'":  # not the one of a word: [don't]
             quote = char
+        elif char == "#" and before == " ":
+            return text[:index], depth, quote
         elif char in "[{":
             depth += 1
         elif char in "]}":
             depth -= 1
-    return depth, quote
+        before = char
+    return text, depth, quote
 
 
 class YamlReader:
     """The subset of YAML that workflows and configuration files use.
 
     Block mappings and sequences, flow collections over one line or a few, quoted and plain
-    scalars, block scalars. Not anchors, tags or several documents: what it cannot read
-    comes back as text.
+    scalars, block scalars, anchors and aliases outside a flow collection, merge keys. Not
+    tags or several documents: what it cannot read comes back as text.
     """
 
     def __init__(self, text: str) -> None:
@@ -833,17 +845,23 @@ class YamlReader:
             line.rstrip() for line in text.expandtabs(2).splitlines()
         ]
         self.pos: int = 0
+        self.values: int = 0
+        # a value, and how many values it holds
+        self.anchors: dict[str, tuple[object, int]] = {}
 
     def document(self) -> object:
-        """The value of the whole document."""
+        """The value of the whole document; ValueError when it is too deep or too long."""
         head = self.peek()
-        return None if head is None else self.block(indent=head[0])
+        try:
+            return None if head is None else self.block(indent=head[0])
+        except RecursionError:
+            raise ValueError(TOO_DEEP) from None
 
     def peek(self) -> tuple[int, str] | None:
         """The indent and the text of the next line that holds something."""
         while self.pos < len(self.lines):
-            line: str = self.lines[self.pos]
-            stripped: str = line.strip()
+            line = self.lines[self.pos]
+            stripped = line.strip()
             if (
                 stripped
                 and not stripped.startswith("#")
@@ -863,7 +881,7 @@ class YamlReader:
         if YAML_KEY.match(head[1]):
             return self.mapping(indent=indent)
         self.pos += 1
-        return yaml_scalar(strip_comment(head[1]))
+        return self.value(rest=head[1], indent=indent - 1)
 
     def mapping(self, indent: int) -> Data:
         """The keys at this indent."""
@@ -873,14 +891,15 @@ class YamlReader:
             and head[0] == indent
             and not is_item(head[1])
         ):
-            match: Match = YAML_KEY.match(head[1])
+            match = YAML_KEY.match(head[1])
             if match is None:
                 break
             self.pos += 1
             result[text_of(yaml_scalar(match["key"]))] = self.value(
                 rest=match["rest"], indent=indent
             )
-        return result
+        merged = result.pop("<<", None)
+        return {**merged, **result} if isinstance(merged, dict) else result
 
     def sequence(self, indent: int) -> list[object]:
         """The items at this indent."""
@@ -888,9 +907,9 @@ class YamlReader:
         while (
             (head := self.peek()) is not None and head[0] == indent and is_item(head[1])
         ):
-            rest: str = head[1][1:].lstrip()
+            rest = head[1][1:].lstrip()
             if YAML_KEY.match(rest) or is_item(rest):
-                column: int = indent + len(head[1]) - len(rest)
+                column = indent + len(head[1]) - len(rest)
                 self.lines[self.pos] = (
                     " " * column + rest
                 )  # the item read as a block of its own
@@ -902,7 +921,19 @@ class YamlReader:
 
     def value(self, rest: str, indent: int) -> object:
         """The value after a key or a dash, which may go on over the next lines."""
-        text: str = rest.strip()
+        text = rest.strip()
+        self.values += 1
+        if self.values > YAML_VALUES:
+            raise ValueError(TOO_LONG)
+        if node := YAML_NODE.match(text):
+            before = self.values
+            if node["mark"] == "*":
+                value, count = self.anchors.get(node["name"], (text, 0))
+                self.values += count
+            else:
+                value = self.value(rest=node["rest"] or "", indent=indent)
+                self.anchors[node["name"]] = value, self.values - before
+            return value
         if not text or text.startswith("#"):
             head = self.peek()
             if head is not None and head[0] > indent:
@@ -912,20 +943,19 @@ class YamlReader:
             return None
         if text[0] in "|>":
             return self.block_scalar(indent=indent)
-        if text[0] in "[{":
+        if text[0] in "[{\"'":
+            text, depth, quote = still_open(text)
             parts = [text]
-            depth, quote = still_open(text)
-            while depth > 0 and self.pos < len(self.lines):
-                parts.append(strip_comment(self.lines[self.pos].strip()))
-                depth, quote = still_open(parts[-1], depth, quote)
+            while (depth > 0 or quote) and self.pos < len(self.lines):
+                line = self.lines[self.pos].strip()
+                text, depth, quote = still_open(line, depth, quote)
+                parts.append(text)
                 self.pos += 1
             return flow_value(" ".join(parts), index=0)[0]
-        if text[0] in "\"'":
-            return flow_quoted(text, index=0)[0]
         parts = [strip_comment(text)]
         while self.pos < len(self.lines):
-            line: str = self.lines[self.pos]
-            stripped: str = line.strip()
+            line = self.lines[self.pos]
+            stripped = line.strip()
             if (
                 not stripped
                 or stripped.startswith("#")
@@ -943,9 +973,9 @@ class YamlReader:
         kept: list[str] = []
         block_indent: int | None = None
         while self.pos < len(self.lines):
-            line: str = self.lines[self.pos]
+            line = self.lines[self.pos]
             if line.strip():
-                current: int = len(line) - len(line.lstrip(" "))
+                current = len(line) - len(line.lstrip(" "))
                 if current <= indent or (
                     block_indent is not None and current < block_indent
                 ):
@@ -958,14 +988,6 @@ class YamlReader:
         while kept and not kept[-1]:
             kept.pop()
         return "\n".join(kept)
-
-
-def parse_yaml(text: str) -> object:
-    """A YAML document, as far as YamlReader understands it; ValueError when it is too deep."""
-    try:
-        return YamlReader(text=text).document()
-    except RecursionError:
-        raise ValueError(TOO_DEEP) from None
 
 
 # ---- TOML
@@ -993,7 +1015,7 @@ def toml_uncomment(line: str) -> str:
 
 def toml_value(text: str) -> object:
     """A value of the TOML that pyproject.toml uses: text, a boolean, a number, a list of texts."""
-    value: str = text.strip()
+    value = text.strip()
     if value.startswith("["):
         return [
             first or second
@@ -1014,19 +1036,19 @@ def toml_fallback(text: str) -> Data:
     root: Data = {}
     table: Data = root
     lines = [toml_uncomment(line).strip() for line in text.splitlines()]
-    index: int = 0
+    index = 0
     while index < len(lines):
-        line: str = lines[index]
+        line = lines[index]
         index += 1
-        header: Match = TOML_TABLE.match(line)
+        header = TOML_TABLE.match(line)
         if line.startswith("[["):
             table = {}  # an array of tables: not needed here
         elif header:
             table = toml_path(root, header[1])
         elif match := TOML_KEY.match(line):
-            value: str = match[2]
-            rows: list[str] = [value]
-            depth: int = value.count("[") - value.count("]")
+            value = match[2]
+            rows = [value]
+            depth = value.count("[") - value.count("]")
             while value[:1] in {"[", "{"} and depth > 0 and index < len(lines):
                 rows.append(lines[index])
                 depth += rows[-1].count("[") - rows[-1].count("]")
@@ -1041,7 +1063,7 @@ def toml_path(root: Data, dotted: str) -> Data:
     """The table at a dotted path, created when missing."""
     table: Data = root
     for raw in filter(None, dotted.split(".")):
-        key: str = raw.strip().strip("\"'")
+        key = raw.strip().strip("\"'")
         child: object = table.get(key)
         if not isinstance(child, dict):
             child = {}
@@ -1114,7 +1136,7 @@ def prose_lines(text: str) -> Iterator[tuple[int, str]]:
     """(number, line) of the lines outside fenced code blocks."""
     fence = ""
     for number, line in enumerate(without_comments(text).splitlines(), start=1):
-        opening: Match = FENCE.match(line)
+        opening = FENCE.match(line)
         if fence:
             if opening and opening[1][0] == fence[0] and len(opening[1]) >= len(fence):
                 fence = ""
@@ -1131,7 +1153,7 @@ def code_texts(text: str) -> list[str]:
     fence = ""
     block: list[str] = []
     for line in text.splitlines():
-        opening: Match = FENCE.match(line)
+        opening = FENCE.match(line)
         if fence:
             if opening and opening[1][0] == fence[0] and len(opening[1]) >= len(fence):
                 found.append("\n".join(block))
@@ -1148,7 +1170,7 @@ def code_texts(text: str) -> list[str]:
 
 def setext_title(text: str) -> bool:
     """A line that a line of = or - under it turns into a heading."""
-    stripped: str = text.strip()
+    stripped = text.strip()
     return (
         bool(stripped)
         and not is_item(stripped)
@@ -1161,7 +1183,7 @@ def headings(text: str) -> list[tuple[int, int, str]]:
     found: list[tuple[int, int, str]] = []
     previous: tuple[int, str] | None = None
     for number, line in prose_lines(text):
-        atx: Match = ATX.match(line)
+        atx = ATX.match(line)
         if atx:
             found.append((number, len(atx[1]), atx[2]))
         elif (
@@ -1176,7 +1198,7 @@ def headings(text: str) -> list[tuple[int, int, str]]:
 
 def slugify(heading: str) -> str:
     """The anchor GitHub gives to a heading: lower case, letters, numbers, - and _ kept."""
-    text: str = re.sub(pattern=r"!?\[([^\]]*)\]\([^)]*\)", repl=r"\1", string=heading)
+    text = re.sub(pattern=r"!?\[([^\]]*)\]\([^)]*\)", repl=r"\1", string=heading)
     text = re.sub(pattern=r"<[^>]+>", repl="", string=text)
     text = re.sub(pattern=r"(?<!\w)_(\S(?:.*?\S)?)_(?!\w)", repl=r"\1", string=text)
     kept = [
@@ -1195,7 +1217,7 @@ def anchors(text: str) -> set[str]:
     found: set[str] = set()
     for _, _, heading in headings(text):
         base = slugify(heading)
-        candidate: str = base
+        candidate = base
         while candidate in seen:
             seen[base] += 1
             candidate = f"{base}-{seen[base]}"
@@ -1208,11 +1230,11 @@ def anchors(text: str) -> set[str]:
 def links(text: str) -> Iterator[tuple[int, str]]:
     """(line, target) of every link and image of a document, outside code."""
     for number, line in prose_lines(text):
-        visible: str = CODE_SPAN.sub("", line)
+        visible = CODE_SPAN.sub("", line)
         for pattern in (INLINE_LINK, HTML_LINK):
             for target in pattern.findall(visible):
                 yield number, target
-        reference: Match = REFERENCE.match(visible)
+        reference = REFERENCE.match(visible)
         if reference:
             yield number, reference[1]
 
@@ -1248,7 +1270,7 @@ MAKE_REFERENCE = re.compile(r"\$[({]([A-Za-z_][A-Za-z0-9_]*)[)}]")
 def expand_make(text: str, variables: dict[str, str]) -> str:
     """A line with the simple variables of the Makefile replaced by their values."""
     for _ in range(5):
-        expanded: str = MAKE_REFERENCE.sub(
+        expanded = MAKE_REFERENCE.sub(
             lambda match: variables.get(match[1], match[0]), text
         )
         if expanded == text:
@@ -1274,21 +1296,21 @@ def parse_makefile(text: str) -> Makefile:
             continue
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        default: Match = re.match(r"^\.DEFAULT_GOAL\s*:?=\s*(\S+)", line)
-        match: Match = MAKE_RULE.match(line)
-        variable: Match = MAKE_VARIABLE.match(line)
+        default = re.match(r"^\.DEFAULT_GOAL\s*:?=\s*(\S+)", line)
+        match = MAKE_RULE.match(line)
+        variable = MAKE_VARIABLE.match(line)
         current = []
         if default:
             result.default = default[1]
         elif variable and not match:
-            value: str = variable["value"].split(" #")[0].strip()
+            value = variable["value"].split(" #")[0].strip()
             if variable["op"] == "+":
                 value = f"{result.variables.get(variable['name'], '')} {value}".strip()
             if variable["op"] != "?" or variable["name"] not in result.variables:
                 result.variables[variable["name"]] = value
         elif match and not re.search(r"[:?+!]?=", match["rest"]):
-            names: list[str] = match["names"].split()
-            prerequisites: list[str] = match["rest"].split()
+            names = match["names"].split()
+            prerequisites = match["rest"].split()
             if names == [".PHONY"]:
                 result.phony.update(prerequisites)
             elif not names[0].startswith("."):
@@ -1315,7 +1337,7 @@ def make_calls(text: str) -> list[str]:
     found: list[str] = []
     for line in text.replace("$(MAKE)", "make").splitlines():
         for command in re.split(r"&&|\|\||[;|()`]", line.split(" #")[0]):
-            words: list[str] = command.strip().removeprefix("$ ").split()
+            words = command.strip().removeprefix("$ ").split()
             while words and re.fullmatch(r"[A-Z_][A-Z0-9_]*=\S*", words[0]):
                 words.pop(0)  # VERSION=1.0.0 make release-check
             if not words or words[0] not in {"make", "gmake"}:
@@ -1351,7 +1373,7 @@ def just_recipes(text: str) -> dict[str, str]:
     found: dict[str, str] = {}
     name = ""
     for line in text.splitlines():
-        header: Match = re.match(
+        header = re.match(
             r"^@?(?P<name>[A-Za-z][\w-]*)(?:\s[^:]*)?:(?!=)(?P<after>.*)$", line
         )
         if header:
@@ -1366,7 +1388,7 @@ def just_recipes(text: str) -> dict[str, str]:
 
 def nox_sessions(text: str) -> dict[str, str]:
     """The sessions of a noxfile and their code."""
-    parts: list[str] = re.split(r"^@nox\.session", text, flags=re.MULTILINE)[1:]
+    parts = re.split(r"^@nox\.session", text, flags=re.MULTILINE)[1:]
     return {
         match[1]: part
         for part in parts
@@ -1410,7 +1432,7 @@ def permissions_of(holder: Data) -> dict[str, str]:
     """The permissions a workflow or a job asks for; write-all as every scope."""
     value: object = holder.get("permissions")
     if isinstance(value, str):
-        level: str = "write" if value == "write-all" else "read"
+        level = "write" if value == "write-all" else "read"
         return dict.fromkeys(WRITE_SCOPES, level)
     return {key: text_of(item) for key, item in as_dict(value).items()}
 
@@ -1428,9 +1450,9 @@ def changelog_sections(text: str) -> list[tuple[str, str | None, str]]:
     matches: list[re.Match[str]] = list(CL_SECTION.finditer(text))
     found: list[tuple[str, str | None, str]] = []
     for index, match in enumerate(matches):
-        end: int = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        body: str = text[match.end() : end]
-        reference: Match = CL_LINK.search(body)
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+        body = text[match.end() : end]
+        reference = CL_LINK.search(body)
         found.append(
             (
                 match["version"],
@@ -1455,7 +1477,7 @@ def released_versions(text: str) -> list[str]:
 
 def release_key(version: str) -> tuple[int, ...]:
     """The numbers at the start of a version: v9.0.0.dev reads (9, 0, 0)."""
-    numbers: Match = re.match(r"v?(\d+(?:\.\d+)*)", version)
+    numbers = re.match(r"v?(\d+(?:\.\d+)*)", version)
     return tuple(int(part) for part in numbers[1].split(".")) if numbers else ()
 
 
@@ -1525,7 +1547,7 @@ class GitHub:
         """(HTTP status, JSON) of a gh command; status 0 when gh could not answer."""
         if args in self._cache:
             return self._cache[args]
-        executable: str | None = shutil.which("gh")
+        executable = shutil.which("gh")
         if executable is None:
             return 0, "gh is not installed"
         try:
@@ -1541,7 +1563,7 @@ class GitHub:
             return 0, "gh did not answer in time"
         answer: tuple[int, object]
         if result.returncode != 0:
-            status: Match = re.search(r"HTTP (\d{3})", result.stderr)
+            status = re.search(r"HTTP (\d{3})", result.stderr)
             answer = (int(status[1]) if status else 0, result.stderr.strip())
         elif not result.stdout.strip():
             answer = (NO_CONTENT, None)
@@ -1555,7 +1577,7 @@ class GitHub:
 
     def get(self, suffix: str = "") -> tuple[int, object]:
         """GET repos/OWNER/REPO/<suffix>."""
-        path: str = f"repos/{self.name}" + (f"/{suffix}" if suffix else "")
+        path = f"repos/{self.name}" + (f"/{suffix}" if suffix else "")
         return self.run("api", "--method", "GET", path)
 
 
@@ -1571,8 +1593,8 @@ def answered(path: str, status: int, data: object) -> object:
     """The data of an answer; one that GitHub refused ends the check."""
     if status == OK:
         return data
-    asked: str = path.partition("?")[0]
-    message: str = text_of(data).splitlines()[0] if text_of(data) else ""
+    asked = path.partition("?")[0]
+    message = text_of(data).splitlines()[0] if text_of(data) else ""
     raise SettledError(
         manual(
             f"GitHub answered {status or 'nothing'} to {asked}: {message}".rstrip(": ")
@@ -1629,7 +1651,7 @@ class Hook:
 
 def git_output(folder: Path, *args: str) -> str | None:
     """The output of a git command, or None when it fails."""
-    executable: str | None = shutil.which("git")
+    executable = shutil.which("git")
     if executable is None:
         return None
     result = subprocess.run(
@@ -1660,8 +1682,8 @@ def workspace_tasks(line: str) -> list[str]:
     """The scripts a line runs in every package of a monorepo: turbo run lint test gives two."""
     found: list[str] = []
     for part in re.split(r"[;|&]+", line):
-        match: Match = WORKSPACE_TASK.search(part)
-        words: list[str] = re.split(r"[ ,]+", match[1] or match[2]) if match else []
+        match = WORKSPACE_TASK.search(part)
+        words = re.split(r"[ ,]+", match[1] or match[2]) if match else []
         found += itertools.takewhile(re.compile(r"\w[\w:.-]*$").match, words)
     return found
 
@@ -1742,7 +1764,7 @@ class Repo:
         """Every folder that holds a file."""
         found: set[str] = set()
         for name in self.files:
-            parts: list[str] = name.split("/")[:-1]
+            parts = name.split("/")[:-1]
             found.update("/".join(parts[: index + 1]) for index in range(len(parts)))
         return frozenset(found)
 
@@ -1759,7 +1781,7 @@ class Repo:
         if not name:
             return ""
         if name not in self._texts:
-            path: Path = self.root / name
+            path = self.root / name
             try:
                 self._texts[name] = (
                     path.read_text(encoding="utf-8", errors="replace")
@@ -1775,8 +1797,11 @@ class Repo:
         if not name:
             return {}
         if name not in self._yaml:
+            reader = YamlReader(self.read(name))
             try:
-                self._yaml[name] = as_dict(parse_yaml(self.read(name)))
+                self._yaml[name] = as_dict(reader.document())
+                if reader.peek():
+                    self.unreadable[name] = f"not read after line {reader.pos}"
             except ValueError as error:
                 self.unreadable[name] = str(error)
                 self._yaml[name] = {}
@@ -2045,9 +2070,9 @@ class Repo:
     def make_closure(self, names: Iterable[str]) -> set[str]:
         """These targets and every target they run."""
         seen: set[str] = set()
-        stack: list[str] = list(names)
+        stack = list(names)
         while stack:
-            name: str = stack.pop()
+            name = stack.pop()
             if name in seen or name not in self.makefile.targets:
                 continue
             seen.add(name)
@@ -2064,7 +2089,7 @@ class Repo:
         def add(runner: str, call: str, tool: str, bodies: Data) -> None:
             for name, body in bodies.items():
                 words = rf"\b(?:{tool})\b[^\n;|&]*?\s{re.escape(name)}(?![\w:-])"
-                text: str = body if isinstance(body, str) else json.dumps(body)
+                text = body if isinstance(body, str) else json.dumps(body)
                 found.append(Command(runner, name, f"{call} {name}", words, text))
 
         targets: dict[str, MakeTarget] = self.makefile.targets
@@ -2074,7 +2099,7 @@ class Repo:
             "g?make",
             {k: "\n".join(v.recipe) for k, v in targets.items()},
         )
-        manager: str = said(self.package_json, "packageManager").split("@")[0]
+        manager = said(self.package_json, "packageManager").split("@")[0]
         for lock, tool in (
             ("pnpm-lock.yaml", "pnpm"),
             ("yarn.lock", "yarn"),
@@ -2089,14 +2114,12 @@ class Repo:
         add("just", "just", "just", {**just_recipes(just)})
         tasks = self.has("Taskfile.yml", "Taskfile.yaml")
         add("Taskfile", "task", "task", as_dict(self.yaml(tasks).get("tasks")))
-        tox: str = self.read(self.has("tox.ini", "tox.toml")) + (
+        tox = self.read(self.has("tox.ini", "tox.toml")) + (
             json.dumps(dig(self.pyproject, "tool", "tox") or "").strip('"')
         )
         if tox:
             found.append(Command("tox", "test", "tox", r"\btox\b", tox))
-            names: list[str] = re.findall(
-                r"^\[testenv:([\w.-]+)\]", tox, flags=re.MULTILINE
-            )
+            names = re.findall(r"^\[testenv:([\w.-]+)\]", tox, flags=re.MULTILINE)
             names += as_dict(dig(self.pyproject, "tool", "tox", "env"))
             found += [
                 Command(
@@ -2112,9 +2135,7 @@ class Repo:
             for name, body in nox_sessions(self.read(self.has("noxfile.py"))).items()
         ]
         for path in self.files:
-            script: Match = re.match(
-                r"^scripts?/([\w-]+)(?:\.(?:sh|py|[cm]?[jt]s))?$", path
-            )
+            script = re.match(r"^scripts?/([\w-]+)(?:\.(?:sh|py|[cm]?[jt]s))?$", path)
             if script and any(
                 pattern.search(script[1]) for pattern in ROLE_NAME.values()
             ):
@@ -2280,11 +2301,11 @@ class Repo:
         while waiting:
             body, held = waiting.pop(0)
             for raw in re.sub(r"\\\r?\n", " ", body).splitlines():
-                words: list[str] = re.sub(r"(?:^|\s)#.*", "", raw).split()
-                line: str = " ".join(words)[:LONGEST_LINE]
+                words = re.sub(r"(?:^|\s)#.*", "", raw).split()
+                line = " ".join(words)[:LONGEST_LINE]
                 if not line:
                     continue
-                locked: bool = held or bool(LOCKED.search(line))
+                locked = held or bool(LOCKED.search(line))
                 line = IDLE.sub("", line)
                 lines.append((line, locked))
                 if STAGED.search(line) and "lint-staged" not in seen:
@@ -2358,7 +2379,7 @@ class Repo:
     @cached_property
     def readme(self) -> str:
         """The text of the README: the one of the root first."""
-        name: str | None = next(
+        name = next(
             (
                 path
                 for path in self.files
@@ -2442,10 +2463,10 @@ class Repo:
 
     def community(self, name: str) -> tuple[str, str]:
         """(text, where) of a community file: of this repository, else lent by OWNER/.github."""
-        own: str | None = self.document(name)
+        own = self.document(name)
         if own:
             return self.read(own), own
-        path: str | None = self.lent.get(plain_name(name))
+        path = self.lent.get(plain_name(name))
         if path and self.github:
             return self.lent_text(path), f"{self.github.owner}/.github: {path}"
         return "", ""
@@ -2482,7 +2503,7 @@ class Repo:
     @cached_property
     def recent_commits(self) -> list[tuple[str, str]]:
         """(short hash, message) of the latest commits that are not merges, newest first."""
-        revision: str = f"{self.since}..HEAD" if self.since else "HEAD"
+        revision = f"{self.since}..HEAD" if self.since else "HEAD"
         output = self.out(
             "log",
             "-z",
@@ -2506,10 +2527,10 @@ class Repo:
         """
         if not self.default_ref:
             return []
-        revision: str = self.default_ref
+        revision = self.default_ref
         if self.since:
             revision = f"{self.since}..{self.default_ref}"
-        kind: str = "--merges" if merges else "--first-parent"
+        kind = "--merges" if merges else "--first-parent"
         output = self.out(
             "log", kind, f"-n{RECENT_MAIN}", f"--format={fmt}", revision, "--"
         )
@@ -2691,7 +2712,7 @@ def check_lay_04(repo: Repo) -> Outcome:
         r"^\s*root\s*=\s*true\b", text, flags=re.MULTILINE | re.IGNORECASE
     ):
         problems.append("no 'root = true'")
-    star: Match = re.search(
+    star = re.search(
         r"^\[\*\]\s*$(.*?)(?=^\[|\Z)", text, flags=re.MULTILINE | re.DOTALL
     )
     if not star or not re.search(
@@ -2743,7 +2764,7 @@ def check_lay_06(repo: Repo) -> Outcome:
     keys = [name for name in keys if name not in samples]
     if keys:
         problems.append(f"a private key in: {listing(keys)}")
-    gitleaks: str | None = shutil.which("gitleaks")
+    gitleaks = shutil.which("gitleaks")
     note = (
         "the history was not scanned: install gitleaks, then gitleaks git --no-banner"
     )
@@ -2788,7 +2809,7 @@ def check_lay_07(repo: Repo) -> Outcome:
     if not names and not repo.reads_environment:
         return skipped("the code reads no environment variable")
     example = repo.has(".env.example", ".env.sample", ".env.template")
-    examples: str = repo.read(example) + "".join(
+    examples = repo.read(example) + "".join(
         repo.read(name) for name in repo.files if name.startswith("conf/example/")
     )
     problems: list[str] = []
@@ -2913,7 +2934,7 @@ def check_lay_11(repo: Repo) -> Outcome:
         }
         for name, text in texts.items()
     }
-    every: set[str] = set().union(*named.values()) if named else set()
+    every = set().union(*named.values()) if named else set()
     if not every:
         return passed("no third-party folder is named")
     problems = [
@@ -2926,7 +2947,7 @@ def check_lay_11(repo: Repo) -> Outcome:
 
 @check("LAY-12")
 def check_lay_12(repo: Repo) -> Outcome:
-    text: str = repo.read("AGENTS.md").lower()
+    text = repo.read("AGENTS.md").lower()
     if not text:
         return failed("AGENTS.md is missing")
     problems: list[str] = []
@@ -3013,7 +3034,7 @@ def check_qa_02(repo: Repo) -> Outcome:
     targets: dict[str, MakeTarget] = repo.makefile.targets
     if not targets:
         return failed("no Makefile")
-    needed: list[str] = ["setup", "lint", "check", "clean", "update"]
+    needed = ["setup", "lint", "check", "clean", "update"]
     needed += ["test"] if repo.holds_code or repo.test_files else []
     needed += ["coverage"] if repo.holds_code else []
     needed += ["build"] if repo.builds_package else []
@@ -3067,7 +3088,7 @@ def check_qa_04(repo: Repo) -> Outcome:
     unknown: list[str] = []
     for where, snippet in sources:
         for line in snippet.splitlines():
-            command: str = line.split(" #")[0]
+            command = line.split(" #")[0]
             unknown.extend(
                 f"make {target} ({where})"
                 for target in make_calls(command)
@@ -3082,7 +3103,7 @@ def hooks_installed(repo: Repo) -> Outcome:
     if repo.precommit is None:
         needed = as_dict(repo.package_json.get("devDependencies"))
         scripts = "\n".join(item.body for item in repo.commands)
-        told: bool = any(
+        told = any(
             re.search(r"\blefthook install\b", repo.read(name))
             for name in repo.files
             if manager == "lefthook" and GUIDE.match(name)
@@ -3095,9 +3116,7 @@ def hooks_installed(repo: Repo) -> Outcome:
         ):
             return passed(f"{manager}: {', '.join(stages)}")
         return failed(f"nothing installs the hooks of {manager} (a prepare script)")
-    kinds: list[str] = texts(repo.precommit.get("default_install_hook_types")) or [
-        "pre-commit"
-    ]
+    kinds = texts(repo.precommit.get("default_install_hook_types")) or ["pre-commit"]
     used = {stage for hook in repo.hooks for stage in hook.stages}
     problems = [
         f"default_install_hook_types lacks {kind}, and a hook runs then"
@@ -3129,7 +3148,7 @@ def check_qa_05(repo: Repo) -> Outcome:
     if not config.get("minimum_pre_commit_version"):
         problems.append("no minimum_pre_commit_version")
     setup: MakeTarget | None = repo.makefile.targets.get("setup")
-    recipe: str = " ".join(setup.recipe) if setup else ""
+    recipe = " ".join(setup.recipe) if setup else ""
     if not re.search(r"(pre-commit|prek) install", recipe):
         problems.append(
             "`make setup` does not run `pre-commit install --install-hooks`"
@@ -3156,7 +3175,7 @@ def check_qa_06(repo: Repo) -> Outcome:
                 "marker, a large file and a private key"
             )
         return failed(".pre-commit-config.yaml is missing")
-    needed: list[str] = list(BASIC_HOOKS)
+    needed = list(BASIC_HOOKS)
     needed += (
         ["check-toml"] if any(name.endswith(".toml") for name in repo.files) else []
     )
@@ -3164,7 +3183,7 @@ def check_qa_06(repo: Repo) -> Outcome:
         ["check-json"] if any(name.endswith(".json") for name in repo.files) else []
     )
     ids = {hook.hook_id for hook in repo.hooks}
-    problems: list[str] = (
+    problems = (
         [f"no hook {', '.join(name for name in needed if name not in ids)}"]
         if set(needed) - ids
         else []
@@ -3226,7 +3245,7 @@ def check_qa_09(repo: Repo) -> Outcome:
         problems.append("no actionlint hook")
     if not repo.runs("zizmor", "zizmor-action"):
         problems.append("no zizmor hook")
-    note: str = (
+    note = (
         ""
         if repo.hook("shellcheck")
         else "install shellcheck so that actionlint reads the run steps"
@@ -3258,7 +3277,7 @@ def check_qa_11(repo: Repo) -> Outcome:
         ".markdownlint.yaml",
         ".markdownlint.json",
     )
-    problems: list[str] = [] if config else ["no .markdownlint-cli2.yaml"]
+    problems = [] if config else ["no .markdownlint-cli2.yaml"]
     if not repo.runs("markdownlint-cli2", "markdownlint", "markdownlint-cli2-docker"):
         problems.append("no markdownlint-cli2 hook")
     return verdict(problems)
@@ -3285,7 +3304,7 @@ THROUGH_LOCK = re.compile(
 def check_qa_12(repo: Repo) -> Outcome:
     """A formatter, a linter and a type checker run as local hooks, through the package manager."""
     problems: list[str] = []
-    typed: bool = any(name.endswith((".ts", ".tsx", ".mts")) for name in repo.files)
+    typed = any(name.endswith((".ts", ".tsx", ".mts")) for name in repo.files)
     for stack in ("python", "node"):
         if not getattr(repo, stack):
             continue
@@ -3382,10 +3401,10 @@ def check_qa_14(repo: Repo) -> Outcome:
         if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
             problems.append("Ruff does not select PGH, which refuses a blanket noqa")
     flat = [name for name in repo.files if "eslint.config" in name]
-    configs: str = repo.read("package.json") + "".join(map(repo.read, flat))
+    configs = repo.read("package.json") + "".join(map(repo.read, flat))
     # without ESLint there is nothing to set, and QA-12 asks for a linter; the flat
     # configuration of ESLint 9 warns by default, which is enough in core
-    by_default: bool = repo.profile != "strict" and bool(flat)
+    by_default = repo.profile != "strict" and bool(flat)
     if (
         repo.node
         and (flat or "eslint" in configs + hooks or repo.runs("eslint"))
@@ -3409,15 +3428,13 @@ def check_tst_01(repo: Repo) -> Outcome:
     how = "make test"
     if "test" not in repo.makefile.targets:
         command = repo.offered("test")
-        direct: Match = next(
+        direct = next(
             filter(None, (TEST_RUNNER.search(line) for line, _ in repo.checking)), None
         )
         if repo.profile != "strict" and command is None and direct:
             how = f"{direct[0]} as CI does"  # its line may hold anything
         elif repo.profile == "strict" or command is None:
-            other: str = (
-                "" if repo.profile == "strict" else ", and no other command tests"
-            )
+            other = "" if repo.profile == "strict" else ", and no other command tests"
             problems.append(f"no target test{other}")
         else:
             how = command.how
@@ -3430,7 +3447,7 @@ def check_tst_01(repo: Repo) -> Outcome:
 
 def tox_versions(text: str) -> list[str]:
     """The versions of Python in the env_list of tox: py310, py3.{14,13}, py3.{10-14}."""
-    match: Match = re.search(
+    match = re.search(
         r"^[ \t]*env_?list\s*=(.*(?:\n[ \t]+.*)*)", text, flags=re.MULTILINE
     )
     found: set[int] = set()
@@ -3530,17 +3547,15 @@ def check_tst_03(repo: Repo) -> Outcome:
         return skipped(
             "not a package: it runs on the one version of .python-version or .nvmrc"
         )
-    declared: str = (
-        said(repo.pyproject, "project", "requires-python") if repo.python else ""
-    )
+    declared = said(repo.pyproject, "project", "requires-python") if repo.python else ""
     declared = declared or said(repo.package_json, "engines", "node")
-    lowest: Match = re.search(r">=?\s*v?(\d+(?:\.\d+)?)", declared)
+    lowest = re.search(r">=?\s*v?(\d+(?:\.\d+)?)", declared)
     if not lowest:
         return skipped("the manifest declares no oldest version")
     found = matrix_versions(repo)
     if found is None:
-        by_tox: list[str] = tox_versions(repo.tox) if repo.profile != "strict" else []
-        lines: list[str] = [repo.tox, *(line for line, _ in repo.checking)]
+        by_tox = tox_versions(repo.tox) if repo.profile != "strict" else []
+        lines = [repo.tox, *(line for line, _ in repo.checking)]
         if lowest[1] in by_tox and any(map(SKIPS_PYTHON.search, lines)):
             return manual(
                 f"tox may skip Python {lowest[1]}: see that a run of CI tested it"
@@ -3674,7 +3689,7 @@ def kept(repo: Repo, problems: list[str], words: str) -> Outcome:
     """Failed with the problems, or failed when nothing keeps the rule true."""
     if problems:
         return failed(listing(problems))
-    tested: bool = any(re.search(words, repo.read(name)) for name in repo.test_files)
+    tested = any(re.search(words, repo.read(name)) for name in repo.test_files)
     if repo.audit_in_ci or tested:
         return passed(
             "kept by " + ("make audit in CI" if repo.audit_in_ci else "a test")
@@ -3692,7 +3707,7 @@ def check_tst_08(repo: Repo) -> Outcome:
 @check("TST-09")
 def check_tst_09(repo: Repo) -> Outcome:
     """The promises of the workflows hold: pins, permissions, time limits, the gate, the release."""
-    problems: list[str] = (
+    problems = (
         unpinned_actions(repo) + permission_problems(repo) + timeout_problems(repo)
     )
     problems += gate_problems(repo) if repo.ci_workflow else ["no CI workflow"]
@@ -3737,7 +3752,7 @@ def link_problem(
         return None
     path, _, anchor = target.partition("#")
     path = urllib.parse.unquote(path.split("?")[0])
-    resolved: str = source
+    resolved = source
     if path:
         base: PurePosixPath = (
             PurePosixPath() if path.startswith("/") else PurePosixPath(source).parent
@@ -3775,7 +3790,7 @@ def check_tst_12(repo: Repo) -> Outcome:
     ]
     if tools and all(KANON_MARK in repo.read(name) for name in tools):
         return passed("the tools of repo-kanon, tested there")
-    words: dict[str, str] = {
+    words = {
         "changelog": r"changelog",
         "commit messages": r"commit_msg|commit message",
     }
@@ -3801,7 +3816,7 @@ def check_doc_01(repo: Repo) -> Outcome:
     if not headings(text):
         problems.append("no title")
     # in core a block of code to copy is a start as well
-    shown: bool = repo.profile != "strict" and bool(
+    shown = repo.profile != "strict" and bool(
         re.search(r"^\s*(?:```|~~~|\.\. code|\$ )", text, flags=re.MULTILINE)
     )
     if (
@@ -3881,7 +3896,7 @@ def check_doc_04(repo: Repo) -> Outcome:
     text, where = repo.community("SECURITY.md")
     if not text:
         return repo.no_document("SECURITY.md")
-    parts: dict[str, str] = {
+    parts = {
         "the scope": r"scope",
         "the supported versions": r"supported",
         "a private way to report": r"security/advisories/new|privately|@[\w-]+\.\w+",
@@ -3966,7 +3981,7 @@ def check_doc_06(repo: Repo) -> Outcome:
             else failed(f"{name} names no version")
         )
     problems = changelog_problems(repo.read(name))
-    checked: bool = (
+    checked = (
         any("changelog" in hook.text.lower() for hook in repo.hooks)
         or "changelog" in repo.ci_commands
     )
@@ -3985,7 +4000,7 @@ def check_doc_07(repo: Repo) -> Outcome:
         return passed(
             f"{len(lent)} form(s) lent by the repository .github of the owner"
         )
-    problems: list[str] = (
+    problems = (
         [] if repo.issue_forms else ["no issue form (.github/ISSUE_TEMPLATE/*.yml)"]
     )
     config_name = repo.has(
@@ -4012,7 +4027,7 @@ def form_problems(repo: Repo) -> list[str]:
         fields: dict[str, bool] = {}
         for raw in as_list(repo.yaml(name).get("body")):
             item = as_dict(raw)
-            label: str = said(item, "attributes", "label").strip().lower()
+            label = said(item, "attributes", "label").strip().lower()
             fields[label] = dig(item, "validations", "required") is True
         missing = [
             label
@@ -4089,9 +4104,7 @@ def check_doc_11(repo: Repo) -> Outcome:
 
 @check("DOC-12")
 def check_doc_12(repo: Repo) -> Outcome:
-    problems: list[str] = (
-        [] if repo.has(".lychee.toml", "lychee.toml") else ["no .lychee.toml"]
-    )
+    problems = [] if repo.has(".lychee.toml", "lychee.toml") else ["no .lychee.toml"]
     if "links" not in repo.makefile.targets:
         problems.append("no target links")
     workflows = [
@@ -4158,8 +4171,8 @@ def pictures(text: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for match in IMAGE.finditer(text):
         if match["attrs"] is not None:
-            source: Match = re.search(r"\bsrc=[\"']([^\"']+)", match["attrs"])
-            alt: Match = re.search(r"\balt=[\"']([^\"']*)", match["attrs"])
+            source = re.search(r"\bsrc=[\"']([^\"']+)", match["attrs"])
+            alt = re.search(r"\balt=[\"']([^\"']*)", match["attrs"])
             found.append((alt[1] if alt else "", source[1] if source else ""))
         else:
             found.append((match["alt"], match["src"]))
@@ -4172,7 +4185,7 @@ def check_doc_15(repo: Repo) -> Outcome:
     if not text:
         return failed("README.md is missing")
     sections = [line for line, level, _ in headings(text) if level > 1]
-    top: str = "\n".join(text.splitlines()[: sections[0] - 1]) if sections else text
+    top = "\n".join(text.splitlines()[: sections[0] - 1]) if sections else text
     top = without_comments(top)
     problems: list[str] = []
     images = pictures(top)
@@ -4331,7 +4344,7 @@ def check_flow_03(repo: Repo) -> Outcome:
 def commit_error(message: str) -> str | None:
     """Why a commit message does not follow the convention, or None."""
     lines = [line for line in message.splitlines() if not line.startswith("#")]
-    header: str = lines[0].strip() if lines else ""
+    header = lines[0].strip() if lines else ""
     if not header:
         return "empty"
     if GENERATED_COMMIT.match(header):
@@ -4366,11 +4379,11 @@ def check_flow_04(repo: Repo) -> Outcome:
 
 def emoji_error(message: str) -> str | None:
     """Why the emoji of a subject does not match its type, or None."""
-    header: str = message.splitlines()[0].strip() if message.strip() else ""
-    match: Match = COMMIT_HEADER.match(header)
+    header = message.splitlines()[0].strip() if message.strip() else ""
+    match = COMMIT_HEADER.match(header)
     if not match or GENERATED_COMMIT.match(header):
         return None
-    prefix: str = (
+    prefix = (
         header[: match.start("type")]
         .replace(VARIATION, "")
         .replace(BREAKING, "")
@@ -4378,7 +4391,7 @@ def emoji_error(message: str) -> str | None:
     )
     if prefix.startswith(":"):
         return None
-    expected: str = (
+    expected = (
         EMOJI["release"]
         if match["type"] == "chore" and match["scope"] == "release"
         else EMOJI[match["type"]]
@@ -4419,7 +4432,7 @@ def signed_locally(repo: Repo) -> list[str]:
     unsigned: list[str] = []
     for commit in repo.main_log("%H"):
         raw = repo.out("cat-file", "commit", commit)
-        header: str = raw.split("\n\n", 1)[0]
+        header = raw.split("\n\n", 1)[0]
         if "\ngpgsig" not in header:
             unsigned.append(commit[:7])
     return unsigned
@@ -4430,34 +4443,30 @@ def check_flow_07(repo: Repo) -> Outcome:
     if not repo.default_ref:
         return skipped("no commit yet")
     unsigned: list[str] | None = signed_on_github(repo) if repo.github else None
-    source: str = (
+    source = (
         "are verified by GitHub"
         if unsigned is not None
         else "carry a signature (verified with --github)"
     )
     unsigned = signed_locally(repo) if unsigned is None else unsigned
-    problems: list[str] = (
-        [f"commits that are not signed: {listing(unsigned)}"] if unsigned else []
-    )
+    problems = [f"commits that are not signed: {listing(unsigned)}"] if unsigned else []
     latest = latest_tag(repo)
     if latest and not SIGNATURE.search(repo.out("cat-file", "-p", latest)):
         problems.append(f"the tag {latest} is not signed")
     main = repo.read_json(".github/rulesets/main.json")
     if main and "required_signatures" not in rules_of(main.get("rules")):
         problems.append("main.json does not require signed commits")
-    read: int = len(repo.main_log("%H"))
-    after: str = f" after {repo.since}" if repo.since else ""
+    read = len(repo.main_log("%H"))
+    after = f" after {repo.since}" if repo.since else ""
     return verdict(problems, f"{read} commit(s) of {repo.default_ref}{after} {source}")
 
 
 @check("FLOW-08")
 def check_flow_08(repo: Repo) -> Outcome:
-    text: str = repo.pr_template.lower()
+    text = repo.pr_template.lower()
     if not text:
         return failed("no template of a pull request")
-    problems: list[str] = (
-        [] if "closes #" in text else ["the template has no 'Closes #'"]
-    )
+    problems = [] if "closes #" in text else ["the template has no 'Closes #'"]
     if "changelog" not in text:
         problems.append("the template does not ask for the changelog line")
     return verdict(
@@ -4486,7 +4495,7 @@ def check_flow_09(repo: Repo) -> Outcome:
         and repo.gh_repo.get("delete_branch_on_merge") is not True
     ):
         problems.append("merged branches are not deleted (delete_branch_on_merge)")
-    note: str = "" if repo.github else "delete_branch_on_merge not read (--github)"
+    note = "" if repo.github else "delete_branch_on_merge not read (--github)"
     return verdict(problems, note)
 
 
@@ -4512,8 +4521,8 @@ def repeated_versions(repo: Repo) -> list[str]:
 @check("FLOW-10", "makes_releases")
 def check_flow_10(repo: Repo) -> Outcome:
     """One version, in one place: the manifest of a package, else the tag."""
-    name: str = repo.changelog or "a changelog"
-    latest: str = repo.released[0] if repo.released else ""
+    name = repo.changelog or "a changelog"
+    latest = repo.released[0] if repo.released else ""
     tag = latest_tag(repo)
     problems: list[str] = []
     if latest and not SEMVER.match(latest):
@@ -4542,10 +4551,10 @@ def check_flow_10(repo: Repo) -> Outcome:
         if latest
         else ("the latest tag", tag.removeprefix("v"))
     )
-    ahead: bool = bool(DEVELOPMENT.search(repo.version)) and release_key(
+    ahead = bool(DEVELOPMENT.search(repo.version)) and release_key(
         repo.version
     ) >= release_key(expected)
-    note: str = repo.version
+    note = repo.version
     if not expected:
         note = f"{repo.version}: no changelog and no tag to compare it with"
     elif repo.version != expected and ahead:
@@ -4561,7 +4570,7 @@ def check_flow_10(repo: Repo) -> Outcome:
 @check("FLOW-11", "makes_releases")
 def check_flow_11(repo: Repo) -> Outcome:
     """make release-check exists and the release workflow runs it before it builds."""
-    problems: list[str] = (
+    problems = (
         [] if "release-check" in repo.makefile.targets else ["no target release-check"]
     )
     if repo.release_workflow and "release-check" not in repo.read(
@@ -4598,10 +4607,10 @@ def check_flow_12(repo: Repo) -> Outcome:
 
 @check("FLOW-13")
 def check_flow_13(repo: Repo) -> Outcome:
-    text: str = repo.read("AGENTS.md").lower()
+    text = repo.read("AGENTS.md").lower()
     if not text:
         return failed("AGENTS.md is missing")
-    words: dict[str, str] = {
+    words = {
         "the issue": r"\bissue",
         "the branch": r"\bbranch",
         "the pull request": r"pull request",
@@ -4765,7 +4774,7 @@ def check_ci_04(repo: Repo) -> Outcome:
 def gate_problems(repo: Repo) -> list[str]:
     """What the last job of CI lacks to gather the others."""
     jobs = jobs_of(repo.yaml(repo.ci_workflow))
-    gate: str | None = next(
+    gate = next(
         (job_id for job_id, job in jobs.items() if job_name(job_id, job) == "CI"), None
     )
     if gate is None:
@@ -4840,9 +4849,7 @@ def check_ci_08(repo: Repo) -> Outcome:
     problems: list[str] = []
     for name in repo.workflow_files:
         text = repo.read(name)
-        uses_uv: bool = "setup-uv" in text or bool(
-            re.search(r"\buv (sync|run)\b", text)
-        )
+        uses_uv = "setup-uv" in text or bool(re.search(r"\buv (sync|run)\b", text))
         if (
             "uv.lock" in repo.lock_files
             and uses_uv
@@ -4880,8 +4887,8 @@ def fork_checkouts(workflow: Data) -> list[str]:
         conditions = " ".join(
             said(holder, "if") for holder in (jobs_of(workflow)[job], step)
         )
-        fetched: str = json.dumps([step.get("run"), step.get("with")])
-        is_checkout: bool = "checkout" in said(step, "uses") or bool(
+        fetched = json.dumps([step.get("run"), step.get("with")])
+        is_checkout = "checkout" in said(step, "uses") or bool(
             re.search(
                 r"\bgh pr checkout\b|\bgit (?:fetch|pull|checkout|clone)\b", fetched
             )
@@ -4926,7 +4933,7 @@ def check_ci_10(repo: Repo) -> Outcome:
             f"{', '.join(targets)} runs on pull_request_target without the code of the pull "
             "request: read that no step runs its title, its branch or its artifacts"
         )
-    note: str = (
+    note = (
         f"read {', '.join(runs)} by hand: a workflow_run treats artifacts as data"
         if runs
         else ""
@@ -4936,7 +4943,7 @@ def check_ci_10(repo: Repo) -> Outcome:
 
 def release_problems(repo: Repo) -> list[str]:
     """What the release workflow lacks (CI-11)."""
-    name: str = repo.release_workflow or ""
+    name = repo.release_workflow or ""
     workflow = repo.yaml(name)
     on = triggers(workflow)
     problems: list[str] = []
@@ -4944,7 +4951,7 @@ def release_problems(repo: Repo) -> list[str]:
     if not tags or any(not tag.startswith("v") for tag in tags) or set(on) - {"push"}:
         problems.append(f"{name} does not run on version tags only")
     jobs = jobs_of(workflow)
-    ci_file: str = Path(repo.ci_workflow or "ci.yml").name
+    ci_file = Path(repo.ci_workflow or "ci.yml").name
     callers = {
         job_id for job_id, job in jobs.items() if said(job, "uses").endswith(ci_file)
     }
@@ -4970,7 +4977,7 @@ def release_problems(repo: Repo) -> list[str]:
     for job_id, step in steps_of(workflow):
         uses = said(step, "uses")
         options = as_dict(step.get("with"))
-        cached: bool = (
+        cached = (
             uses.startswith("actions/cache")
             or bool(re.search(r"setup-(node|python)", uses) and options.get("cache"))
             # setup-node caches by itself when package.json names its package manager
@@ -5039,7 +5046,7 @@ def check_ci_13(repo: Repo) -> Outcome:
         for number, line in enumerate(repo.read(name).splitlines(), start=1)
         if (match := USES_LINE.match(line)) and match["ref"].startswith("./")
     ]
-    called: bool = any("$/" in repo.read(name) for name in repo.workflow_files)
+    called = any("$/" in repo.read(name) for name in repo.workflow_files)
     if not local and not called:
         return skipped("no workflow calls an action of its own repository")
     return verdict(local, about="called with ./ instead of $/: ")
@@ -5051,7 +5058,7 @@ def image_references(repo: Repo) -> list[tuple[str, str]]:
     for name in repo.workflow_files:
         for job_id, job in jobs_of(repo.yaml(name)).items():
             container: object = job.get("container")
-            image: str = (
+            image = (
                 text_of(container)
                 if isinstance(container, str)
                 else said(container, "image")
@@ -5133,7 +5140,7 @@ def is_open(workflow: Data, job: Data, step: Data) -> bool:
     asked += [jobs_of(workflow).get(name) for name in texts(job.get("needs"))]
     for item in as_list(job.get("steps")):
         asked += [said(item, "run"), said(item, "with", "script")]
-    found: str = json.dumps(asked)
+    found = json.dumps(asked)
     return not (GUARD.search(found) or OWN_CODE_ONLY.search(found))
 
 
@@ -5148,9 +5155,9 @@ def agent_powers(workflow: Data, job: Data, step: Data) -> list[str]:
     secrets = re.findall(r"secrets\.(\w+)", json.dumps([workflow.get("env"), job]))
     powers += sorted({name for name in secrets if not MODEL_KEY.match(name)})
     options = as_dict(step.get("with"))
-    prompt: str = said(options, "prompt") + said(step, "run")
+    prompt = said(options, "prompt") + said(step, "run")
     settings = [f"{key}: {text_of(options[key])}" for key in options if key != "prompt"]
-    cache: str = said(job, "cache-mode") or said(workflow, "cache-mode")
+    cache = said(job, "cache-mode") or said(workflow, "cache-mode")
     for holds, power in (
         ("permissions" not in holder, "the default token"),
         (cache.startswith("write"), "a cache it can write"),
@@ -5201,7 +5208,7 @@ def unpinned_actions(repo: Repo) -> list[str]:
             continue
         locked = {ref.lower() for ref in texts(workflows.get(name))}
         for number, line in enumerate(repo.read(name).splitlines(), start=1):
-            match: Match = USES_LINE.match(line)
+            match = USES_LINE.match(line)
             if not match or match["ref"].startswith(("./", "$/", "docker://")):
                 continue
             path, _, version = match["ref"].partition("@")
@@ -5258,7 +5265,7 @@ def renovate_outcome(repo: Repo) -> Outcome | None:
     if ages:
         waits = f"{max(ages):g} of {COOLDOWN_DAYS} days"
         return failed(f"Renovate waits {waits}: set {wanted} in {name}")
-    preset: Match = RENOVATE_PRESET.search(text)
+    preset = RENOVATE_PRESET.search(text)
     if preset:
         return manual(
             f"{name} takes its rules from {preset[1]}: read that it sets {wanted}"
@@ -5321,7 +5328,7 @@ def check_sec_04(repo: Repo) -> Outcome:
     gate: Data = next(
         (job for job_id, job in jobs.items() if job_name(job_id, job) == "CI"), {}
     )
-    needs: set[str] = set(texts(gate.get("needs")))
+    needs = set(texts(gate.get("needs")))
     problems.extend(
         f"the job CI does not wait for {job_id}"
         for job_id in reviewing
@@ -5363,7 +5370,7 @@ def check_sec_06(repo: Repo) -> Outcome:
         return skipped("nothing is published to PyPI or npm")
     problems: list[str] = []
     for name, job_id, job in repo.publishes:
-        text: str = json.dumps(job)
+        text = json.dumps(job)
         if permissions_of(job).get("id-token") != "write":
             problems.append(f"{name}: {job_id} lacks id-token: write")
         if re.search(
@@ -5430,7 +5437,7 @@ def check_sec_08(repo: Repo) -> Outcome:
         return failed("no workflow runs ossf/scorecard-action")
     text = repo.read(names[0])
     on = triggers(repo.yaml(names[0]))
-    problems: list[str] = (
+    problems = (
         []
         if {"schedule", "push"} <= set(on)
         else [f"{names[0]} does not run weekly and on main"]
@@ -5769,7 +5776,7 @@ def main_ruleset_problems(repo: Repo, data: Data) -> list[str]:
     if data.get("enforcement") != "active":
         problems.append("main.json is not active")
     rules = rules_of(data.get("rules"))
-    needed: list[str] = [
+    needed = [
         "deletion",
         "non_fast_forward",
         "pull_request",
@@ -6082,7 +6089,7 @@ def check_gh_18(repo: Repo) -> Outcome:
         if not line.lstrip("\t @-").startswith("#")
     )
     missing = [what for what, key in SETTING_KEYS.items() if key not in text]
-    problems: list[str] = naming("make github-settings does not set", missing)
+    problems = naming("make github-settings does not set", missing)
     if not re.search(
         r"security settings",
         repo.read(repo.document("CONTRIBUTING.md")),
@@ -6261,7 +6268,7 @@ def with_baseline(results: list[Result], baseline: dict[str, int]) -> list[Resul
     """The results, where a failure the baseline accepts is known and no longer fails."""
     found: list[Result] = []
     for result in results:
-        accepted: int = baseline.get(result.rule.rule_id, 0)
+        accepted = baseline.get(result.rule.rule_id, 0)
         if result.status != FAIL or not accepted:
             found.append(result)
         elif problems_in(result.detail) <= accepted:
@@ -6290,16 +6297,14 @@ def new_baseline(results: list[Result], old: dict[str, int]) -> dict[str, int]:
 
 def in_baseline(text: str, baseline: dict[str, int]) -> str:
     """A .kanon.toml with these numbers in its table [baseline]; every other line stays as it is."""
-    end: str = "\r\n" if "\r\n" in text else "\n"
+    end = "\r\n" if "\r\n" in text else "\n"
     missing: dict[str, int] = dict(baseline)
     lines: list[str] = []
     inside = False
-    after: int = 0  # the line where new rows go: below the last one of the table
+    after = 0  # the line where new rows go: below the last one of the table
     for line in text.splitlines(keepends=True):
-        row: Match = BASELINE_ROW.match(line) if inside else None
-        ours: bool = bool(row) or (
-            inside and line.strip() in BASELINE_NOTE.splitlines()
-        )
+        row = BASELINE_ROW.match(line) if inside else None
+        ours = bool(row) or (inside and line.strip() in BASELINE_NOTE.splitlines())
         if line.lstrip().startswith("["):
             ours = inside = bool(BASELINE_HEAD.match(line))
         if ours and (not baseline or (row and row[2] not in baseline)):
@@ -6321,10 +6326,10 @@ def in_baseline(text: str, baseline: dict[str, int]) -> str:
 
 def write_baseline(root: Path, profile: str, baseline: dict[str, int]) -> None:
     """Write the table [baseline] of .kanon.toml, and leave every other byte of it as it is."""
-    path: Path = root / CONFIG
+    path = root / CONFIG
     if path.is_symlink():
         raise ValueError("it is a symbolic link, and is not written")
-    text: str = (
+    text = (
         path.read_bytes().decode("utf-8")
         if path.is_file()
         else f'# How repo-kanon audits this repository.\nprofile = "{profile}"\n'
@@ -6333,7 +6338,7 @@ def write_baseline(root: Path, profile: str, baseline: dict[str, int]) -> None:
     if path.is_file() and before.baseline == baseline:
         return
     # the reader for Python 3.9 takes more than TOML allows: write no file that others refuse
-    tables: int = sum(bool(BASELINE_HEAD.match(line)) for line in text.splitlines())
+    tables = sum(bool(BASELINE_HEAD.match(line)) for line in text.splitlines())
     if tables != ("baseline" in parse_toml(text)) or re.search("\"{3}|'{3}", text):
         raise ValueError(
             "it needs one plain table [baseline] and no text over several lines "
@@ -6354,7 +6359,7 @@ def run_checks(
     results: list[Result] = []
     for rule in rules:
         function: CheckFn | None = CHECKS.get(rule.rule_id)
-        reason: str | None = (left_out or {}).get(rule.rule_id.lower())
+        reason = (left_out or {}).get(rule.rule_id.lower())
         if reason is not None:
             status, detail = skipped(f"{LEFT_OUT}: {reason or 'no reason given'}")
         elif function is None:
@@ -6392,7 +6397,7 @@ def counts(results: list[Result]) -> dict[str, int]:
 
 def plain(text: str, limit: int = LONGEST_LINE) -> str:
     """Text of the repository as one line, so that it cannot start a line of its own."""
-    line: str = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text)
+    line = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text)
     return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
 
 
@@ -6425,7 +6430,7 @@ def starter_fits(repo: Repo) -> str:
         if "[bot]" not in line
     ]
     # one person may commit under two names, or from two addresses
-    alone: bool = any(len(set(column)) == 1 for column in zip(*authors))
+    alone = any(len(set(column)) == 1 for column in zip(*authors))
     return "One person commits to this project" if alone else ""
 
 
@@ -6439,7 +6444,7 @@ RULES_URL = "https://github.com/DmytroPalahin/repo-kanon/blob/v{version}/skills/
 
 def by_weight(result: Result) -> tuple[int, int]:
     """The order in which failures are worth fixing."""
-    name: str = result.rule.rule_id
+    name = result.rule.rule_id
     return (
         LEVELS.index(result.rule.level),
         EXPOSED.index(name) if name in EXPOSED else len(EXPOSED),
@@ -6448,12 +6453,12 @@ def by_weight(result: Result) -> tuple[int, int]:
 
 def explained(rule: Rule) -> list[str]:
     """Why a rule exists and how to follow it; a copy of this script in a project gives a link."""
-    skill: Path = Path(__file__).resolve().parent.parent
-    reference: Path = skill / "references" / f"{rule.section}.md"
+    skill = Path(__file__).resolve().parent.parent
+    reference = skill / "references" / f"{rule.section}.md"
     if (skill / "SKILL.md").is_file() and reference.is_file():
-        text: str = reference.read_text(encoding="utf-8")
+        text = reference.read_text(encoding="utf-8")
         _, _, block = text.partition(f"\n## {rule.rule_id} ")
-        parts: list[str] = re.findall(
+        parts = re.findall(
             r"^- \*\*((?:Why|Fix):)\*\* (.+)$",
             block.partition("\n## ")[0],
             re.MULTILINE,
@@ -6463,7 +6468,7 @@ def explained(rule: Rule) -> list[str]:
             f"{name} {' '.join(re.split(SENTENCE, words)[:2])}" for name, words in parts
         ]
     anchor = slugify(f"{rule.rule_id} · {rule.title}")
-    url: str = RULES_URL.format(version=VERSION)
+    url = RULES_URL.format(version=VERSION)
     return [f"Why, and how to fix it: {url}/{rule.section}.md#{anchor}"]
 
 
@@ -6474,11 +6479,11 @@ def first_screen(results: list[Result]) -> list[str]:
     )
     if not failures:
         return []
-    lines: list[str] = ["", "## Do first", ""]
+    lines = ["", "## Do first", ""]
     for number, result in enumerate(failures[:FIRST], start=1):
         rule: Rule = result.rule
         lines.append(f"{number}. **{rule.rule_id}** ({rule.level}) {rule.title}")
-        found: list[str] = [f"Found: {plain(result.detail, 240)}", *explained(rule)]
+        found = [f"Found: {plain(result.detail, 240)}", *explained(rule)]
         lines += [f"   - {line}" for line in found]
     rest = [
         f"{level}: {', '.join(ids)}"
@@ -6499,10 +6504,10 @@ def first_screen(results: list[Result]) -> list[str]:
 def must_line(results: list[Result]) -> list[str]:
     """How many of the must rules pass, among those the script can judge."""
     musts = [result.status for result in results if result.rule.level == "must"]
-    judged: int = sum(status in {PASS, FAIL, KNOWN} for status in musts)
+    judged = sum(status in {PASS, FAIL, KNOWN} for status in musts)
     if not judged:
         return []
-    words: list[str] = [f"**{musts.count(PASS)} of {judged} must rules pass**"]
+    words = [f"**{musts.count(PASS)} of {judged} must rules pass**"]
     if musts.count(KNOWN):
         words.append(f"{musts.count(KNOWN)} known, in the baseline")
     if musts.count(MANUAL):
@@ -6551,12 +6556,12 @@ def osps_line(repo: Repo, results: list[Result]) -> list[str]:
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read: what matters first, then every rule."""
     totals = counts(results)
-    source: str = (
+    source = (
         f"GitHub `{repo.github.name}`"
         if repo.github
         else "GitHub not read (add --github)"
     )
-    lines: list[str] = [
+    lines = [
         f"# repo-kanon audit of `{repo.root.name}`",
         *must_line(results),
         "",
@@ -6583,7 +6588,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
         lines += ["", f"Not checked: {beyond(repo.profile)} (--profile)."]
     lines += osps_line(repo, results)
     if hint:
-        starter: int = sum(rule.profile == "starter" for rule in RULES)
+        starter = sum(rule.profile == "starter" for rule in RULES)
         lines += [
             "",
             f"{hint}: `--profile starter` holds the {starter} rules to begin with.",
@@ -6725,7 +6730,7 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
 
 def repository_root(path: Path) -> Path:
     """The top of the Git repository that holds this folder, or the folder."""
-    top: str = (git_output(path, "rev-parse", "--show-toplevel") or "").strip()
+    top = (git_output(path, "rev-parse", "--show-toplevel") or "").strip()
     return Path(top) if top else path
 
 
@@ -6737,16 +6742,14 @@ def names_in(values: list[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     """Audit, print the report, and exit with 1 when a rule of a --fail-on level fails."""
     options = arguments(argv)
-    folder: Path = Path(options.path).resolve()
+    folder = Path(options.path).resolve()
     if not folder.is_dir():
         sys.stderr.write(f"error: {folder} is not a folder\n")
         return 2
     root = repository_root(folder)
     github: GitHub | None = None
     if options.github:
-        name: str | None = (
-            detect_repository(root) if options.github == "auto" else options.github
-        )
+        name = detect_repository(root) if options.github == "auto" else options.github
         if name is None:
             sys.stderr.write(
                 "warning: gh does not see a GitHub repository here; GitHub is not read\n"
@@ -6754,13 +6757,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             github = GitHub(name=name, root=root)
     try:
-        path: Path = root / CONFIG
-        text: str = path.read_text(encoding="utf-8") if path.is_file() else ""
+        path = root / CONFIG
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
         config = read_config(text)
     except (OSError, ValueError) as error:
         sys.stderr.write(f"error: {CONFIG}: {error}\n")
         return 2
-    profile: str = options.profile or config.profile or "core"
+    profile = options.profile or config.profile or "core"
     repo = Repo(
         root=root,
         profile=profile,
@@ -6770,8 +6773,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     repo.baseline = config.baseline
     only = [item.lower() for item in names_in(options.only)]
-    skip: dict[str, str] = {**config.skip, **skip_reasons(options.skip)}
-    levels: set[str] = set(names_in([options.fail_on])) - {"none"}
+    skip = {**config.skip, **skip_reasons(options.skip)}
+    levels = set(names_in([options.fail_on])) - {"none"}
     known = {key for rule in RULES for key in rule.keys}
     errors: list[str] = []
     if levels - set(LEVELS):
@@ -6805,7 +6808,7 @@ def main(argv: list[str] | None = None) -> int:
             )
     # the size of the project says something only when nobody chose a profile
     chosen = bool(options.profile or config.profile or only)
-    hint: str = "" if chosen else starter_fits(repo)
+    hint = "" if chosen else starter_fits(repo)
     results = run_checks(repo, rules, skip)
     if options.write_baseline:
         repo.baseline = new_baseline(results, config.baseline)
@@ -6816,13 +6819,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         sys.stderr.write(f"{CONFIG}: a baseline of {len(repo.baseline)} rule(s)\n")
     results = with_baseline(results, repo.baseline)
-    report: str = (
+    report = (
         json_report(repo, results)
         if options.json
         else markdown_report(repo, results, hint)
     )
     # a terminal that cannot show a character gets its number, not an error
-    encoding: str = sys.stdout.encoding or "utf-8"
+    encoding = sys.stdout.encoding or "utf-8"
     report = report.encode(encoding, "backslashreplace").decode(encoding)
     sys.stdout.write(report if report.endswith("\n") else report + "\n")
     return int(

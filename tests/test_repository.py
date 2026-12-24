@@ -463,7 +463,7 @@ def test_the_makefile_names_the_events_of_the_workflows(makefile, workflows):
         event
         for path in (ROOT / workflows).glob("*.yml")
         for event in audit.triggers(
-            audit.as_dict(audit.parse_yaml(path.read_text("utf-8")))
+            audit.as_dict(audit.YamlReader(path.read_text("utf-8")).document())
         )
     }
     assert line[1].split() == sorted(used)

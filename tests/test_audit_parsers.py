@@ -35,7 +35,7 @@ def test_yaml_reads_a_workflow_with_on_as_a_key_not_a_boolean():
                   persist-credentials: false
               - run: make test
     """)
-    assert audit.parse_yaml(text) == {
+    assert audit.YamlReader(text).document() == {
         "name": "CI",
         "on": {"push": {"branches": ["main"]}, "pull_request": None},
         "permissions": {},
@@ -79,7 +79,7 @@ def test_yaml_reads_a_workflow_with_on_as_a_key_not_a_boolean():
     ],
 )
 def test_yaml_scalars_and_flow_collections(text, expected):
-    assert audit.parse_yaml(text) == expected
+    assert audit.YamlReader(text).document() == expected
 
 
 def test_yaml_flow_collection_over_several_lines():
@@ -90,7 +90,10 @@ def test_yaml_flow_collection_over_several_lines():
         ]
         next: 1
     """)
-    assert audit.parse_yaml(text) == {"branches": ["main", "release/*"], "next": 1}
+    assert audit.YamlReader(text).document() == {
+        "branches": ["main", "release/*"],
+        "next": 1,
+    }
 
 
 def test_yaml_block_scalars_keep_their_lines_without_the_indent():
@@ -105,11 +108,77 @@ def test_yaml_block_scalars_keep_their_lines_without_the_indent():
           b
         after: x
     """)
-    assert audit.parse_yaml(text) == {
+    assert audit.YamlReader(text).document() == {
         "run": "echo one\n\n  indented\necho two",
         "folded": "a\nb",
         "after": "x",
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("a:\n  [\n    b,\n    c,  # one\n  ]\nz: 1", ["b", "c"]),
+        ("a:\n  { b: 1,\n    c: 2 }\nz: 1", {"b": 1, "c": 2}),
+        ('a:\n  "b"\nz: 1', "b"),
+        ('a: "b\n  c # d"  # e\nz: 1', "b c # d"),
+        ("a: 'it''s\n  long'\nz: 1", "it's long"),
+        ("a:\n  -Db=c\n  -Dd=e\nz: 1", "-Db=c -Dd=e"),
+        ('a: "say \\"b"\nz: 1', 'say "b'),
+        ("a: [don't, 'b # c', \"d]\"]\nz: 1", ["don't", "b # c", "d]"]),
+    ],
+)
+def test_yaml_values_that_start_or_end_on_another_line(text, value):
+    """Prettier writes a long list so: the reader once stopped there and lost the rest."""
+    assert audit.YamlReader(text).document() == {"a": value, "z": 1}
+
+
+def test_yaml_anchors_and_aliases_are_written_out():
+    """As GitHub reads them: on a value, on an item, on a whole job, and used more than once."""
+    text = dedent("""
+        env: &env  # the first use
+          A: 1
+        jobs:
+          a: &job
+            env: *env
+            steps: &steps
+              - &checkout
+                uses: actions/checkout@v5
+              - run: make test
+          b: *job
+          c:
+            steps: *steps
+          d:
+            steps:
+              - *checkout
+              - run: &command make lint
+              - run: *command  # again
+    """)
+    steps = [{"uses": "actions/checkout@v5"}, {"run": "make test"}]
+    job = {"env": {"A": 1}, "steps": steps}
+    lint = {"run": "make lint"}
+    assert audit.YamlReader(text).document() == {
+        "env": {"A": 1},
+        "jobs": {
+            "a": job,
+            "b": job,
+            "c": {"steps": steps},
+            "d": {"steps": [steps[0], lint, lint]},
+        },
+    }
+
+
+def test_yaml_merge_key_gives_way_to_the_keys_of_the_mapping():
+    text = "base: &base\n  a: 1\n  b: 1\nnext:\n  b: 2\n  <<: *base\n"
+    assert audit.YamlReader(text).document() == {
+        "base": {"a": 1, "b": 1},
+        "next": {"a": 1, "b": 2},
+    }
+
+
+@pytest.mark.parametrize("text", ["a: *nobody\n", "a: *.md\n", "a: &a\n  b: *a\n"])
+def test_yaml_alias_of_nothing_comes_back_as_text(text):
+    assert "*" in str(audit.YamlReader(text).document())
 
 
 def test_yaml_plain_scalar_goes_on_over_the_next_lines():
@@ -118,7 +187,7 @@ def test_yaml_plain_scalar_goes_on_over_the_next_lines():
           github.ref == 'refs/heads/main'
         then: done
     """)
-    assert audit.parse_yaml(text) == {
+    assert audit.YamlReader(text).document() == {
         "if": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
         "then": "done",
     }
@@ -134,7 +203,7 @@ def test_yaml_sequence_at_the_indent_of_its_key_and_nested_sequences():
             - b
           - c
     """)
-    assert audit.parse_yaml(text) == {
+    assert audit.YamlReader(text).document() == {
         "needs": ["lint", "test"],
         "matrix": [["a", "b"], "c"],
     }
@@ -142,16 +211,16 @@ def test_yaml_sequence_at_the_indent_of_its_key_and_nested_sequences():
 
 def test_yaml_skips_comments_and_document_markers():
     text = "---\n# a comment\n\na: 1 # one\n...\n"
-    assert audit.parse_yaml(text) == {"a": 1}
+    assert audit.YamlReader(text).document() == {"a": 1}
 
 
 @pytest.mark.parametrize("text", ["", "# only a comment\n", "---\n"])
 def test_yaml_empty_document_is_none(text):
-    assert audit.parse_yaml(text) is None
+    assert audit.YamlReader(text).document() is None
 
 
 def test_yaml_a_lone_scalar_document():
-    assert audit.parse_yaml("just text") == "just text"
+    assert audit.YamlReader("just text").document() == "just text"
 
 
 @pytest.mark.parametrize(
