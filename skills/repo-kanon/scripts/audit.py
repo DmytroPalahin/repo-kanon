@@ -34,6 +34,7 @@ import importlib.util
 import itertools
 import json
 import math
+import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
@@ -1548,7 +1549,7 @@ class GitHub:
         """(HTTP status, JSON) of a gh command; status 0 when gh could not answer."""
         if args in self._cache:
             return self._cache[args]
-        executable = shutil.which("gh")
+        executable = tool("gh")
         if executable is None:
             return 0, "gh is not installed"
         try:
@@ -1650,9 +1651,18 @@ class Hook:
         return f"{self.hook_id} {self.entry}"
 
 
+def tool(name: str) -> str | None:
+    """A program of PATH: never one of the current folder, where Windows looks first."""
+    ends = os.environ.get("PATHEXT", "").split(os.pathsep) if os.name == "nt" else [""]
+    for path in (Path(d, name + e) for d in os.get_exec_path() for e in ends):
+        if path.is_absolute() and shutil.which(path):
+            return str(path)
+    return None
+
+
 def git_output(folder: Path, *args: str) -> str | None:
     """The output of a git command, or None when it fails."""
-    executable = shutil.which("git")
+    executable = tool("git")
     if executable is None:
         return None
     result = subprocess.run(
@@ -2768,7 +2778,7 @@ def check_lay_06(repo: Repo) -> Outcome:
     keys = [name for name in keys if name not in samples]
     if keys:
         problems.append(f"a private key in: {listing(keys)}")
-    gitleaks = shutil.which("gitleaks")
+    gitleaks = tool("gitleaks")
     note = (
         "the history was not scanned: install gitleaks, then gitleaks git --no-banner"
     )

@@ -8,8 +8,11 @@ fails a test and does not stop the suite.
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
+import types
 
 import pytest
 
@@ -142,3 +145,40 @@ def test_a_terminal_without_a_character_gets_its_number(make_repo):
     )
     assert result.returncode == 0, result.stderr
     assert b"\\u2717 fail" in result.stdout
+
+
+def test_a_program_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
+    """PATH with an empty entry names the current folder: the git of a repository would run."""
+    planted = tmp_path / "git"
+    planted.write_text("#!/bin/sh\necho taken\n", encoding="utf-8")
+    planted.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", os.environ["PATH"]]))
+    found = audit.tool("git")
+    assert found is not None
+    assert Path(found).is_absolute()
+    assert Path(found).parent != tmp_path
+    assert audit.tool("no-such-program") is None
+    assert audit.git_output(tmp_path, "--version") != "taken\n"
+
+
+def test_on_windows_a_program_is_never_taken_from_the_current_folder(
+    tmp_path, monkeypatch
+):
+    """Windows looks in the current folder before PATH: a git.bat of a pull request would run."""
+    real = tmp_path / "bin" / "git.EXE"
+    planted = tmp_path / "repo" / "git.BAT"
+    for path in (real, planted):
+        path.parent.mkdir()
+        path.write_text("", encoding="utf-8")
+        path.chmod(0o755)
+    monkeypatch.chdir(planted.parent)
+    windows = types.SimpleNamespace(
+        name="nt",
+        pathsep=";",
+        environ={"PATHEXT": ".BAT;.EXE"},
+        get_exec_path=lambda: ["", ".", str(real.parent)],
+    )
+    monkeypatch.setattr(audit, "os", windows)
+    assert audit.tool("git") == str(real)
+    assert audit.tool("gh") is None
