@@ -176,6 +176,40 @@ def test_the_list_names_every_rule_and_counts_the_profiles(rules, site):
     ) + 1
 
 
+def test_the_content_of_a_page_comes_before_the_rod(rules, site):
+    """A reader of the screen and the Tab key meet the rule first, at every width."""
+    for rule in rules:
+        text = (site[0] / rule.path / "index.html").read_text(encoding="utf-8")
+        assert text.index("<main") < text.index('<nav class="rod"'), rule.rule_id
+        assert re.findall(r"<h[1-6]", text)[0] == "<h1", rule.rule_id
+    # the order on the screen is the order of the page: no rule of the style turns it round
+    assert "reverse" not in (site[0] / "style.css").read_text(encoding="utf-8")
+
+
+def light(colour: str) -> float:
+    """The relative luminance of a colour, as WCAG counts it."""
+    parts = [int(colour[at : at + 2], 16) / 255 for at in (1, 3, 5)]
+    red, green, blue = (
+        part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4
+        for part in parts
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def test_the_ring_of_the_keyboard_shows_on_the_rod():
+    """WCAG 1.4.11 asks 3:1 between the ring and what is behind it, in both colour schemes."""
+    style = (rule_pages.STATIC / "style.css").read_text(encoding="utf-8")
+    assert re.search(
+        r"\.rod a:focus-visible \{\s*outline-color: var\(--rod-ink\);", style
+    )
+    (ink,) = set(re.findall(r"--rod-ink: (#[0-9a-f]{6});", style))
+    rods = re.findall(r"--rod: (#[0-9a-f]{6});", style)
+    assert len(rods) == 2  # the light scheme and the dark one
+    for rod in rods:
+        lighter, darker = sorted((light(rod), light(ink)), reverse=True)
+        assert (lighter + 0.05) / (darker + 0.05) >= 3, rod
+
+
 @pytest.fixture
 def pages(rules):
     return rule_pages.Pages(rules, url=rule_pages.URL)

@@ -261,7 +261,6 @@ class Pages:
         ]
         edit = f"{SOURCE}/blob/main/skills/repo-kanon/references/{rule.section}.md?plain=1#L{rule.line}"
         body = f"""<div class="frame">
-{self.rod(rule)}
 <main id="content" class="rule">
 <h1><span class="id">{rule.rule_id}</span> {self.inline(rule.title, own=rule.rule_id)}</h1>
 <dl class="facts">
@@ -281,6 +280,7 @@ class Pages:
 {chr(10).join(near)}
 </nav>
 </main>
+{self.rod(rule)}
 </div>"""
         why = plain(dict(rule.fields)["Why"])
         return self.page(
