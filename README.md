@@ -283,7 +283,8 @@ not installed, the build attestation and Scorecard.
 
 </details>
 
-The repository follows its own rules: `make audit` runs the skill on itself in CI.
+The repository is measured by its own rules: `make audit` runs the skill on itself in CI, in the strict
+profile, and no **must** fails there.
 
 ## 🔧 The scripts on their own
 
