@@ -80,6 +80,7 @@ An agent does none of these unless the person it works for asked for it in the c
 | Path | What it holds |
 | --- | --- |
 | `skills/repo-kanon/` | the skill: `SKILL.md`, `references/`, `assets/`, `scripts/` |
+| `action.yml` | the audit as a GitHub Action, for the CI of other repositories |
 | `evals/` | the cases of `claude plugin eval` |
 | `tests/` | the tests of the scripts, of the skill's files and of the cases |
 | `tools/` | the checks of the repository: commit messages, changelog, the audit on real repositories |

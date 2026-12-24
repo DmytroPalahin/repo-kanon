@@ -1,0 +1,154 @@
+"""The script of action.yml, run as GitHub runs it: the audit as a step of a workflow."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+import audit
+
+ROOT = Path(__file__).resolve().parent.parent
+ACTION = audit.as_dict(
+    audit.YamlReader((ROOT / "action.yml").read_text(encoding="utf-8")).document()
+)
+(STEP,) = audit.dicts(audit.dig(ACTION, "runs", "steps"))
+SCRIPT = audit.said(STEP, "run")
+DEFAULTS = {
+    "AUDIT_PATH": ".",
+    "AUDIT_PROFILE": "",
+    "AUDIT_FAIL_ON": "must",
+    "AUDIT_COMMITS_SINCE": "",
+}
+
+
+@pytest.fixture
+def run_action(tmp_path):
+    """run_action(root, AUDIT_…=value): (exit code, log, summary, outputs)."""
+
+    def run(root: Path, **inputs: str) -> tuple[int, str, str, str]:
+        files = {
+            "GITHUB_OUTPUT": tmp_path / "output",
+            "GITHUB_STEP_SUMMARY": tmp_path / "summary",
+        }
+        for path in files.values():
+            path.write_text("", encoding="utf-8")
+        result = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", SCRIPT],
+            cwd=root,
+            env={
+                "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}",
+                "RUNNER_TEMP": str(tmp_path),
+                "GITHUB_ACTION_PATH": str(ROOT),
+                **{name: str(path) for name, path in files.items()},
+                **DEFAULTS,
+                **inputs,
+            },
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
+        summary, output = (
+            files[name].read_text(encoding="utf-8")
+            for name in ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT")
+        )
+        return result.returncode, result.stdout, summary, output
+
+    return run
+
+
+def test_every_input_reaches_the_script_as_a_variable():
+    """Pasted into the script, the title of a pull request could run a command."""
+    assert "${{" not in SCRIPT
+    assert set(audit.as_dict(ACTION["inputs"])) == {
+        value.removeprefix("${{ inputs.").removesuffix(" }}")
+        for value in audit.texts(list(audit.as_dict(STEP["env"]).values()))
+    }
+    assert set(DEFAULTS) == set(audit.as_dict(STEP["env"]))
+
+
+def test_the_readme_shows_a_workflow_that_keeps_the_rules(make_repo, outcome):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## 🤖 On every pull request\n")[1].split("\n## ")[0]
+    workflow = section.split("```yaml\n")[1].split("```")[0]
+    root = make_repo({".github/workflows/ci.yml": workflow})
+    for rule in ("CI-01", "CI-02", "CI-03", "CI-04", "CI-06", "CI-09", "CI-10"):
+        assert outcome(root, rule)[0] == "pass", rule
+    inputs = audit.as_dict(ACTION["inputs"])
+    rows = [line.split("`")[1] for line in section.splitlines() if line[:3] == "| `"]
+    assert sorted(rows) == sorted(inputs)
+    (_, call) = audit.dicts(
+        audit.dig(audit.YamlReader(workflow).document(), "jobs", "audit", "steps")
+    )
+    assert set(audit.as_dict(call["with"])) <= set(inputs)
+
+
+def test_a_failure_of_the_level_fails_the_step_and_leaves_the_report(
+    make_repo, run_action, tmp_path
+):
+    root = make_repo(
+        {
+            ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - run: make\n"
+        }
+    )
+    code, log, summary, output = run_action(root)
+    assert code == 1
+    assert "**CI-02** (must)" in summary
+    assert "::error title=repo-kanon::A rule" in log
+    assert output == f"report={tmp_path / 'repo-kanon.md'}\n"
+
+
+def test_the_inputs_choose_the_profile_and_the_levels(make_repo, run_action):
+    root = make_repo({"README.md": "# demo\n"})
+    code, log, summary, _ = run_action(
+        root, AUDIT_FAIL_ON="none", AUDIT_PROFILE="starter"
+    )
+    assert code == 0
+    assert "Profile **starter**" in summary
+    assert "::error" not in log
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        {"AUDIT_PATH": "--write-baseline"},
+        {"AUDIT_PATH": ". --write-baseline"},
+        {"AUDIT_PATH": "$(touch made)"},
+        {"AUDIT_PROFILE": "core --write-baseline"},
+        {"AUDIT_PROFILE": "core; touch made"},
+        {"AUDIT_FAIL_ON": "must --write-baseline"},
+        {"AUDIT_FAIL_ON": "`touch made`"},
+    ],
+)
+def test_an_input_is_neither_a_command_nor_another_option(
+    make_repo, run_action, inputs
+):
+    root = make_repo({"README.md": "# demo\n"})
+    code, log, _, _ = run_action(root, **inputs)
+    assert code == 2
+    assert "::error title=repo-kanon::The audit did not run" in log
+    assert not (root / ".kanon.toml").exists()
+    assert not (root / "made").exists()
+
+
+def test_the_report_cannot_give_commands_to_the_runner(make_repo, run_action):
+    """GitHub reads the lines of a log that start with `::`: they are switched off first."""
+    code, log, _, _ = run_action(make_repo({"README.md": "# demo\n"}))
+    assert code == 1
+    start = log.index("::stop-commands::")
+    word = log[start:].split("\n", 1)[0].removeprefix("::stop-commands::")
+    assert len(word) == 32
+    assert start < log.index("repo-kanon audit of") < log.index(f"\n::{word}::\n")
+
+
+def test_the_audit_imports_nothing_from_the_repository(make_repo, run_action):
+    root = make_repo(
+        {"json.py": "raise SystemExit('taken')\n", "README.md": "# demo\n"}
+    )
+    code, log, _, _ = run_action(root)
+    assert code == 1
+    assert "taken" not in log

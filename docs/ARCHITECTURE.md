@@ -69,6 +69,7 @@ an agent does). [CONTRIBUTING.md](../CONTRIBUTING.md#a-new-rule-or-a-change-to-o
 │   └── scripts/                audit.py, pin_actions.py
 ├── evals/                      the cases of `claude plugin eval`: a project, a prompt, graders
 ├── tests/                      the tests of the scripts, of the skill's files and of the cases
+├── action.yml                  the audit as a GitHub Action, for the CI of other repositories
 ├── tools/                      copies of assets/tools/, run by this repository on itself
 ├── docs/                       this file, the decision records, the social preview
 └── .github/                    workflows, rulesets, forms, Dependabot

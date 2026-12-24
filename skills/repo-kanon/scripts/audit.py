@@ -2055,8 +2055,11 @@ class Repo:
 
     @property
     def audit_in_ci(self) -> bool:
-        """CI runs this audit."""
-        return bool(re.search(r"kanon_audit|repo-kanon.*audit\.py", self.ci_commands))
+        """CI runs this audit, as a script or as the action."""
+        return bool(
+            re.search(r"kanon_audit|repo-kanon.*audit\.py", self.ci_commands)
+            or re.search(r"/repo-kanon@", "\n".join(self.step_texts("uses")))
+        )
 
     # Makefile and hooks
 
@@ -3692,10 +3695,10 @@ def kept(repo: Repo, problems: list[str], words: str) -> Outcome:
     tested = any(re.search(words, repo.read(name)) for name in repo.test_files)
     if repo.audit_in_ci or tested:
         return passed(
-            "kept by " + ("make audit in CI" if repo.audit_in_ci else "a test")
+            "kept by " + ("the audit in CI" if repo.audit_in_ci else "a test")
         )
     return failed(
-        "true today, but nothing keeps it: run `make audit` in the Lint job, or add the test"
+        "true today, but nothing keeps it: run the audit in CI, or add the test"
     )
 
 

@@ -1431,8 +1431,25 @@ def test_tst_11_links_to_folders_and_pages_outside_the_repository(model_with, ou
     )
     assert outcome(root, "TST-11", profile="strict") == (
         "pass",
-        "kept by make audit in CI",
+        "kept by the audit in CI",
     )
+
+
+@pytest.mark.parametrize(
+    ("step", "status"),
+    [
+        ("uses: DmytroPalahin/repo-kanon@v0.4.0", "pass"),
+        ("run: python3 tools/kanon_audit.py", "pass"),
+        ("uses: DmytroPalahin/repo-kanon-viewer@v1", "fail"),
+        ("run: echo repo-kanon", "fail"),
+    ],
+)
+def test_tst_11_the_audit_in_ci_is_the_script_or_the_action(
+    make_repo, outcome, step, status
+):
+    workflow = f"on: pull_request\njobs:\n  a:\n    steps:\n      - {step}\n"
+    root = make_repo({".github/workflows/ci.yml": workflow, "README.md": "# demo\n"})
+    assert outcome(root, "TST-11", profile="strict")[0] == status
 
 
 def test_tst_11_skips_without_markdown(make_repo, outcome):
