@@ -338,7 +338,7 @@ class Pages:
             rows = "\n".join(
                 f'<li class="{rule.level}" data-profile="{rule.profile}"><a href="{rule.path}">'
                 f'<span class="id">{rule.rule_id}</span> <span class="title">{strip_links(self.inline(rule.title, own=rule.rule_id))}</span></a>'
-                f' <span class="level">{rule.level}</span></li>'
+                f' <span class="level">{rule.level}{in_strict(rule)}</span></li>'
                 for rule in self.rules
                 if rule.section == section
             )
@@ -351,8 +351,13 @@ class Pages:
             "releases and settings. Each says why it matters, how to check it and how to fix it."
         )
         counts = {name: sum(r.level == name for r in self.rules) for name in LEVELS}
+        strict = {
+            name: sum(r.strict_level == name for r in self.rules) for name in LEVELS
+        }
         key = "\n".join(
-            f'<li class="{name}"><span><b>{name}</b>, {counts[name]} rules: {meaning}</span></li>'
+            f'<li class="{name}"><span><b>{name}</b>, {counts[name]} rules'
+            f"{'' if strict[name] == counts[name] else f', {strict[name]} in strict'}"
+            f": {meaning}</span></li>"
             for name, meaning in LEVELS.items()
         )
         options = "\n".join(
@@ -368,7 +373,7 @@ class Pages:
 </ul>
 </div>
 <form class="find" hidden>
-<label class="words">Find a rule <input type="search" name="words" autocomplete="off" placeholder="token, badge, CI-09"></label>
+<label class="words">Find a rule <input type="search" name="words" autocomplete="off" placeholder="token"></label>
 <fieldset><legend>Profile</legend>
 {options}
 </fieldset>
@@ -449,6 +454,12 @@ def plain(text: str) -> str:
     """The words of a line, without its Markdown."""
     text = re.sub(r"\[((?:[^\]`]|`[^`]*`)+)\]\([^)\s]+\)", r"\1", text)
     return re.sub(r"[`*]", "", text).split("\n")[0].strip()
+
+
+def in_strict(rule: Rule) -> str:
+    """What the list adds to the level of a rule that is stricter in the profile strict."""
+    same = rule.strict_level == rule.level
+    return "" if same else f", {rule.strict_level} in strict"
 
 
 def strip_links(text: str) -> str:

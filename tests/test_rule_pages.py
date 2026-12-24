@@ -171,9 +171,25 @@ def test_the_list_names_every_rule_and_counts_the_profiles(rules, site):
         held = audit.PROFILES[: audit.PROFILES.index(profile) + 1]
         count = sum(rule.profile in held for rule in audit.RULES)
         assert f"{profile}, {count} rules" in text
+    # a rule may be stricter in the profile strict: the key and its row say so
+    musts = sum(rule.level == "must" for rule in audit.RULES)
+    strict = sum(rule.strict_level == "must" for rule in audit.RULES)
+    assert strict > musts
+    assert f"<b>must</b>, {musts} rules, {strict} in strict:" in text
+    assert text.count('<span class="level">should, must in strict</span>') == sum(
+        (rule.level, rule.strict_level) == ("should", "must") for rule in audit.RULES
+    )
     assert (site[0] / "sitemap.xml").read_text(encoding="utf-8").count("<loc>") == len(
         rules
     ) + 1
+
+
+def test_the_example_of_the_search_finds_a_rule(rules, site):
+    """The words shown in the empty field, typed as they stand: every one of them is in a row."""
+    text = (site[0] / "index.html").read_text(encoding="utf-8")
+    (example,) = re.findall(r'placeholder="([^"]+)"', text)
+    rows = [f"{rule.rule_id} {rule_pages.plain(rule.title)}".lower() for rule in rules]
+    assert any(all(word in row for word in example.lower().split()) for row in rows)
 
 
 def test_the_content_of_a_page_comes_before_the_rod(rules, site):
