@@ -3,7 +3,10 @@
     python3 tools/rule_pages.py [--out dist/site] [--url https://dmytropalahin.github.io/repo-kanon]
 
 Everything comes from skills/repo-kanon/references/*.md, so nothing is written twice. The renderer
-knows the Markdown that the rules use and stops at anything else: a page never shows half a table.
+knows the Markdown that the rules use: paragraphs, tables, fenced code with backticks, links, code,
+bold and italic with stars. It stops at a list, a quote, a heading, a fence of tildes, an image, a
+link by reference, an address between < and >, and a link it cannot read: a page never shows half
+a table. It does not see an italic made with underscores or a bare address: they stay as written.
 No page asks another site for a file.
 """
 
@@ -54,6 +57,11 @@ RULE = re.compile(
     r"(?: · \*\*Applies:\*\* (?P<applies>.+))?\n",
     flags=re.MULTILINE,
 )
+# a page of this site says so in its head: the build replaces a folder of its own only
+MARK = '<meta name="generator" content="repo-kanon tools/rule_pages.py">'
+# Markdown that the pages do not know, left in the words between what they know
+UNKNOWN = re.compile(r"\]\(|\]\[|<https?:")
+ALIGN = {(True, True): "mid", (False, True): "end"}
 FIELD = re.compile(r"^- \*\*(?P<name>[A-Z][\w -]*):\*\* ?(?P<text>.*)$")
 RULE_ID = re.compile(r"\b[A-Z]{2,4}-\d{2}\b")
 INLINE = re.compile(
@@ -104,6 +112,8 @@ class Pages:
             if match["code"] is not None:
                 parts.append(code(match["code"]))
             elif match["label"] is not None:
+                if text[: match.start()].endswith("!"):
+                    raise ValueError(f"{own}: an image is not known here: {match[0]!r}")
                 label = self.inline(match["label"], own=own)
                 parts.append(
                     f'<a href="{html.escape(address(match["href"]))}">{label}</a>'
@@ -124,6 +134,8 @@ class Pages:
                 return name
             return f'<a href="../{name}/">{name}</a>'
 
+        if UNKNOWN.search(text):
+            raise ValueError(f"{own}: this Markdown is not known here: {text!r}")
         return RULE_ID.sub(link, html.escape(text, quote=False))
 
     def blocks(self, text: str, own: str) -> str:
@@ -145,7 +157,7 @@ class Pages:
                 while lines and lines[0].startswith("|"):
                     rows.append(lines.pop(0))
                 done.append(self.table(rows, own))
-            elif re.match(r"[-*+>#] |\d+\. ", line):
+            elif re.match(r"\s*([-*+>#] |\d+\. )|~~~", line):
                 raise ValueError(f"{own}: this Markdown is not known here: {line!r}")
             else:
                 done.append(f"<p>{self.inline(line, own=own)}</p>")
@@ -154,7 +166,10 @@ class Pages:
     def table(self, rows: list[str], own: str) -> str:
         """A table with its head."""
         cells = [
-            [cell.strip() for cell in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+            [
+                cell.strip().replace("\\|", "|")
+                for cell in re.split(r"(?<!\\)\|", row.strip().strip("|"))
+            ]
             for row in rows
         ]
         head, rule, *body = cells
@@ -162,12 +177,21 @@ class Pages:
             re.fullmatch(r":?-+:?", cell) for cell in rule
         ):
             raise ValueError(f"{own}: a table with rows of different lengths")
+        # `:-:` puts a column in the middle, `-:` at the end
+        sides = [
+            ALIGN.get((cell.startswith(":"), cell.endswith(":")), "") for cell in rule
+        ]
+        marks = [f' class="{side}"' if side else "" for side in sides]
         top = "".join(
-            f'<th scope="col">{self.inline(cell, own=own)}</th>' for cell in head
+            f'<th scope="col"{mark}>{self.inline(cell, own=own)}</th>'
+            for cell, mark in zip(head, marks)
         )
         rest = "".join(
             "<tr>"
-            + "".join(f"<td>{self.inline(cell, own=own)}</td>" for cell in row)
+            + "".join(
+                f"<td{mark}>{self.inline(cell, own=own)}</td>"
+                for cell, mark in zip(row, marks)
+            )
             + "</tr>"
             for row in body
         )
@@ -198,6 +222,7 @@ class Pages:
 <meta property="og:image" content="{self.url}/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
+{MARK}
 <link rel="icon" href="{up}icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{up}style.css">
 </head>
@@ -239,7 +264,6 @@ class Pages:
         ]
         edit = f"{SOURCE}/blob/main/skills/repo-kanon/references/{rule.section}.md?plain=1#L{rule.line}"
         body = f"""<div class="frame">
-{self.rod(rule)}
 <main id="content" class="rule">
 <h1><span class="id">{rule.rule_id}</span> {self.inline(rule.title, own=rule.rule_id)}</h1>
 <dl class="facts">
@@ -259,17 +283,27 @@ class Pages:
 {chr(10).join(near)}
 </nav>
 </main>
+{self.rod(rule)}
 </div>"""
         why = plain(dict(rule.fields)["Why"])
         return self.page(
-            f"{rule.rule_id}: {plain(rule.title)}", why[:300], rule.path, body
+            f"{rule.rule_id}: {plain(rule.title)}", short(why), rule.path, body
         )
 
     @staticmethod
     def commands(rule: Rule) -> str:
         """How a reader checks this rule alone. The settings are on GitHub, not in the files."""
         settings = rule.section == "github-settings"
-        option = " --github" if settings else ""
+        strict = rule.profile == "strict"
+        option = (" --profile strict" if strict else "") + (
+            " --github" if settings else ""
+        )
+        named = (
+            " <code>--profile strict</code> is there because the smaller profiles leave "
+            "this rule out."
+            if strict
+            else ""
+        )
         more = (
             "<code>--github</code> reads the settings with <code>gh</code>, and changes nothing."
             if settings
@@ -284,7 +318,7 @@ class Pages:
         return (
             "<p>With the script of the skill, in the folder of the repository:</p>\n"
             f"<pre><code>python3 path/to/repo-kanon/scripts/audit.py --only {rule.rule_id}{option}"
-            f"</code></pre>\n<p>{more}</p>\n"
+            f"</code></pre>\n<p>{more}{named}</p>\n"
             f"<p>Ask an agent that has the skill: <q>check {rule.rule_id} and fix it</q>. {action}</p>"
         )
 
@@ -307,7 +341,7 @@ class Pages:
             rows = "\n".join(
                 f'<li class="{rule.level}" data-profile="{rule.profile}"><a href="{rule.path}">'
                 f'<span class="id">{rule.rule_id}</span> <span class="title">{strip_links(self.inline(rule.title, own=rule.rule_id))}</span></a>'
-                f' <span class="level">{rule.level}</span></li>'
+                f' <span class="level">{rule.level}{in_strict(rule)}</span></li>'
                 for rule in self.rules
                 if rule.section == section
             )
@@ -320,8 +354,13 @@ class Pages:
             "releases and settings. Each says why it matters, how to check it and how to fix it."
         )
         counts = {name: sum(r.level == name for r in self.rules) for name in LEVELS}
+        strict = {
+            name: sum(r.strict_level == name for r in self.rules) for name in LEVELS
+        }
         key = "\n".join(
-            f'<li class="{name}"><span><b>{name}</b>, {counts[name]} rules: {meaning}</span></li>'
+            f'<li class="{name}"><span><b>{name}</b>, {counts[name]} rules'
+            f"{'' if strict[name] == counts[name] else f', {strict[name]} in strict'}"
+            f": {meaning}</span></li>"
             for name, meaning in LEVELS.items()
         )
         options = "\n".join(
@@ -337,7 +376,7 @@ class Pages:
 </ul>
 </div>
 <form class="find" hidden>
-<label class="words">Find a rule <input type="search" name="words" autocomplete="off" placeholder="token, badge, CI-09"></label>
+<label class="words">Find a rule <input type="search" name="words" autocomplete="off" placeholder="token"></label>
 <fieldset><legend>Profile</legend>
 {options}
 </fieldset>
@@ -359,9 +398,19 @@ class Pages:
         }
 
     def write(self, out: Path) -> None:
-        """Every file of the site, in an empty folder."""
-        if out.exists() and any(out.iterdir()) and not (out / "sitemap.xml").is_file():
-            raise ValueError(f"{out} holds something else than this site")
+        """Every file of the site, in an empty folder or in place of an older build."""
+        first = out / "index.html"
+        if out.exists() and any(out.iterdir()):
+            head = (
+                first.read_text(encoding="utf-8", errors="replace")
+                if first.is_file()
+                else ""
+            )
+            if MARK not in head:
+                raise ValueError(
+                    f"{out} holds something else than this site, or a build of it from "
+                    "before the pages named their generator: nothing is deleted there"
+                )
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
         for name in ("style.css", "rules.js"):
@@ -418,6 +467,19 @@ def plain(text: str) -> str:
     """The words of a line, without its Markdown."""
     text = re.sub(r"\[((?:[^\]`]|`[^`]*`)+)\]\([^)\s]+\)", r"\1", text)
     return re.sub(r"[`*]", "", text).split("\n")[0].strip()
+
+
+def short(text: str, limit: int = 300) -> str:
+    """The start of a text, cut between two words."""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def in_strict(rule: Rule) -> str:
+    """What the list adds to the level of a rule that is stricter in the profile strict."""
+    same = rule.strict_level == rule.level
+    return "" if same else f", {rule.strict_level} in strict"
 
 
 def strip_links(text: str) -> str:

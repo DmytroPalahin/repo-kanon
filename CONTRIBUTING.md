@@ -70,8 +70,9 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 1. **The catalogue**: the rule in `references/<section>.md`, with its level, its profile, **Why**,
    **Check**, **Fix** and **Source**. The **Why** is for a person who has never heard of the problem. The
    **Source** is a page you opened that says so, or the words "a choice of this project".
-   `make site` builds its page in `dist/site/`: paragraphs, tables and code are known there, and a test
-   fails on other Markdown.
+   `make site` builds its page in `dist/site/`. It knows paragraphs, tables, code in a fence of backticks,
+   links, bold and italic with stars; it stops at a list, a quote, a heading, an image or a link by
+   reference, and a test says so. An italic of underscores and a bare address stay as they are written.
 2. **The audit**: its line in `RULES_TABLE` and its check in `scripts/audit.py`. A rule the script cannot
    judge returns `manual` with what to look at; one that does not apply returns `skip` with the reason.
 3. **The templates**: whatever `assets/` needs so that a repository set up by the skill passes the rule.
@@ -209,6 +210,10 @@ needs a new event adds it to `EVENTS` in the `Makefile`, and the owner runs the 
 
 `make immutable-releases` locks the files and the tag of every future release; it is kept apart because
 it cannot be undone for the releases published meanwhile.
+
+`make pages` turns on GitHub Pages for the workflow [`site.yml`](.github/workflows/site.yml) and sets the
+address of the site as the homepage of the repository. The owner runs it once: after it, every change of
+a rule on `main` publishes the site again.
 
 ## 📦 Dependencies
 

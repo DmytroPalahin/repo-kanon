@@ -99,6 +99,17 @@ td {
   vertical-align: top;
 }
 
+/* a column that the table of a rule puts in the middle, or at the end */
+th.mid,
+td.mid {
+  text-align: center;
+}
+
+th.end,
+td.end {
+  text-align: right;
+}
+
 .skip {
   position: absolute;
   left: -100vw;
@@ -392,7 +403,14 @@ h1 {
   padding-top: 1.5rem;
 }
 
+/* the page has the content first, for a reader and for the keyboard; the rod stands beside it */
+.frame > .rule {
+  grid-area: 1 / 2;
+  min-width: 0;
+}
+
 .rod {
+  grid-area: 1 / 1;
   --rod-width: 100%;
   position: relative;
   padding: 0.9rem 0 1.2rem 0.9rem;
@@ -434,6 +452,11 @@ h1 {
 
 .rod li a:hover {
   text-decoration: underline;
+}
+
+/* on the rod the ring has the colour of its ink: the blue of a link is lost on the yellow */
+.rod a:focus-visible {
+  outline-color: var(--rod-ink);
 }
 
 /* the reading: a line that leaves the rod and meets the title */
@@ -563,7 +586,7 @@ body > .rule {
 
   .frame {
     display: flex;
-    flex-direction: column-reverse;
+    flex-direction: column;
     align-items: stretch;
   }
 

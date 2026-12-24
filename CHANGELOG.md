@@ -16,9 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A `plugin.json` at the root, in the common format of [Agent Plugins](https://agent-plugins.org) 1.0.0: Copilot, Codex
   and Cursor find the skill as a plugin.
 - [A page for each rule](https://dmytropalahin.github.io/repo-kanon/): why it matters, what is checked, how to fix
-  it and where it comes from, with a list to search in. `make site` builds them from the reference files, and a
-  change on `main` publishes them on GitHub Pages. A report says where they are, and in the summary of the GitHub
-  Action the ID of a rule leads to its page.
+  it, where it comes from and the command that checks this rule alone, with a list to search in. `make site`
+  builds them from the reference files, and a change on `main` publishes them on GitHub Pages. A report says where
+  they are, and in the summary of the GitHub Action the ID of a rule leads to its page.
 
 ### Changed
 
@@ -30,8 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The audit lost the rest of a workflow after a YAML anchor (`steps: &steps`), and after a list or a quoted text
   that starts on the line below its key. The jobs that came after were not judged, and the report did not say so.
-  It now reads anchors, aliases, merge keys and such values. In 40 public workflows with anchors, 0.3.0 missed 291
-  jobs; none is missed now.
+  It now reads anchors, aliases, a merge key that names one anchor (`<<: *name`) and such values; a list of them
+  (`<<: [*a, *b]`) is still left out. In 40 public workflows with anchors, 0.3.0 missed 291 jobs; none is missed
+  now.
 - A file that the audit read only in part is named in the report, with the line where it stopped.
 - A release of this project stops no more when a machine of macOS dies in the middle of the tests: a second machine
   runs them again, once. A test that failed is not repeated.
