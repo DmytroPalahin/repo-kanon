@@ -15,9 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   place of the copied script.
 - A `plugin.json` at the root, in the common format of [Agent Plugins](https://agent-plugins.org) 1.0.0: Copilot, Codex
   and Cursor find the skill as a plugin.
-- A page for each rule: why it matters, what is checked, how to fix it and where it comes from, with a list to
+- [A page for each rule](https://dmytropalahin.github.io/repo-kanon/): why it matters, what is checked, how to fix it and where it comes from, with a list to
   search in. `make site` builds them from the reference files, and a change on `main` publishes them on GitHub
-  Pages.
+  Pages. A report says where they are, and in the summary of the GitHub Action the ID of a rule leads to its page.
 
 ### Fixed
 
