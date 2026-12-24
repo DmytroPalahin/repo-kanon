@@ -27,6 +27,7 @@
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-how-it-works">How it works</a> ·
   <a href="#-what-it-runs-reaches-and-writes">Trust</a> ·
+  <a href="https://dmytropalahin.github.io/repo-kanon/">The rules</a> ·
   <a href="#-what-it-covers">What it covers</a> ·
   <a href="#-commands">Commands</a> ·
   <a href="#-results">Results</a> ·
@@ -190,7 +191,10 @@ A skill runs with your rights, so look before you install one, this one too:
 | [The path of a change](skills/repo-kanon/references/workflow.md) | 16 | issue → branch → pull request, Conventional Commits, SemVer, triage |
 | [Settings on GitHub](skills/repo-kanon/references/github-settings.md) | 21 | rulesets, secret scanning, private vulnerability reporting, labels |
 
-Each rule has an ID that never changes (`CI-09`) and a level: **must**, **should** or **nice**. In `core`,
+Each rule has a page: why it matters, what is checked, how to fix it and where it comes from.
+**[See all 123 rules](https://dmytropalahin.github.io/repo-kanon/)**, with a search.
+
+Each rule also has an ID that never changes (`CI-09`) and a level: **must**, **should** or **nice**. In `core`,
 19 rules are **must**: those that guard against real harm, such as a leaked secret or a missing license. A
 [guide](skills/repo-kanon/references/presentation.md) puts together how the page of a repository looks and how
 a project is kept: the `.github` folder, labels, releases, and a weekly routine of upkeep.
