@@ -203,7 +203,7 @@ def test_projects_below_a_root_without_a_manifest(make_repo, repo_of):
             }
         )
     )
-    assert (repo.python, repo.node) == (False, False)
+    assert (repo.python, repo.node) == (True, True)
     assert [
         (
             package.path,
@@ -954,7 +954,12 @@ def test_lay_05_asks_no_lock_file_of_a_member_or_of_a_project_without_dependenci
 
 
 def test_lay_05_reads_the_projects_where_the_root_has_no_manifest(make_repo, outcome):
-    files = {"backend/pyproject.toml": WORKER, "frontend/package.json": WEB}
+    files = {
+        "backend/pyproject.toml": WORKER,
+        "frontend/package.json": WEB,
+        ".python-version": "3.13\n",
+        ".nvmrc": "24\n",
+    }
     assert outcome(make_repo(files), "LAY-05") == (
         "fail",
         "backend has no lock file; frontend has no lock file",
@@ -963,7 +968,8 @@ def test_lay_05_reads_the_projects_where_the_root_has_no_manifest(make_repo, out
     status, detail = outcome(make_repo(files), "LAY-05")
     assert status == "pass"
     assert detail.startswith("lock file backend/uv.lock, frontend/package-lock.json;")
-    alone = {"notes/package.json": '{"name": "notes", "scripts": {"build": "x"}}'}
+    # a site with no dependency is no code and has nothing to lock
+    alone = {"docs/package.json": '{"name": "docs", "scripts": {"build": "x"}}'}
     assert outcome(make_repo(alone), "LAY-05")[0] == "skip"
 
 

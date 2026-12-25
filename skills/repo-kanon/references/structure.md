@@ -16,7 +16,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** starter
 - **Why:** A secret, a virtual environment or a build output that is committed once stays in the history.
-- **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). In `core` the language is enough, and `.env` when the project has such a file or a library that reads one: the rest may live in the global ignore file of each person. `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
+- **Check:** `.gitignore` exists and names the files of the operating system, of the editors, of the language, and the secrets (`.env`, keys, credentials). In `core` the language is enough, and `.env` when the project has such a file or a library that reads one: the rest may live in the global ignore file of each person. Where the root has no manifest, a project in a folder of its own may name the files of its language in a `.gitignore` of its own. `git ls-files -ci --exclude-standard` prints nothing: no tracked file matches a rule.
 - **Fix:** Start from `assets/gitignore` and keep only the project block for local additions. Untrack a file that should be ignored with `git rm --cached <path>`.
 - **Source:** [Ignoring files](https://docs.github.com/en/get-started/git-basics/ignoring-files), [templates by language](https://github.com/github/gitignore)
 
@@ -40,7 +40,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** starter
 - **Why:** A build that resolves versions when it runs gives a different result next month, and installs a compromised release the day it is published.
-- **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`). A project in a folder of its own that names a dependency, such as `frontend/` beside the API, has a lock file in that folder; the members of a workspace share the one of the root.
+- **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`). A project in a folder of its own that names a dependency, such as `frontend/` beside the API, has a lock file in that folder; the members of a workspace share the one of the root. Where the root has no manifest, the runtime is asked of each such project: the file is in its folder or at the root.
 - **Fix:** Create the lock file with the package manager and commit it. Never edit it by hand.
 - **Source:** [Pinned-Dependencies of Scorecard](https://github.com/ossf/scorecard/blob/main/docs/checks.md#pinned-dependencies)
 

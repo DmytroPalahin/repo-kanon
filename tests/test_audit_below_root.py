@@ -8,13 +8,571 @@ import time
 import pytest
 
 import audit
+import kanon_reader
 
 START = "✨ feat: start the demo"
+# what the Python project of the model is made of
+PROJECT = (
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "src/demo/__init__.py",
+    "tests/test_demo.py",
+)
+# the commands of the model that have to follow the project into its folder
+FOLLOWING = {
+    "Makefile": [
+        (
+            "PRECOMMIT := $(UV) run pre-commit",
+            "PRECOMMIT := $(UV) run --project backend pre-commit",
+        ),
+        ("\t$(UV) sync\n", "\tcd backend && $(UV) sync\n"),
+        ("\t$(UV) run pytest\n", "\tcd backend && $(UV) run pytest\n"),
+        ("\t$(UV) run pytest --cov", "\tcd backend && $(UV) run pytest --cov"),
+        ("\t$(UV) lock --upgrade", "\tcd backend && $(UV) lock --upgrade"),
+    ],
+    ".pre-commit-config.yaml": [
+        ("entry: uv run ruff format", "entry: uv run --project backend ruff format"),
+        ("entry: uv run ruff check", "entry: uv run --project backend ruff check"),
+        ("entry: uv run ty check", "entry: uv run --project backend ty check"),
+        ("entry: uv run pytest", "entry: uv run --project backend pytest backend"),
+    ],
+    ".github/dependabot.yml": [
+        (
+            "  - package-ecosystem: uv\n    directory: /\n",
+            "  - package-ecosystem: uv\n    directory: /backend\n",
+        ),
+    ],
+}
+API = '[project]\nname = "api"\nversion = "1.0.0"\n'
+JOBS = '[project]\nname = "jobs"\nversion = "1.0.0"\n'
 LOCKED = '[project]\nname = "api"\ndependencies = ["httpx"]\n'
+WEB = '{"name": "web", "private": true, "scripts": {"test": "vitest run --coverage"}}'
+NOTHING: dict[str, list[str]] = {"node": [], "python": []}
+
+
+def below(
+    model: dict[str, str], changes: dict[str, str] | None = None
+) -> dict[str, str]:
+    """The model with its Python project in backend/, and then a few files changed."""
+    files: dict[str, str] = {}
+    for name, text in model.items():
+        moved = text
+        for old, new in FOLLOWING.get(name, []):
+            assert old in moved, (name, old)
+            moved = moved.replace(old, new)
+        files[f"backend/{name}" if name in PROJECT else name] = moved
+    return {**files, **(changes or {})}
+
+
+def every_rule(repo: kanon_reader.Repo) -> dict[str, str]:
+    return {rule: check(repo)[0] for rule, check in audit.CHECKS.items()}
 
 
 def web(**keys: object) -> str:
     return json.dumps({"name": "web", "private": True, **keys})
+
+
+# --------------------------------------------------------------------------- the same project, one folder down
+
+
+@pytest.mark.parametrize("profile", ["core", "strict"])
+def test_a_project_one_folder_down_is_judged_as_at_the_root(
+    make_repo, repo_of, model, profile
+):
+    at_root = every_rule(repo_of(make_repo(model, message=START), profile=profile))
+    moved = repo_of(make_repo(below(model), message=START), profile=profile)
+    assert moved.at_root == frozenset()
+    assert moved.homes == {"node": [], "python": ["backend/"]}
+    differing = {
+        rule: (status, audit.CHECKS[rule](moved))
+        for rule, status in at_root.items()
+        if audit.CHECKS[rule](moved)[0] != status
+    }
+    assert differing == {}
+
+
+# --------------------------------------------------------------------------- where the code lives
+
+
+@pytest.mark.parametrize(
+    ("files", "at_root", "homes"),
+    [
+        ({"pyproject.toml": API}, {"python"}, {"node": [], "python": [""]}),
+        ({"setup.py": ""}, {"python"}, {"node": [], "python": [""]}),
+        ({"requirements.txt": ""}, {"python"}, {"node": [], "python": [""]}),
+        (
+            {"pyproject.toml": API, "package.json": WEB},
+            {"node", "python"},
+            {"node": [""], "python": [""]},
+        ),
+        (
+            {"backend/pyproject.toml": API, "frontend/package.json": WEB},
+            set(),
+            {"node": ["frontend/"], "python": ["backend/"]},
+        ),
+        (
+            {"services/api/pyproject.toml": API, "services/jobs/pyproject.toml": JOBS},
+            set(),
+            {"node": [], "python": ["services/api/", "services/jobs/"]},
+        ),
+        # a manifest at the root speaks for the repository
+        (
+            {"package.json": WEB, "backend/pyproject.toml": API},
+            {"node"},
+            {"node": [""], "python": []},
+        ),
+        (
+            {"requirements.txt": "", "frontend/package.json": WEB},
+            {"python"},
+            {"node": [], "python": [""]},
+        ),
+        # also the one of a stack the audit does not read
+        ({"go.mod": "module x\n", "web/package.json": WEB}, set(), NOTHING),
+        ({"Cargo.toml": "", "bindings/python/pyproject.toml": API}, set(), NOTHING),
+        ({"Api.csproj": "", "web/package.json": WEB}, set(), NOTHING),
+        ({"build.gradle.kts": "", "web/package.json": WEB}, set(), NOTHING),
+        ({"CMakeLists.txt": "", "web/package.json": WEB}, set(), NOTHING),
+        # one of them below the root says nothing of the root
+        (
+            {"server/go.mod": "module x\n", "web/package.json": WEB},
+            set(),
+            {"node": ["web/"], "python": []},
+        ),
+        (
+            {"my.gomod": "", "web/package.json": WEB},
+            set(),
+            {"node": ["web/"], "python": []},
+        ),
+        # the site of the documentation is not what the repository is written in
+        ({"docs/package.json": WEB}, set(), NOTHING),
+        ({"website/package.json": WEB}, set(), NOTHING),
+        ({"docs/site/package.json": WEB}, set(), NOTHING),
+        ({"docs/viewer/package.json": WEB}, set(), NOTHING),
+        ({"tools/website/package.json": WEB}, set(), NOTHING),
+        (
+            {"www/package.json": WEB, "backend/pyproject.toml": API},
+            set(),
+            {"node": [], "python": ["backend/"]},
+        ),
+        (
+            {"docs-tool/package.json": WEB},
+            set(),
+            {"node": ["docs-tool/"], "python": []},
+        ),
+        ({"mysite/package.json": WEB}, set(), {"node": ["mysite/"], "python": []}),
+        # the members of a workspace are no projects of their own
+        (
+            {
+                "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+                "packages/a/package.json": WEB,
+            },
+            set(),
+            NOTHING,
+        ),
+        ({"README.md": ""}, set(), NOTHING),
+    ],
+)
+def test_the_code_lives_at_the_root_or_in_the_projects_that_stand_for_it(
+    make_repo, repo_of, files, at_root, homes
+):
+    repo = repo_of(make_repo(files))
+    assert repo.at_root == at_root
+    assert repo.homes == homes
+    assert (repo.python, repo.node) == (bool(homes["python"]), bool(homes["node"]))
+    assert repo.holds_code is bool(homes["python"] or homes["node"])
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (
+            {"backend/pyproject.toml": API + '[project.scripts]\napi = "api:main"\n'},
+            True,
+        ),
+        ({"frontend/package.json": web(scripts={"start": "node ."})}, True),
+        ({"cli/package.json": web(version="1.0.0", bin={"cli": "cli.js"})}, True),
+        ({"backend/pyproject.toml": API, "frontend/package.json": WEB}, False),
+        # the root decides: what a project below it runs is not asked
+        (
+            {
+                "pyproject.toml": API,
+                "tool/package.json": web(scripts={"start": "node ."}),
+            },
+            False,
+        ),
+        ({"pyproject.toml": API + '[project.scripts]\napi = "api:main"\n'}, True),
+        ({"package.json": web(scripts={"start": "node ."})}, True),
+        ({"package.json": web(bin="cli.js")}, True),
+    ],
+)
+def test_a_project_that_stands_for_the_root_can_be_what_people_run(
+    make_repo, repo_of, files, expected
+):
+    assert repo_of(make_repo(files)).runnable is expected
+
+
+def test_the_ecosystems_of_dependabot_stay_those_of_the_root(make_repo, repo_of):
+    files = {"backend/pyproject.toml": API, "frontend/package.json": WEB}
+    assert repo_of(make_repo(files)).ecosystems == set()
+    assert repo_of(make_repo({"pyproject.toml": API})).ecosystems == {"pip"}
+    assert repo_of(make_repo({"package.json": WEB})).ecosystems == {"npm"}
+
+
+def test_the_version_is_the_one_of_the_root(make_repo, repo_of):
+    assert repo_of(make_repo({"backend/pyproject.toml": API})).version is None
+    assert repo_of(make_repo({"pyproject.toml": API})).version == "1.0.0"
+    both = {"pyproject.toml": API, "package.json": web(version="3.0.0")}
+    assert repo_of(make_repo(both)).version == "1.0.0"
+
+
+@pytest.mark.parametrize(
+    ("name", "known"),
+    [
+        ("go.mod", True),
+        ("Cargo.toml", True),
+        ("pom.xml", True),
+        ("build.gradle", True),
+        ("settings.gradle.kts", True),
+        ("Gemfile", True),
+        ("demo.gemspec", True),
+        ("Demo.sln", True),
+        ("deno.jsonc", True),
+        ("MODULE.bazel", True),
+        ("WORKSPACE", True),
+        # the manifests the audit reads, and files that are none
+        ("pyproject.toml", False),
+        ("package.json", False),
+        ("Makefile", False),
+        ("go.mod.bak", False),
+        ("Gemfile.lock", False),
+        # at the root alone
+        ("tools/go.mod", False),
+        ("crates/demo/Cargo.toml", False),
+    ],
+)
+def test_the_manifest_of_another_stack_is_known_at_the_root(name, known):
+    assert bool(kanon_reader.OTHER_STACK.match(name)) is known
+
+
+@pytest.mark.parametrize(
+    ("folder", "a_site"),
+    [
+        ("docs", True),
+        ("doc", True),
+        ("documentation", True),
+        ("website", True),
+        ("site", True),
+        ("www", True),
+        ("docs-api", False),
+        ("mysite", False),
+        ("web", False),
+        ("backend", False),
+    ],
+)
+def test_the_folder_of_a_site_is_known_by_its_whole_name(folder, a_site):
+    assert bool(kanon_reader.BESIDE_THE_CODE.match(folder)) is a_site
+
+
+# --------------------------------------------------------------------------- the rules that read the code
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"go.mod": "module x\n", "web/package.json": WEB},
+        {"docs/package.json": WEB},
+        {"README.md": ""},
+    ],
+)
+def test_no_code_is_found_beside_another_stack_or_in_a_site(make_repo, outcome, files):
+    for rule in ("LAY-08", "QA-12", "TST-01", "TST-02", "TST-07"):
+        assert outcome(make_repo(files), rule) == ("skip", "no code: no manifest")
+
+
+def test_the_rules_of_the_code_are_asked_of_a_project_below_the_root(
+    make_repo, outcome
+):
+    files = {"backend/pyproject.toml": API, "frontend/package.json": web(scripts={})}
+    root = make_repo(files)
+    assert outcome(root, "LAY-08") == ("fail", "docs/ARCHITECTURE.md is missing")
+    assert outcome(root, "TST-01") == (
+        "fail",
+        "no target test, and no other command tests; no test file (tests/)",
+    )
+    assert outcome(root, "QA-12") == (
+        "fail",
+        (
+            "no formatter hook (node); no formatter hook (python); no linter hook (node); "
+            "no linter hook (python); no type checker hook (python)"
+        ),
+    )
+    assert outcome(root, "LAY-10")[0] == "manual"
+
+
+def test_lay_02_reads_the_gitignore_of_the_root_and_of_each_project(make_repo, outcome):
+    files = {
+        ".gitignore": "*.log\n",
+        "backend/pyproject.toml": API,
+        "jobs/pyproject.toml": JOBS,
+        "frontend/package.json": WEB,
+    }
+    assert outcome(make_repo(files), "LAY-02") == (
+        "fail",
+        (
+            "backend: nothing for Python (__pycache__, .venv); "
+            "jobs: nothing for Python (__pycache__, .venv); "
+            "frontend: nothing for Node (node_modules)"
+        ),
+    )
+    files.update(
+        {"backend/.gitignore": ".venv/\n", "frontend/.gitignore": "node_modules\n"}
+    )
+    assert outcome(make_repo(files), "LAY-02") == (
+        "fail",
+        "jobs: nothing for Python (__pycache__, .venv)",
+    )
+    files[".gitignore"] = "__pycache__/\nnode_modules/\n"
+    del files["backend/.gitignore"], files["frontend/.gitignore"]
+    assert outcome(make_repo(files), "LAY-02")[0] == "pass"
+
+
+def test_lay_02_does_not_read_the_gitignore_of_a_project_beside_a_root_manifest(
+    make_repo, outcome
+):
+    files = {
+        ".gitignore": "*.log\n",
+        "pyproject.toml": API,
+        "frontend/package.json": WEB,
+        "frontend/.gitignore": "node_modules\n.venv\n",
+    }
+    assert outcome(make_repo(files), "LAY-02") == (
+        "fail",
+        "nothing for Python (__pycache__, .venv)",
+    )
+
+
+RUNTIME = "backend: no .python-version; frontend: no .nvmrc and no packageManager in package.json"
+
+
+@pytest.mark.parametrize(
+    ("more", "expected"),
+    [
+        ({}, ("fail", RUNTIME)),
+        (
+            {"backend/.python-version": "3.13\n", "frontend/.nvmrc": "24\n"},
+            ("pass", "no project names a dependency to lock"),
+        ),
+        (
+            {".python-version": "3.13\n", ".node-version": "24\n"},
+            ("pass", "no project names a dependency to lock"),
+        ),
+        (
+            {".python-version": "3.13\n", "frontend/.node-version": "24\n"},
+            ("pass", "no project names a dependency to lock"),
+        ),
+        (
+            {
+                "backend/.python-version": "3.13\n",
+                "frontend/package.json": web(packageManager="pnpm@11.2.0", scripts={}),
+            },
+            ("pass", "no project names a dependency to lock"),
+        ),
+        # the file of another project says nothing of this one
+        (
+            {"frontend/.python-version": "3.13\n", "backend/.nvmrc": "24\n"},
+            ("fail", RUNTIME),
+        ),
+    ],
+)
+def test_lay_05_asks_the_runtime_of_each_project_that_stands_for_the_root(
+    make_repo, outcome, more, expected
+):
+    files = {"backend/pyproject.toml": API, "frontend/package.json": WEB, **more}
+    assert outcome(make_repo(files), "LAY-05") == expected
+
+
+def test_lay_05_asks_no_lock_file_of_a_root_without_a_manifest(make_repo, outcome):
+    files = {
+        "backend/pyproject.toml": LOCKED,
+        "backend/.python-version": "3.13\n",
+        "backend/uv.lock": "",
+    }
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert (status, detail.split(";")[0]) == ("pass", "lock file backend/uv.lock")
+    del files["backend/uv.lock"]
+    assert outcome(make_repo(files), "LAY-05") == ("fail", "backend has no lock file")
+
+
+def test_lay_05_asks_the_runtime_of_the_root_alone_where_it_has_a_manifest(
+    make_repo, outcome
+):
+    files = {
+        "pyproject.toml": API,
+        "uv.lock": "",
+        ".python-version": "3.13\n",
+        "frontend/package.json": WEB,
+    }
+    assert outcome(make_repo(files), "LAY-05")[0] == "pass"
+
+
+def test_lay_10_finds_import_linter_in_the_manifest_of_a_project(make_repo, outcome):
+    files = {
+        "backend/pyproject.toml": API + "[tool.importlinter]\nroot_package = 'api'\n"
+    }
+    assert outcome(make_repo(files), "LAY-10") == (
+        "pass",
+        "layers checked by backend/pyproject.toml (import-linter)",
+    )
+
+
+PGH = "backend: Ruff does not select PGH, which refuses a blanket noqa"
+
+
+@pytest.mark.parametrize(
+    ("more", "expected"),
+    [
+        (
+            {"backend/pyproject.toml": API + "[tool.ruff.lint]\nselect = ['E']\n"},
+            ("fail", PGH),
+        ),
+        (
+            {
+                "backend/pyproject.toml": API
+                + "[tool.ruff.lint]\nselect = ['E', 'PGH']\n"
+            },
+            ("pass", ""),
+        ),
+        ({"backend/ruff.toml": "[lint]\nselect = ['E']\n"}, ("fail", PGH)),
+        ({"backend/ruff.toml": "[lint]\nselect = ['PGH']\n"}, ("pass", "")),
+        ({"backend/.ruff.toml": "select = ['ALL']\n"}, ("pass", "")),
+        ({"backend/.ruff.toml": "select = ['E']\n"}, ("fail", PGH)),
+        # Ruff reads the configuration nearest to the file
+        ({"ruff.toml": "[lint]\nselect = ['PGH']\n"}, ("pass", "")),
+        ({"ruff.toml": "[lint]\nselect = ['E']\n"}, ("fail", PGH)),
+        (
+            {
+                "ruff.toml": "[lint]\nselect = ['PGH']\n",
+                "backend/pyproject.toml": API + "[tool.ruff.lint]\nselect = ['E']\n",
+            },
+            ("fail", PGH),
+        ),
+        (
+            {
+                "ruff.toml": "[lint]\nselect = ['E']\n",
+                "backend/ruff.toml": "[lint]\nselect = ['PGH']\n",
+            },
+            ("pass", ""),
+        ),
+        # the configuration of another project says nothing of this one
+        (
+            {"jobs/pyproject.toml": JOBS + "[tool.ruff.lint]\nselect = ['E']\n"},
+            ("fail", "jobs: " + PGH[9:]),
+        ),
+        # without Ruff there is nothing to set
+        ({}, ("pass", "")),
+    ],
+)
+def test_qa_14_reads_the_configuration_of_ruff_of_each_project(
+    make_repo, outcome, more, expected
+):
+    files = {"backend/pyproject.toml": API, **more}
+    assert outcome(make_repo(files, message=START), "QA-14") == expected
+
+
+def test_qa_14_reads_the_configuration_of_eslint_in_the_manifest_of_a_project(
+    make_repo, outcome
+):
+    files = {"frontend/package.json": web(devDependencies={"eslint": "9.0.0"})}
+    assert outcome(make_repo(files, message=START), "QA-14", profile="strict") == (
+        "fail",
+        "ESLint does not report unused disable directives",
+    )
+    settings = {"reportUnusedDisableDirectives": True}
+    files = {
+        "frontend/package.json": web(
+            devDependencies={"eslint": "9.0.0"}, eslintConfig=settings
+        )
+    }
+    assert outcome(make_repo(files, message=START), "QA-14", profile="strict") == (
+        "pass",
+        "",
+    )
+    # beside a manifest at the root, the one of the root is read
+    files["package.json"] = web(devDependencies={"eslint": "9.0.0"})
+    assert (
+        outcome(make_repo(files, message=START), "QA-14", profile="strict")[0] == "fail"
+    )
+
+
+def test_tst_02_asks_the_branches_of_each_project_in_core(make_repo, outcome, model):
+    changes = {
+        "backend/pyproject.toml": model["pyproject.toml"].replace("branch = true", "")
+    }
+    assert outcome(make_repo(below(model, changes)), "TST-02") == (
+        "fail",
+        "backend: the coverage does not count branches (branch = true)",
+    )
+    for name, text in (
+        (".coveragerc", "[run]\nbranch = True\n"),
+        ("setup.cfg", "[coverage:run]\nbranch = true\n"),
+        ("tox.ini", "[coverage:run]\nbranch = 1\n"),
+    ):
+        own = {**changes, f"backend/{name}": text}
+        assert outcome(make_repo(below(model, own)), "TST-02")[0] == "pass"
+        # the file of the root is the one of no project
+        beside = {**changes, name: text}
+        assert outcome(make_repo(below(model, beside)), "TST-02")[0] == "fail"
+    flag = {
+        **changes,
+        "Makefile": below(model)["Makefile"].replace("--cov ", "--cov --cov-branch "),
+    }
+    assert outcome(make_repo(below(model, flag)), "TST-02")[0] == "pass"
+
+
+def test_tst_02_asks_the_branches_of_each_project_in_strict(make_repo, outcome, model):
+    assert outcome(make_repo(below(model)), "TST-02", profile="strict") == ("pass", "")
+    changes = {
+        "backend/pyproject.toml": model["pyproject.toml"].replace("branch = true", ""),
+        "jobs/pyproject.toml": JOBS,
+        "worker/pyproject.toml": JOBS.replace("jobs", "worker")
+        + "[tool.coverage.run]\nbranch = true\n",
+    }
+    assert outcome(make_repo(below(model, changes)), "TST-02", profile="strict") == (
+        "fail",
+        (
+            "backend: [tool.coverage.run] does not set branch = true; "
+            "jobs: [tool.coverage.run] does not set branch = true"
+        ),
+    )
+
+
+def test_tst_07_reads_the_settings_of_pytest_of_each_project(make_repo, outcome):
+    strict = "[tool.pytest.ini_options]\naddopts = ['--strict-config', '--strict-markers']\nfilterwarnings = ['error']\n"
+    files = {"backend/pyproject.toml": API + strict, "jobs/pyproject.toml": JOBS}
+    assert outcome(make_repo(files), "TST-07") == (
+        "fail",
+        'jobs: filterwarnings does not start with "error"; jobs: pytest is not strict (strict = true)',
+    )
+    files["jobs/pyproject.toml"] = (
+        JOBS + "[tool.pytest]\nstrict = true\nfilterwarnings = ['error']\n"
+    )
+    assert outcome(make_repo(files), "TST-07") == ("pass", "")
+    # the settings at the root are those of no project
+    files = {
+        "backend/pyproject.toml": API,
+        "pytest.ini": "[pytest]\nfilterwarnings = error\n",
+    }
+    assert outcome(make_repo(files), "TST-07")[0] == "fail"
+
+
+def test_tst_07_is_for_a_person_where_the_projects_are_of_node_alone(
+    make_repo, outcome
+):
+    assert outcome(make_repo({"frontend/package.json": WEB}), "TST-07") == (
+        "manual",
+        "make the test runner fail on a warning",
+    )
 
 
 # --------------------------------------------------------------------------- the lock files below the root
@@ -190,6 +748,38 @@ def test_sec_13_names_a_few_package_managers_and_counts_the_others(make_repo, ou
 
 
 # --------------------------------------------------------------------------- hostile input
+
+
+def test_many_projects_below_the_root_cost_little_time(make_repo, repo_of):
+    many = {f"run{number}": f"tool{number} --flag" for number in range(40)}
+    files: dict[str, str] = {
+        ".gitignore": "*.log\n",
+        ".gitattributes": "* text=auto eol=lf\n",
+        ".github/workflows/ci.yml": UV_CI % "\n      - run: npm test",
+    }
+    for number in range(150):
+        files[f"svc{number}/pyproject.toml"] = LOCKED.replace("api", f"svc{number}")
+        files[f"svc{number}/uv.lock"] = ""
+        files[f"app{number}/package.json"] = web(scripts={**many, "test": "jest"})
+        files[f"app{number}/package-lock.json"] = "{}"
+    repo = repo_of(make_repo(files, message=START))
+    start = time.perf_counter()
+    assert len(repo.homes["python"]) == len(repo.homes["node"]) == 150
+    for rule in (
+        "LAY-02",
+        "LAY-03",
+        "LAY-05",
+        "QA-12",
+        "QA-14",
+        "TST-01",
+        "TST-02",
+        "TST-07",
+        "CI-08",
+        "SEC-13",
+    ):
+        assert audit.CHECKS[rule](repo)[0] != "skip"
+    spent = time.perf_counter() - start
+    assert spent < 30, spent
 
 
 def test_many_patterns_of_gitattributes_cost_little_time(make_repo, repo_of):

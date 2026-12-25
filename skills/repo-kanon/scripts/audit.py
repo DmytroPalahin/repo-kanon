@@ -584,6 +584,13 @@ def check_lay_01(repo: Repo) -> Outcome:
 ENV_USERS = ("pyproject.toml", "requirements.txt", "package.json")
 
 
+# what the tools of a stack leave behind, for .gitignore
+IGNORED_OF = {
+    "python": ("Python", ("__pycache__", ".venv")),
+    "node": ("Node", ("node_modules",)),
+}
+
+
 def at(home: str, problem: str) -> str:
     """A problem, named with the folder of its project: backend: no .python-version."""
     return f"{home[:-1]}: {problem}" if home else problem
@@ -607,15 +614,17 @@ def check_lay_02(repo: Repo) -> Outcome:
         )
     ):
         groups["secrets"] = (".env",)
-    if repo.python:
-        groups["Python"] = ("__pycache__", ".venv")
-    if repo.node:
-        groups["Node"] = ("node_modules",)
     problems = [
         f"nothing for {what} ({', '.join(patterns)})"
         for what, patterns in groups.items()
         if not any(pattern in text for pattern in patterns)
     ]
+    for kind, (what, patterns) in IGNORED_OF.items():
+        for home in repo.homes[kind]:
+            # a project below the root may keep a .gitignore of its own
+            own = text + repo.read(f"{home}.gitignore" if home else None)
+            if not any(pattern in own for pattern in patterns):
+                problems.append(at(home, f"nothing for {what} ({', '.join(patterns)})"))
     ignored = repo.out("ls-files", "-ci", "--exclude-standard")
     if ignored.strip():
         problems.append(
@@ -712,18 +721,24 @@ def check_lay_04(repo: Repo) -> Outcome:
 
 @check("LAY-05")
 def check_lay_05(repo: Repo) -> Outcome:
-    """The runtime and a lock file at the root, and a lock file in each project of its own."""
+    """The runtime where the code lives, a lock file at the root and in each project of its own."""
     alone = [project for project in repo.projects if repo.depends(project)]
     if not repo.holds_code and not alone:
         return skipped("no manifest (pyproject.toml, package.json)")
     problems: list[str] = []
-    if repo.python and not repo.has(".python-version"):
-        problems.append("no .python-version")
-    if repo.node and not (
-        repo.has(".nvmrc", ".node-version") or repo.package_json.get("packageManager")
-    ):
-        problems.append("no .nvmrc and no packageManager in package.json")
-    if repo.holds_code and not repo.lock_files:
+    # the tools look for these files in the folder of the project, then above it
+    problems += [
+        at(home, "no .python-version")
+        for home in repo.homes["python"]
+        if not repo.has(f"{home}.python-version", ".python-version")
+    ]
+    for home in repo.homes["node"]:
+        named = repo.has(
+            f"{home}.nvmrc", f"{home}.node-version", ".nvmrc", ".node-version"
+        )
+        if not (named or repo.manifest(f"{home}package.json").get("packageManager")):
+            problems.append(at(home, "no .nvmrc and no packageManager in package.json"))
+    if repo.at_root and not repo.lock_files:
         problems.append("no lock file (uv.lock, package-lock.json, pnpm-lock.yaml)")
     locks = list(repo.lock_files)
     for project in alone:
@@ -731,6 +746,8 @@ def check_lay_05(repo: Repo) -> Outcome:
         locks += found
         if not found:
             problems.append(f"{project.path} has no lock file")
+    if not locks:
+        return verdict(problems, "no project names a dependency to lock")
     more = f" and {len(locks) - MAX_LISTED} more" if len(locks) > MAX_LISTED else ""
     return verdict(
         problems,
@@ -884,8 +901,11 @@ def check_lay_10(repo: Repo) -> Outcome:
         r"ast\.ImportFrom|importlinter|import-linter|dependency-cruiser|eslint-plugin-boundaries"
     )
     found = [name for name in repo.test_files if pattern.search(repo.read(name))]
-    if "importlinter" in repo.read("pyproject.toml"):
-        found.append("pyproject.toml (import-linter)")
+    found += [
+        f"{home}pyproject.toml (import-linter)"
+        for home in repo.homes["python"]
+        if "importlinter" in repo.read(f"{home}pyproject.toml")
+    ]
     if found:
         return passed(f"layers checked by {found[0]}")
     return manual(
@@ -1385,18 +1405,29 @@ def check_qa_14(repo: Repo) -> Outcome:
     ]
     if ignores:
         problems.append(f"blanket ignores: {listing(ignores)}")
-    ruff: Data = as_dict(dig(repo.pyproject, "tool", "ruff")) or load_toml(
-        repo.read(repo.has("ruff.toml", ".ruff.toml"))
-    )
     hooks = "\n".join(hook.text for hook in repo.hooks)
-    if repo.python and (ruff or "ruff" in hooks or repo.runs("ruff")):
-        select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
-            ruff.get("select")
+    for home in repo.homes["python"]:
+        # Ruff reads the configuration nearest to a file: of its project, else of the root
+        ruff: Data = as_dict(
+            dig(repo.manifest(f"{home}pyproject.toml"), "tool", "ruff")
+        ) or load_toml(
+            repo.read(
+                repo.has(
+                    f"{home}ruff.toml", f"{home}.ruff.toml", "ruff.toml", ".ruff.toml"
+                )
+            )
         )
-        if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
-            problems.append("Ruff does not select PGH, which refuses a blanket noqa")
+        if ruff or "ruff" in hooks or repo.runs("ruff"):
+            select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
+                ruff.get("select")
+            )
+            if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
+                problems.append(
+                    at(home, "Ruff does not select PGH, which refuses a blanket noqa")
+                )
     flat = [name for name in repo.files if "eslint.config" in name]
-    configs = repo.read("package.json") + "".join(map(repo.read, flat))
+    manifests = [f"{home}package.json" for home in repo.homes["node"]]
+    configs = "".join(map(repo.read, manifests + flat))
     # without ESLint there is nothing to set, and QA-12 asks for a linter; the flat
     # configuration of ESLint 9 warns by default, which is enough in core
     by_default = repo.profile != "strict" and bool(flat)
@@ -1459,11 +1490,10 @@ def tox_versions(text: str) -> list[str]:
     return [f"3.{number}" for number in sorted(found)]
 
 
-def branches_measured(repo: Repo) -> bool:
-    """Whether coverage.py counts the branches, wherever it is configured."""
-    if dig(repo.pyproject, "tool", "coverage", "run", "branch") is True:
-        return True
-    if any(re.search(r"--(?:cov-)?branch\b", line) for line, _ in repo.checking):
+def branches_set(repo: Repo, home: str) -> bool:
+    """Whether the configuration of coverage.py in a folder counts the branches."""
+    manifest = repo.manifest(f"{home}pyproject.toml")
+    if dig(manifest, "tool", "coverage", "run", "branch") is True:
         return True
     for name, section in (
         (".coveragerc", "run"),
@@ -1472,12 +1502,19 @@ def branches_measured(repo: Repo) -> bool:
     ):
         config = configparser.ConfigParser(interpolation=None, strict=False)
         try:
-            config.read_string(repo.read(repo.has(name)))
+            config.read_string(repo.read(repo.has(home + name)))
             if config.getboolean(section, "branch", fallback=False):
                 return True
         except (configparser.Error, ValueError):
             continue
     return False
+
+
+def branches_unmeasured(repo: Repo) -> list[str]:
+    """The folders of Python code where coverage.py does not count the branches."""
+    if any(re.search(r"--(?:cov-)?branch\b", line) for line, _ in repo.checking):
+        return []
+    return [home for home in repo.homes["python"] if not branches_set(repo, home)]
 
 
 def coverage_known(repo: Repo) -> Outcome:
@@ -1490,8 +1527,11 @@ def coverage_known(repo: Repo) -> Outcome:
         problems.append(
             "CI does not show the coverage: a summary of the run, Codecov, a threshold"
         )
-    if repo.python and not problems and not branches_measured(repo):
-        problems.append("the coverage does not count branches (branch = true)")
+    if not problems:
+        problems += [
+            at(home, "the coverage does not count branches (branch = true)")
+            for home in branches_unmeasured(repo)
+        ]
     return verdict(problems)
 
 
@@ -1504,11 +1544,14 @@ def check_tst_02(repo: Repo) -> Outcome:
         problems.append("no target coverage")
     if "GITHUB_STEP_SUMMARY" not in repo.ci_commands:
         problems.append("CI does not write the coverage into the summary of the run")
-    if (
-        repo.python
-        and dig(repo.pyproject, "tool", "coverage", "run", "branch") is not True
-    ):
-        problems.append("[tool.coverage.run] does not set branch = true")
+    problems += [
+        at(home, "[tool.coverage.run] does not set branch = true")
+        for home in repo.homes["python"]
+        if dig(
+            repo.manifest(f"{home}pyproject.toml"), "tool", "coverage", "run", "branch"
+        )
+        is not True
+    ]
     return verdict(problems)
 
 
@@ -1721,18 +1764,18 @@ def check_tst_07(repo: Repo) -> Outcome:
             if repo.node
             else skipped("no code: no manifest")
         )
-    pytest: Data = as_dict(dig(repo.pyproject, "tool", "pytest")) or as_dict(
-        dig(repo.pyproject, "tool", "pytest", "ini_options")
-    )
-    pytest = as_dict(pytest.get("ini_options")) or pytest
     problems: list[str] = []
-    if "error" not in texts(pytest.get("filterwarnings")):
-        problems.append('filterwarnings does not start with "error"')
-    options = " ".join(texts(pytest.get("addopts")))
-    if pytest.get("strict") is not True and not (
-        "--strict-markers" in options and "--strict-config" in options
-    ):
-        problems.append("pytest is not strict (strict = true)")
+    for home in repo.homes["python"]:
+        manifest = repo.manifest(f"{home}pyproject.toml")
+        pytest: Data = as_dict(dig(manifest, "tool", "pytest"))
+        pytest = as_dict(pytest.get("ini_options")) or pytest
+        if "error" not in texts(pytest.get("filterwarnings")):
+            problems.append(at(home, 'filterwarnings does not start with "error"'))
+        options = " ".join(texts(pytest.get("addopts")))
+        if pytest.get("strict") is not True and not (
+            "--strict-markers" in options and "--strict-config" in options
+        ):
+            problems.append(at(home, "pytest is not strict (strict = true)"))
     return verdict(problems)
 
 
