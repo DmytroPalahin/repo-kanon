@@ -11,6 +11,7 @@ status and a date, then three parts: **Context**, **Decision** and **Consequence
 | [ADR-0004: The baseline counts problems, and names only rules](0004-the-baseline-counts-problems.md) | Accepted |
 | [ADR-0005: The audit is two files: the rules, and what reads a repository](0005-the-audit-is-two-files.md) | Accepted |
 | [ADR-0006: What the audit takes for a package of a monorepo](0006-what-the-audit-takes-for-a-package.md) | Accepted |
+| [ADR-0007: Where the audit finds the code of a repository](0007-where-the-code-of-a-repository-is.md) | Accepted |
 
 ## 📝 Add a record
 
