@@ -1866,6 +1866,32 @@ def test_sec_06_publishes_with_trusted_publishing(make_repo, outcome):
     )
 
 
+@pytest.mark.parametrize(
+    ("secret", "status"),
+    [
+        ("GITHUB_TOKEN", "pass"),
+        ("github_token", "pass"),
+        ("NPM_TOKEN", "fail"),
+        ("PYPI_API_TOKEN", "fail"),
+        # a secret somebody stored, whatever its name starts with
+        ("GITHUB_TOKEN_OF_A_BOT", "fail"),
+    ],
+)
+def test_sec_06_the_token_of_the_run_is_no_stored_token(
+    make_repo, outcome, secret, status
+):
+    workflow = (
+        "on:\n  push:\n    tags: ['v*']\njobs:\n  publish:\n    environment: pypi\n"
+        "    permissions:\n      contents: write\n      id-token: write\n    steps:\n"
+        "      - uses: pypa/gh-action-pypi-publish@release/v1\n"
+        '      - run: gh release create "$GITHUB_REF_NAME" dist/*\n'
+        "        env:\n          GH_TOKEN: ${{ secrets.%s }}\n"
+    )
+    root = make_repo({".github/workflows/release.yml": workflow % secret})
+    detail = ".github/workflows/release.yml: publish uses a stored token"
+    assert outcome(root, "SEC-06") == (status, "" if status == "pass" else detail)
+
+
 def test_sec_08_scorecard_with_its_badge(model_with, outcome):
     scorecard = "on:\n  schedule: []\n  push:\n    branches: [main]\njobs:\n  analysis:\n    steps:\n      - uses: ossf/scorecard-action@v2\n        with:\n          publish_results: true\n"
     root = model_with(
