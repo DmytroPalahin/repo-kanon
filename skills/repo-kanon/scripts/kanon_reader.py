@@ -84,6 +84,10 @@ PUBLISH_STEP = re.compile(
     r"|\bpnpm(?: -{1,2}[\w-]+(?:[ =][^\s;|&-]\S*)?){0,6} publish\b"
     r"|\byarn npm publish\b|\b(?:changeset|lerna) publish\b|\btwine upload\b|\buv publish\b"
 )
+# what follows a publishing command on its line; an expression, or a command in it, can hold anything
+REST_OF_COMMAND = re.compile(r"(?:[^;&|\n\\$]+|\\[\s\S]|\$(?![({]))*")
+# the option with which a publishing command uploads nothing
+DRY_RUN = re.compile(r"(?:^|\s)--dry-run(?:=true)?(?=\s|$|['\"])")
 # a script file that a command line names: bash .github/scripts/publish.sh, tsx scripts/publishCI.ts
 SCRIPT_PATH = re.compile(
     r"(?<![\w./@~$-])((?:[\w.@+-]+/){0,8}[\w.@+-]+\.(?:sh|bash|py|[cm]?[jt]s))(?![\w/-])"
@@ -966,6 +970,36 @@ class Called:
     call: re.Pattern[str]  # the pattern of a call of it
     body: str  # what it runs
     named: bool  # its name says that it publishes
+
+
+def uploads(text: str) -> bool:
+    """Whether a text holds a publishing command that uploads: with --dry-run it is a rehearsal."""
+    at = 0
+    while True:
+        match = PUBLISH_STEP.search(text, at)
+        if not match:
+            return False
+        rest = REST_OF_COMMAND.match(text, match.end())
+        after = rest[0] if rest else ""
+        command = re.split(r"\s#", match[0] + after, maxsplit=1)[0]
+        if not DRY_RUN.search(command):
+            return True
+        at = match.end() + len(after)
+
+
+def texts_in(value: object) -> list[str]:
+    """Every text that a piece of YAML holds, at any depth: the names and the commands of a job."""
+    found: list[str] = []
+    left = [value]
+    while left:
+        item = left.pop()
+        if isinstance(item, dict):
+            left += item.values()
+        elif isinstance(item, list):
+            left += item
+        elif isinstance(item, str):
+            found.append(item)
+    return found
 
 
 def command_text(text: str) -> str:
@@ -1894,7 +1928,7 @@ class Repo:
             return named
         signs: tuple[Callable[[str], bool], ...] = (
             lambda name: "tags" in as_dict(triggers(self.yaml(name)).get("push")),
-            lambda name: bool(PUBLISH_STEP.search(self.read(name))),
+            lambda name: uploads(self.read(name)),
             lambda name: bool(RELEASE_STEP.search(self.read(name))),
             lambda name: "release" in triggers(self.yaml(name)),
         )
@@ -1988,7 +2022,7 @@ class Repo:
                 new = [
                     item
                     for item in left
-                    if (held is sure and not sure and PUBLISH_STEP.search(item.body))
+                    if (held is sure and not sure and uploads(item.body))
                     or any(other.call.search(item.body) for other in new)
                 ]
                 if not new:
@@ -2012,7 +2046,7 @@ class Repo:
             permissions_of(job).get("id-token") == "write"
             or bool(REGISTRY_SECRET.search(own))
         ) and any(item.call.search(asked) for item in named)
-        if not (PUBLISH_STEP.search(own) or reached or by_name):
+        if not (any(map(uploads, texts_in(job))) or reached or by_name):
             return ""
         texts = {"": own}
         while reached:

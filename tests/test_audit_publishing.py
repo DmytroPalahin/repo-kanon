@@ -81,6 +81,51 @@ def test_a_comment_and_what_only_prints_run_nothing():
     assert kanon_reader.command_text(text) == "make build ARGS=1"
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("npm publish", True),
+        ("npm publish --provenance --access public", True),
+        ("npm publish --dry-run", False),
+        ("npm publish --dry-run=true", False),
+        ("npm publish --dry-run --provenance", False),
+        ("npm stage publish --dry-run", False),
+        ("pnpm publish --dry-run --no-git-checks", False),
+        ("pnpm -r --dry-run publish", False),
+        ("yarn npm publish --dry-run", False),
+        ("uv publish --dry-run", False),
+        ("npm publish --tag next ./dist --dry-run", False),
+        ("npm publish --tag $TAG --dry-run", False),
+        ("npm publish \\\n  --dry-run", False),
+        ("run: 'npm publish --dry-run'", False),
+        ("npm publish --dry-run; npm publish --dry-run", False),
+        ("npm publish --dry-run=false", True),
+        ("npm publish --dry-running", True),
+        ("npm publish --tag=--dry-run", True),
+        ("npm publish  # --dry-run", True),
+        ("npm publish\n--dry-run", True),
+        ("npm publish --dry-run && npm publish", True),
+        ("npm publish --dry-run\nnpm publish", True),
+        ("npm publish || echo --dry-run", True),
+        ("npm publish ${{ inputs.rehearsal && '--dry-run' || '' }}", True),
+        ("npm publish ${{ case(inputs.rehearsal, ' --dry-run ', '') }}", True),
+        ("npm publish $(test -n \"$REHEARSAL\" && echo ' --dry-run ')", True),
+        ("uses: pypa/gh-action-pypi-publish@release/v1", True),
+        ("npm pack --dry-run", False),
+    ],
+)
+def test_a_dry_run_uploads_nothing(text, expected):
+    assert kanon_reader.uploads(text) is expected
+
+
+def test_many_dry_runs_cost_no_time():
+    text = "npm publish --dry-run " * 100_000
+    start = time.perf_counter()
+    assert kanon_reader.uploads(text) is False
+    assert kanon_reader.uploads(text + "\nnpm publish") is True
+    assert time.perf_counter() - start < 5
+
+
 # --------------------------------------------------------------------------- what a job calls
 
 
@@ -228,6 +273,104 @@ def test_a_few_script_files_are_followed_and_no_more(make_repo, repo_of, togethe
         steps = ["run: " + " && ".join(f"sh b/s{number}.sh" for number in range(count))]
     repo = repo_of(make_repo({RELEASE: workflow(*steps), **files}))
     assert len(repo.called) == kanon_reader.MANY_SCRIPTS
+
+
+# --------------------------------------------------------------------------- a dry run
+
+REHEARSAL = """\
+on: pull_request
+jobs:
+  pack:
+    steps:
+      - run: npm ci
+      - run: {command}
+"""
+UPLOAD = """\
+on: workflow_dispatch
+jobs:
+  upload:
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - run: npm publish
+"""
+
+
+@pytest.mark.parametrize(
+    ("command", "files"),
+    [
+        ("npm publish --dry-run", {}),
+        ("pnpm publish --dry-run --no-git-checks", {}),
+        ("make pack", {"Makefile": "pack:\n\tnpm publish --dry-run\n"}),
+        (
+            "npm run publish:check",
+            {"package.json": '{"scripts": {"publish:check": "npm publish --dry-run"}}'},
+        ),
+        ("bash tools/pack.sh", {"tools/pack.sh": "uv build\nuv publish --dry-run\n"}),
+    ],
+    ids=["npm", "pnpm", "a make target", "a script of package.json", "a script file"],
+)
+def test_a_job_that_only_rehearses_publishes_nothing(
+    make_repo, repo_of, outcome, command, files
+):
+    ci = ".github/workflows/ci.yml"
+    root = make_repo({ci: REHEARSAL.format(command=command), **files})
+    repo = repo_of(root)
+    assert publishing(repo) == []
+    assert repo.release_workflow is None
+    for rule in ("SEC-06", "SEC-14"):
+        assert outcome(root, rule) == ("skip", "nothing is published to PyPI or npm")
+    assert outcome(root, "CI-12")[0] == "skip"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "npm publish --dry-run=false",
+        "npm publish --dry-run && npm publish",
+        "npm publish ${{ inputs.rehearsal && '--dry-run' || '' }}",
+        "npm publish  # --dry-run, once the name is free",
+    ],
+)
+def test_a_job_that_rehearses_and_publishes_is_a_publishing_job(
+    make_repo, repo_of, outcome, command
+):
+    ci = ".github/workflows/ci.yml"
+    root = make_repo({ci: REHEARSAL.format(command=command)})
+    repo = repo_of(root)
+    assert publishing(repo) == ["pack"]
+    assert repo.release_workflow == ci
+    assert outcome(root, "SEC-06") == ("fail", f"{ci}: pack lacks id-token: write")
+
+
+def test_a_step_that_rehearses_before_the_one_that_publishes(make_repo, repo_of):
+    text = (
+        REHEARSAL.format(command="npm publish --dry-run") + "      - run: npm publish\n"
+    )
+    repo = repo_of(make_repo({".github/workflows/ci.yml": text}))
+    assert publishing(repo) == ["pack"]
+
+
+def test_the_release_workflow_is_the_one_that_uploads(make_repo, repo_of, outcome):
+    files = {
+        ".github/workflows/ci.yml": REHEARSAL.format(command="npm publish --dry-run"),
+        ".github/workflows/upload.yml": UPLOAD,
+    }
+    root = make_repo(files)
+    repo = repo_of(root)
+    assert repo.release_workflow == ".github/workflows/upload.yml"
+    assert publishing(repo) == ["upload"]
+    assert outcome(root, "SEC-06") == ("pass", "")
+
+
+def test_a_release_workflow_that_only_rehearses_publishes_no_file(make_repo, outcome):
+    text = "on:\n  push:\n    tags: ['v*']\njobs:\n  pack:\n    steps:\n      - run: {command}\n"
+    root = make_repo({RELEASE: text.format(command="npm publish --dry-run")})
+    for rule in ("SEC-05", "SEC-11"):
+        assert outcome(root, rule) == ("skip", "the project publishes no file")
+    root = make_repo({RELEASE: text.format(command="npm publish")})
+    assert outcome(root, "SEC-11")[0] == "fail"
 
 
 # --------------------------------------------------------------------------- by its name
