@@ -115,9 +115,24 @@ def test_the_json_report(capsys, model_root):
         "counts",
         "excluded",
         "unreadable",
+        "packages",
+        "manifests_not_read",
         "osps_baseline",
         "results",
     ]
+    assert (data["packages"], data["manifests_not_read"]) == (
+        [
+            {
+                "path": ".",
+                "kind": "python",
+                "name": "demo",
+                "version": "0.1.0",
+                "builds_package": False,
+                "workspace": "",
+            }
+        ],
+        0,
+    )
     assert data["tool"] == "repo-kanon audit"
     assert data["version"] == audit.VERSION
     assert Path(data["root"]) == model_root.resolve()

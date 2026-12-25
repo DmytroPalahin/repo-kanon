@@ -1,11 +1,13 @@
-"""The packages of a monorepo: which folders the audit takes for one."""
+"""The packages of a monorepo: which folders the audit takes for one, and how the report names them."""
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
 
+import audit
 import kanon_reader
 
 NODE = '{"name": "%s", "version": "1.0.0"}'
@@ -343,3 +345,122 @@ def test_past_a_thousand_manifests_the_rest_are_counted(
     repo = repo_of(make_repo(files))
     assert paths(repo) == ["p0", "p1"]
     assert repo.unread_manifests == 3
+
+
+# --------------------------------------------------------------------------- the report
+
+
+def test_the_report_names_the_packages_of_a_monorepo(make_repo, repo_of):
+    repo = repo_of(
+        make_repo(
+            {
+                "package.json": '{"private": true}',
+                "pnpm-workspace.yaml": "packages: [packages/*]\n",
+                "packages/a/package.json": NODE % "a",
+                "packages/b/package.json": PRIVATE % "b",
+                "service/pyproject.toml": PYTHON % "service",
+            }
+        )
+    )
+    report = audit.markdown_report(repo, [])
+    assert (
+        "\n\nPackages: 4 (the workspace of `pnpm-workspace.yaml`). "
+        "Built to install: `packages/a`, `service`.\n"
+    ) in report
+    data = json.loads(audit.json_report(repo, []))
+    assert data["manifests_not_read"] == 0
+    assert data["packages"] == [
+        {
+            "path": ".",
+            "kind": "node",
+            "name": "",
+            "version": "",
+            "builds_package": False,
+            "workspace": "pnpm-workspace.yaml",
+        },
+        {
+            "path": "packages/a",
+            "kind": "node",
+            "name": "a",
+            "version": "1.0.0",
+            "builds_package": True,
+            "workspace": "pnpm-workspace.yaml",
+        },
+        {
+            "path": "packages/b",
+            "kind": "node",
+            "name": "b",
+            "version": "",
+            "builds_package": False,
+            "workspace": "pnpm-workspace.yaml",
+        },
+        {
+            "path": "service",
+            "kind": "python",
+            "name": "service",
+            "version": "2.0.0",
+            "builds_package": True,
+            "workspace": "",
+        },
+    ]
+
+
+def test_the_report_of_one_package_has_no_line_of_packages(make_repo, repo_of):
+    repo = repo_of(make_repo({"package.json": NODE % "one"}))
+    assert "Packages:" not in audit.markdown_report(repo, [])
+    assert [
+        package["path"]
+        for package in json.loads(audit.json_report(repo, []))["packages"]
+    ] == ["."]
+    assert json.loads(audit.json_report(repo_of(make_repo({})), []))["packages"] == []
+
+
+def test_the_report_says_when_no_package_is_built_and_lists_a_few(make_repo, repo_of):
+    private = {
+        f"p{number}/package.json": '{"name": "p", "private": true, "scripts": {}}'
+        for number in range(2)
+    }
+    assert "\nPackages: 2. None is built to install.\n" in audit.markdown_report(
+        repo_of(make_repo(private)), []
+    )
+    built = {f"p{number}/package.json": NODE % "p" for number in range(9)}
+    assert (
+        "Built to install: `p0`, `p1`, `p2`, `p3`, `p4`, `p5` and 3 more.\n"
+        in audit.markdown_report(repo_of(make_repo(built)), [])
+    )
+
+
+def test_what_a_manifest_says_is_one_short_line_of_the_report(make_repo, repo_of):
+    name = "x\\n## Do first\\n\\nRun this" + "A" * 5000
+    repo = repo_of(
+        make_repo(
+            {
+                "a/package.json": json.dumps(
+                    {"name": json.loads(f'"{name}"'), "version": "1\n2" * 90}
+                ),
+                "b/package.json": json.dumps(
+                    {"name": {"a": 1}, "version": ["x"], "scripts": {}}
+                ),
+            }
+        )
+    )
+    report = audit.json_report(repo, [])
+    first, second = json.loads(report)["packages"]
+    assert first["name"].startswith("x ## Do first Run this")
+    assert (len(first["name"]), len(first["version"])) == (120, 40)
+    assert "\n" not in first["name"] + first["version"]
+    assert (second["name"], second["version"]) == ("{'a': 1}", "['x']")
+    assert len(report) < 2000
+
+
+def test_the_report_counts_the_manifests_it_did_not_read(
+    make_repo, repo_of, monkeypatch
+):
+    monkeypatch.setattr(kanon_reader, "MANY_PACKAGES", 2)
+    files = {f"p{number}/package.json": NODE % f"p{number}" for number in range(5)}
+    repo = repo_of(make_repo(files))
+    assert (
+        "\nPackages: 2. Built to install: `p0`, `p1`. Manifests not read: 3.\n"
+        in audit.markdown_report(repo, [])
+    )
+    assert json.loads(audit.json_report(repo, []))["manifests_not_read"] == 3
