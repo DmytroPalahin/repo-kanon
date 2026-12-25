@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   named `publish`, such as `ci-publish`, counts in a job with `id-token: write` or a secret named for a registry.
   SEC-06, SEC-07, SEC-14 and CI-12 judge such a job, where they said that nothing is published, and SEC-14 finds
   `npm stage publish` in a script.
+- LAY-05 and SEC-03 read the projects in folders of their own, such as `frontend/` beside the API: each one that
+  names a dependency needs a lock file in its folder, and an entry of Dependabot for it, with `directory` or with
+  a path or a pattern of `directories`. They are read where the root has no manifest too. The members of a
+  workspace need neither, and the template `dependabot.yml` says how to name the folders.
 
 ### Changed
 
@@ -45,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   taken for a publishing job and its workflow for the release workflow, and five rules failed for it, SEC-06
   among them, a `must` of the `starter` profile. A job that also publishes, or that passes `--dry-run=false` or
   takes the option from an expression, is still a publishing job.
+- SEC-03 judges every entry of `dependabot.yml`: of two entries of one ecosystem only the last was read, so a
+  first one without a cooldown passed. Where the only entry of `npm`, `uv` or `pip` names a folder, the rule asks
+  one that reads the root too.
 
 ## [0.5.0] - 2026-12-24
 
