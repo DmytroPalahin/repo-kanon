@@ -63,6 +63,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - SEC-03 judges every entry of `dependabot.yml`: of two entries of one ecosystem only the last was read, so a
   first one without a cooldown passed. Where the only entry of `npm`, `uv` or `pip` names a folder, the rule asks
   one that reads the root too.
+- CI-08 no longer takes `pnpm install --frozen-lockfile` for a locked uv: a workflow that runs both, with a
+  `uv sync` free to update `uv.lock`, passed. A comment that names `UV_LOCKED` sets nothing either.
 - LAY-03 reads a pattern of `.gitattributes` as Git reads it: `/uv.lock linguist-generated` and
   `**/uv.lock linguist-generated` mark the lock file of the root, and the rule said that it was not marked.
 

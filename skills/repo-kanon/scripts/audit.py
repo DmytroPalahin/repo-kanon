@@ -3049,6 +3049,10 @@ def check_ci_07(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
+# --frozen-lockfile is an option of pnpm and of yarn: it says nothing of uv
+UV_FROM_LOCK = re.compile(r"\bUV_(?:LOCKED|FROZEN)\b|--(?:locked|frozen)(?![\w-])")
+
+
 @check("CI-08")
 def check_ci_08(repo: Repo) -> Outcome:
     if not repo.locks:
@@ -3058,17 +3062,17 @@ def check_ci_08(repo: Repo) -> Outcome:
     locked_by_uv = any(lock.rpartition("/")[2] == "uv.lock" for lock in repo.locks)
     problems: list[str] = []
     for name in repo.workflow_files:
-        text = repo.read(name)
+        # a comment installs nothing and sets nothing
+        lines = [
+            raw.split(" #")[0]
+            for raw in repo.read(name).splitlines()
+            if not raw.lstrip().startswith("#")
+        ]
+        text = "\n".join(lines)
         uses_uv = "setup-uv" in text or bool(re.search(r"\buv (sync|run)\b", text))
-        if (
-            locked_by_uv
-            and uses_uv
-            and not re.search(r"UV_LOCKED|UV_FROZEN|--locked|--frozen", text)
-        ):
+        if locked_by_uv and uses_uv and not UV_FROM_LOCK.search(text):
             problems.append(f"{name} runs uv without UV_LOCKED=1")
-        for line in (raw.split(" #")[0] for raw in text.splitlines()):
-            if line.lstrip().startswith("#"):
-                continue
+        for line in lines:
             if re.search(r"\bnpm (install|i)\b(?![^\n]*\.tgz)(?![^\n]*\s-g\b)", line):
                 problems.append(f"{name}: npm install instead of npm ci")
             if re.search(r"\bpnpm install\b", line) and "--frozen-lockfile" not in line:
