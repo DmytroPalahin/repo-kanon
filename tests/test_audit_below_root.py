@@ -984,6 +984,22 @@ FRONTEND = {
         'test("one", () => expect(one).toBe(1));\n'
     ),
 }
+# the lines the reference of a monorepo shows: the model of two projects holds each
+SHOWN = (
+    "uv.lock linguist-generated=true\npnpm-lock.yaml linguist-generated=true\n",
+    "\t$(UV) sync --locked --project backend\n\tcd frontend && pnpm install --frozen-lockfile\n",
+    "$(UV) run --project backend pre-commit",
+    "test: test-backend test-frontend ## Run the test suite of every project\n",
+    "test-backend: ## Run the test suite of backend\n\tcd backend && $(UV) run pytest\n",
+    "test-frontend: ## Run the test suite of frontend\n\tcd frontend && pnpm test\n",
+    "coverage: coverage-backend test-frontend ## Run the test suites",
+    "\tcd backend && $(UV) run pytest --cov $(COVERAGE_ARGS)\n",
+    "entry: uv run --project backend ruff format\n",
+    "entry: uv run --directory backend ty check\n",
+    "entry: uv run --directory backend pytest",
+    "name: eslint (frontend)\n        entry: pnpm --dir frontend run lint\n",
+    "  - package-ecosystem: uv\n    directory: /backend\n",
+)
 
 
 def pinned(workflow: str) -> str:
@@ -1117,6 +1133,31 @@ def test_a_step_at_the_root_is_followed_into_the_script_of_a_project(
     }
     lines = [line for line, _ in repo_of(make_repo(files)).checking]
     assert "vitest run --coverage" in lines
+
+
+def test_the_reference_of_a_monorepo_shows_the_lines_the_model_holds(model):
+    reference = (SKILL / "references/monorepo.md").read_text(encoding="utf-8")
+    # the templates silence uv; the model of the tests does not
+    reference = reference.replace("uv run --quiet ", "uv run ")
+    held = "\n".join(two_projects(model).values())
+    assert [line for line in SHOWN if line not in held] == []
+    assert [line for line in SHOWN if line not in reference] == []
+
+
+def test_a_hook_that_changes_folder_in_a_shell_does_not_run_from_the_lock_file(
+    make_repo, outcome, model
+):
+    files = two_projects(model)
+    old = "entry: uv run --project backend ruff check"
+    assert old in files[".pre-commit-config.yaml"]
+    files[".pre-commit-config.yaml"] = files[".pre-commit-config.yaml"].replace(
+        old, "entry: bash -c 'cd backend && ruff check'"
+    )
+    status, detail = outcome(make_repo(files, message=START), "QA-12")
+    assert (status, detail) == (
+        "fail",
+        "ruff-check runs from local, not from the lock file",
+    )
 
 
 # --------------------------------------------------------------------------- hostile input
