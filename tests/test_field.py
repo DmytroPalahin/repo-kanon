@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 import field
@@ -40,6 +42,31 @@ def test_the_same_audit_changes_nothing(capsys, listed):
     assert len([path for path in field.CACHE.iterdir() if path.is_dir()]) == 2
     assert field.main([*argv, "--rule", "DOC-01"]) == 0
     assert capsys.readouterr().out.count("after  ") == 2
+
+
+@pytest.mark.parametrize("halves", [1, 2], ids=["one file", "two files"])
+def test_the_audit_of_a_release_comes_with_the_files_it_has(
+    tmp_path, monkeypatch, halves
+):
+    """Up to 0.5.0 the audit is one file: the second of a later run must not stay next to it."""
+    names = [field.AUDIT, field.READER][:halves]
+
+    def git(*args: str) -> str:
+        if args[0] == "ls-tree":
+            assert args[1:] == ("--name-only", "v1", f"{field.SCRIPTS}/")
+            return "".join(f"{name}\n" for name in [*names, f"{field.SCRIPTS}/x.py"])
+        kind, _, name = " ".join(args).partition(" v1:")
+        assert kind == "show"
+        assert name in names
+        return f"# {name}\n"
+
+    monkeypatch.setattr(field, "CACHE", tmp_path)
+    monkeypatch.setattr(field, "git", git)
+    (tmp_path / "kanon_reader.py").write_text("# of an earlier run\n")
+    assert field.released("v1") == tmp_path / "audit.py"
+    assert {path.name: path.read_text() for path in tmp_path.iterdir()} == {
+        Path(name).name: f"# {name}\n" for name in names
+    }
 
 
 def item(status: str, level: str = "must") -> dict[str, str]:

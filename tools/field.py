@@ -22,7 +22,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-AUDIT = "skills/repo-kanon/scripts/audit.py"
+SCRIPTS = "skills/repo-kanon/scripts"
+AUDIT = f"{SCRIPTS}/audit.py"
+READER = f"{SCRIPTS}/kanon_reader.py"  # the other half of the audit, since 0.6.0
 LIST = ROOT / "tools" / "field.txt"
 CACHE = ROOT / ".field"
 DEPTH = 50  # enough commits for the rules that read the history
@@ -72,6 +74,20 @@ def fetched(address: str, commit: str) -> Path:
         git("fetch", "-q", "--depth", str(DEPTH), "origin", commit, cwd=folder)
         git("checkout", "-q", "--force", "--detach", commit, cwd=folder)
     return folder
+
+
+def released(revision: str) -> Path:
+    """The audit of a revision, in the cache: one file up to 0.5.0, two after it."""
+    script: Path = CACHE / "audit.py"
+    script.write_text(git("show", f"{revision}:{AUDIT}"), encoding="utf-8")
+    reader: Path = CACHE / "kanon_reader.py"
+    names: str = git("ls-tree", "--name-only", revision, f"{SCRIPTS}/")
+    if READER in names.splitlines():
+        reader.write_text(git("show", f"{revision}:{READER}"), encoding="utf-8")
+    else:
+        # the one of another revision must not stay next to a script that has none
+        reader.unlink(missing_ok=True)
+    return script
 
 
 def audited(script: Path, profile: str, folder: Path) -> dict[str, dict[str, str]]:
@@ -154,8 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         or git("describe", "--tags", "--abbrev=0", "--match", "v*").strip()
     )
     CACHE.mkdir(exist_ok=True)
-    released: Path = CACHE / "audit.py"
-    released.write_text(git("show", f"{revision}:{AUDIT}"), encoding="utf-8")
+    before_script: Path = released(revision)
     listed: list[tuple[str, str]] = repositories(
         options.list.read_text(encoding="utf-8")
     )
@@ -163,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         folders: list[Path] = list(pool.map(lambda pair: fetched(*pair), listed))
         before, after = (
             list(pool.map(partial(audited, script, options.profile), folders))
-            for script in (released, ROOT / AUDIT)
+            for script in (before_script, ROOT / AUDIT)
         )
     if options.rule:
         names: list[str] = [folder.name for folder in folders]
