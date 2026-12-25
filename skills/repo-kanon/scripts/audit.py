@@ -58,6 +58,7 @@ try:
         LONGEST_LINE,
         MANUAL,
         MAX_FILE,
+        MAX_GLOBS,
         MAX_LISTED,
         NO_CONTENT,
         NOT_FOUND,
@@ -86,6 +87,7 @@ try:
         dig,
         failed,
         git_output,
+        glob_matches,
         headings,
         job_name,
         jobs_of,
@@ -3401,6 +3403,68 @@ def renovate_outcome(repo: Repo) -> Outcome | None:
     return failed(f"Renovate takes a release at once: set {wanted} in {name}")
 
 
+# the ecosystems of Dependabot that read the manifest of one folder
+OF_A_FOLDER = frozenset({"npm", "uv", "pip"})
+Folders = dict[str, tuple[set[str], list[str]]]
+
+
+def folder_of(path: str) -> str:
+    """A folder as Dependabot names it, /web/, the way the audit does: web, and . for the root."""
+    return "/".join(part for part in path.split("/") if part not in ("", ".")) or "."
+
+
+def folders_read(updates: list[Data]) -> Folders:
+    """For each ecosystem of Dependabot: the folders its entries name, and the patterns of `directories`.
+
+    `directory` names one folder and takes no pattern. An entry that names none reads the root.
+    """
+    read: Folders = {}
+    for update in updates:
+        named, patterns = read.setdefault(
+            said(update, "package-ecosystem"), (set(), [])
+        )
+        one = said(update, "directory")
+        many = texts(update.get("directories"))
+        if one or not many:
+            named.add(folder_of(one))
+        for path in many:
+            if not re.search(r"[*?\[]", path):
+                named.add(folder_of(path))
+            elif len(patterns) < MAX_GLOBS:
+                patterns.append(path)
+    return read
+
+
+def unread_folders(repo: Repo, updates: list[Data]) -> list[str]:
+    """The folders with a manifest that no entry of their ecosystem reads: "npm in /web".
+
+    The root, for the ecosystems that have an entry, and every project in a folder of its own.
+    """
+    read = folders_read(updates)
+    wanted = [
+        (ecosystem, ".") for ecosystem in repo.ecosystems & OF_A_FOLDER & set(read)
+    ]
+    for project in repo.projects:
+        if not repo.depends(project):
+            continue
+        uv = f"{project.path}/uv.lock" in repo.locks_of(project)
+        python = "uv" if uv else "pip"
+        wanted.append((python if project.kind == "python" else "npm", project.path))
+    problems: list[str] = []
+    for ecosystem, folder in sorted(wanted):
+        # bun updates a Node.js project too; a pattern is not taken to hold the root
+        names = (ecosystem, "bun") if ecosystem == "npm" else (ecosystem,)
+        if not any(
+            folder in named
+            or (folder != "." and any(glob_matches(glob, folder) for glob in patterns))
+            for named, patterns in (read.get(name, (set(), [])) for name in names)
+        ):
+            problems.append(
+                f"no entry for {ecosystem} in /{'' if folder == '.' else folder}"
+            )
+    return problems
+
+
 @check("SEC-03")
 def check_sec_03(repo: Repo) -> Outcome:
     """Dependabot updates every ecosystem, grouped, after a cooldown of a week; or Renovate does."""
@@ -3418,6 +3482,7 @@ def check_sec_03(repo: Repo) -> Outcome:
         f"no entry for {ecosystem}"
         for ecosystem in sorted(repo.ecosystems - set(entries))
     ]
+    problems += unread_folders(repo, updates)
     for update in updates:
         ecosystem = said(update, "package-ecosystem")
         label = ecosystem

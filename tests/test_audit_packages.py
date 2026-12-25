@@ -996,6 +996,87 @@ def test_sec_03_judges_every_entry_of_an_ecosystem(make_repo, outcome):
     assert outcome(make_repo({**files, **both}), "SEC-03") == ("pass", "npm")
 
 
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        ([entry("uv")], "no entry for npm in /web; no entry for pip in /jobs/worker"),
+        (
+            [entry("uv"), entry("npm"), entry("pip")],
+            "no entry for npm in /web; no entry for pip in /jobs/worker",
+        ),
+        (
+            [entry("uv"), entry("npm", "directory: /web")],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("uv", "directory: /jobs/worker"),
+            ],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("bun", "directory: /jobs/worker"),
+            ],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("pip", "directory: /jobs/*"),
+            ],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("pip", "directory: /jobs/worker/"),
+            ],
+            "",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directories:\n      - /admin\n      - /web"),
+                entry("pip", "directories: ['/jobs/*']"),
+            ],
+            "",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directories: ['/*']"),
+                entry("pip", "directories: ['**']"),
+            ],
+            "",
+        ),
+    ],
+    ids=[
+        "no entry",
+        "entries for the root",
+        "one folder of two",
+        "another ecosystem",
+        "bun for a Python project",
+        "a pattern in directory",
+        "directory",
+        "directories",
+        "patterns",
+    ],
+)
+def test_sec_03_asks_an_entry_for_the_folder_of_each_project(
+    make_repo, outcome, entries, expected
+):
+    files = {**ROOT, "web/package.json": WEB, "jobs/worker/pyproject.toml": WORKER}
+    result = outcome(make_repo({**files, **dependabot(*entries)}), "SEC-03")
+    assert result == (("fail", expected) if expected else ("pass", "npm, pip, uv"))
+
+
 def test_sec_03_names_the_entry_and_keeps_what_its_ecosystem_supports(
     make_repo, outcome
 ):
@@ -1017,3 +1098,87 @@ def test_sec_03_names_the_entry_and_keeps_what_its_ecosystem_supports(
         "fail",
         "docker of /api, /web has no cooldown.default-days of 7 or more",
     )
+
+
+def test_sec_03_takes_the_ecosystem_of_a_project_from_its_lock_file(make_repo, outcome):
+    files = {
+        **ROOT,
+        "jobs/worker/pyproject.toml": WORKER,
+        "jobs/worker/uv.lock": "",
+        "web/package.json": WEB,
+        "web/bun.lock": "",
+    }
+    entries = dependabot(entry("uv"), entry("pip", "directory: /jobs/worker"))
+    assert outcome(make_repo({**files, **entries}), "SEC-03") == (
+        "fail",
+        "no entry for npm in /web; no entry for uv in /jobs/worker",
+    )
+    entries = dependabot(
+        entry("uv", "directories: ['/', '/jobs/worker']"),
+        entry("bun", "directory: /web"),
+    )
+    assert outcome(make_repo({**files, **entries}), "SEC-03") == ("pass", "bun, uv")
+
+
+def test_sec_03_asks_an_entry_that_reads_the_root_too(make_repo, outcome):
+    files = {"package.json": WEB, "admin/package.json": WEB}
+    only = dependabot(entry("npm", "directory: /admin"))
+    assert outcome(make_repo({**files, **only}), "SEC-03") == (
+        "fail",
+        "no entry for npm in /",
+    )
+    for patterns in ("['**']", "['*', '/admin']", "['/ad*', '**/*']"):
+        only = dependabot(entry("npm", f"directories: {patterns}"))
+        assert outcome(make_repo({**files, **only}), "SEC-03") == (
+            "fail",
+            "no entry for npm in /",
+        )
+    both = dependabot(entry("npm", "directories: ['/', '/admin']"))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == ("pass", "npm")
+    bun = dependabot(entry("npm", "directory: /admin"), entry("bun"))
+    assert outcome(make_repo({**files, **bun}), "SEC-03") == ("pass", "bun, npm")
+
+
+def test_sec_03_names_a_folder_as_it_is_written(make_repo, outcome):
+    files = {
+        ".gen/package.json": '{"name": "gen", "version": "1.0.0", "dependencies": {"x": "1"}}',
+        **dependabot(entry("github-actions")),
+    }
+    assert outcome(make_repo(files), "SEC-03") == (
+        "fail",
+        "no entry for npm in /.gen",
+    )
+
+
+def test_sec_03_asks_nothing_more_for_a_member_or_a_project_without_dependencies(
+    make_repo, outcome
+):
+    files = {
+        "package.json": '{"name": "root", "private": true, "workspaces": ["packages/*"]}',
+        "packages/a/package.json": WEB,
+        "notes/package.json": '{"name": "notes", "scripts": {"build": "node build.mjs"}}',
+        **dependabot(entry("npm")),
+    }
+    assert outcome(make_repo(files), "SEC-03") == ("pass", "npm")
+
+
+def test_sec_03_an_entry_without_a_folder_reads_the_root(make_repo, outcome):
+    files = {
+        "package.json": WEB,
+        **dependabot(entry("npm", "open-pull-requests-limit: 5")),
+    }
+    assert outcome(make_repo(files), "SEC-03") == ("pass", "npm")
+
+
+def test_many_projects_and_many_patterns_cost_no_time(make_repo, outcome):
+    files = {f"p{number}/package.json": WEB for number in range(300)}
+    patterns = "directories:\n" + "".join(
+        f"      - /q{number}/*/x*\n" for number in range(1000)
+    )
+    entries = dependabot(*(entry("npm", patterns.rstrip("\n")) for _ in range(30)))
+    root = make_repo({**files, **entries})
+    start = time.perf_counter()
+    status, detail = outcome(root, "SEC-03")
+    assert time.perf_counter() - start < 5
+    assert status == "fail"
+    assert detail.startswith("no entry for npm in /p0; no entry for npm in /p1;")
