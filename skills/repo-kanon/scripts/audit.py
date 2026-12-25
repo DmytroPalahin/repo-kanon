@@ -673,7 +673,9 @@ def check_lay_04(repo: Repo) -> Outcome:
 
 @check("LAY-05")
 def check_lay_05(repo: Repo) -> Outcome:
-    if not repo.holds_code:
+    """The runtime and a lock file at the root, and a lock file in each project of its own."""
+    alone = [project for project in repo.projects if repo.depends(project)]
+    if not repo.holds_code and not alone:
         return skipped("no manifest (pyproject.toml, package.json)")
     problems: list[str] = []
     if repo.python and not repo.has(".python-version"):
@@ -682,11 +684,18 @@ def check_lay_05(repo: Repo) -> Outcome:
         repo.has(".nvmrc", ".node-version") or repo.package_json.get("packageManager")
     ):
         problems.append("no .nvmrc and no packageManager in package.json")
-    if not repo.lock_files:
+    if repo.holds_code and not repo.lock_files:
         problems.append("no lock file (uv.lock, package-lock.json, pnpm-lock.yaml)")
+    locks = list(repo.lock_files)
+    for project in alone:
+        found = repo.locks_of(project)
+        locks += found
+        if not found:
+            problems.append(f"{project.path} has no lock file")
+    more = f" and {len(locks) - MAX_LISTED} more" if len(locks) > MAX_LISTED else ""
     return verdict(
         problems,
-        f"lock file {', '.join(repo.lock_files)}; compare it with the manifest: uv lock --check, npm ci --dry-run",
+        f"lock file {', '.join(locks[:MAX_LISTED])}{more}; compare it with the manifest: uv lock --check, npm ci --dry-run",
     )
 
 

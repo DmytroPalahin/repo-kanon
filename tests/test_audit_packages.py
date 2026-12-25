@@ -833,3 +833,148 @@ def test_a_version_of_a_member_is_quoted_short_and_compared_safely(make_repo, ou
     assert "\n" not in detail
     assert len(detail) < 400
     assert "packages/b: the manifest says 1.0.0 ## Injected" in detail
+
+
+# --------------------------------------------------------------------------- projects of their own
+
+ROOT = {
+    "pyproject.toml": '[project]\nname = "api"\ndependencies = ["httpx"]\n',
+    "uv.lock": "",
+    ".python-version": "3.13\n",
+}
+WEB = '{"name": "web", "dependencies": {"react": "19.2.0"}}'
+WORKER = '[project]\nname = "worker"\ndependencies = ["httpx"]\n'
+
+
+def entry(ecosystem: str, where: str = "directory: /", days: int = 7) -> str:
+    """An entry of dependabot.yml as SEC-03 asks for it."""
+    return (
+        f"  - package-ecosystem: {ecosystem}\n    {where}\n"
+        "    schedule:\n      interval: weekly\n"
+        f"    cooldown:\n      default-days: {days}\n"
+        "    groups:\n      all:\n        patterns: ['*']\n"
+    )
+
+
+def dependabot(*entries: str) -> dict[str, str]:
+    return {".github/dependabot.yml": "version: 2\nupdates:\n" + "".join(entries)}
+
+
+def test_the_projects_of_their_own_are_below_the_root_and_in_no_workspace(
+    make_repo, repo_of
+):
+    files = {
+        "package.json": '{"name": "root", "private": true, "workspaces": ["packages/*"]}',
+        "packages/a/package.json": WEB,
+        "site/package.json": WEB,
+        "worker/pyproject.toml": WORKER,
+        "notes/package.json": '{"name": "notes", "scripts": {"build": "node build.mjs"}}',
+    }
+    repo = repo_of(make_repo(files))
+    assert [project.path for project in repo.projects] == ["notes", "site", "worker"]
+    assert [project.path for project in repo.projects if repo.depends(project)] == [
+        "site",
+        "worker",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected"),
+    [
+        ('{"name": "a", "dependencies": {"x": "1"}}', True),
+        ('{"name": "a", "devDependencies": {"x": "1"}}', True),
+        ('{"name": "a", "version": "1.0.0", "optionalDependencies": {"x": "1"}}', True),
+        ('{"name": "a", "dependencies": {}, "scripts": {"x": "y"}}', False),
+        ('{"name": "a", "peerDependencies": {"x": "1"}, "version": "1.0.0"}', False),
+        ('{"name": "a", "dependencies": "none", "version": "1.0.0"}', False),
+    ],
+)
+def test_a_node_project_that_depends_on_something(
+    make_repo, repo_of, manifest, expected
+):
+    repo = repo_of(make_repo({"web/package.json": manifest}))
+    assert [repo.depends(project) for project in repo.projects] == [expected]
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected"),
+    [
+        ('[project]\nname = "a"\ndependencies = ["x"]\n', True),
+        (
+            '[project]\nname = "a"\n[project.optional-dependencies]\ndocs = ["x"]\n',
+            True,
+        ),
+        ('[project]\nname = "a"\n[dependency-groups]\ndev = ["x"]\n', True),
+        ('[tool.poetry]\nname = "a"\n[tool.poetry.dependencies]\nx = "^1"\n', True),
+        ('[project]\nname = "a"\n[tool.uv]\ndev-dependencies = ["x"]\n', True),
+        ('[project]\nname = "a"\n[tool.pdm.dev-dependencies]\ntest = ["x"]\n', True),
+        ('[project]\nname = "a"\ndependencies = []\n', False),
+        ('[project]\nname = "a"\n[tool.ruff]\nline-length = 100\n', False),
+    ],
+)
+def test_a_python_project_that_depends_on_something(
+    make_repo, repo_of, manifest, expected
+):
+    repo = repo_of(make_repo({"api/pyproject.toml": manifest}))
+    assert [repo.depends(project) for project in repo.projects] == [expected]
+
+
+def test_lay_05_asks_a_lock_file_of_a_project_of_its_own(make_repo, outcome):
+    files = {**ROOT, "web/package.json": WEB, "jobs/worker/pyproject.toml": WORKER}
+    assert outcome(make_repo(files), "LAY-05") == (
+        "fail",
+        "jobs/worker has no lock file; web has no lock file",
+    )
+    files["web/pnpm-lock.yaml"] = ""
+    assert outcome(make_repo(files), "LAY-05") == (
+        "fail",
+        "jobs/worker has no lock file",
+    )
+    files["jobs/worker/uv.lock"] = ""
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert status == "pass"
+    assert detail.startswith(
+        "lock file uv.lock, jobs/worker/uv.lock, web/pnpm-lock.yaml;"
+    )
+
+
+def test_lay_05_asks_no_lock_file_of_a_member_or_of_a_project_without_dependencies(
+    make_repo, outcome
+):
+    files = {
+        "package.json": '{"name": "root", "private": true, "packageManager": "pnpm@11.2.0"}',
+        "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+        "pnpm-lock.yaml": "",
+        "packages/a/package.json": WEB,
+        "notes/package.json": '{"name": "notes", "scripts": {"build": "node build.mjs"}}',
+    }
+    assert outcome(make_repo(files), "LAY-05")[0] == "pass"
+    files["site/package.json"] = WEB
+    assert outcome(make_repo(files), "LAY-05") == ("fail", "site has no lock file")
+
+
+def test_lay_05_reads_the_projects_where_the_root_has_no_manifest(make_repo, outcome):
+    files = {"backend/pyproject.toml": WORKER, "frontend/package.json": WEB}
+    assert outcome(make_repo(files), "LAY-05") == (
+        "fail",
+        "backend has no lock file; frontend has no lock file",
+    )
+    files.update({"backend/uv.lock": "", "frontend/package-lock.json": "{}"})
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert status == "pass"
+    assert detail.startswith("lock file backend/uv.lock, frontend/package-lock.json;")
+    alone = {"notes/package.json": '{"name": "notes", "scripts": {"build": "x"}}'}
+    assert outcome(make_repo(alone), "LAY-05")[0] == "skip"
+
+
+def test_lay_05_names_a_few_lock_files_and_counts_the_others(make_repo, outcome):
+    files = dict(ROOT)
+    for number in range(8):
+        files[f"app{number}/package.json"] = WEB
+        files[f"app{number}/package-lock.json"] = "{}"
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert status == "pass"
+    assert detail.startswith(
+        "lock file uv.lock, app0/package-lock.json, app1/package-lock.json, app2/package-lock.json, "
+        "app3/package-lock.json, app4/package-lock.json and 3 more; compare"
+    )
