@@ -84,6 +84,27 @@ PUBLISH_STEP = re.compile(
     r"|\bpnpm(?: -{1,2}[\w-]+(?:[ =][^\s;|&-]\S*)?){0,6} publish\b"
     r"|\byarn npm publish\b|\b(?:changeset|lerna) publish\b|\btwine upload\b|\buv publish\b"
 )
+# a script file that a command line names: bash .github/scripts/publish.sh, tsx scripts/publishCI.ts
+SCRIPT_PATH = re.compile(
+    r"(?<![\w./@~$-])((?:[\w.@+-]+/){0,8}[\w.@+-]+\.(?:sh|bash|py|[cm]?[jt]s))(?![\w/-])"
+)
+# named for publishing: publish, ci-publish, publish:npm, release-publish, publishCI; not publish-docs
+PUBLISH_NAME = re.compile(
+    r"(?:(?:ci|npm|pypi|release|pkg|packages?)[:._-]?)?publish"
+    r"(?:[:._-]?(?:ci|npm|pypi|release|pkg|packages?|all))?",
+    flags=re.IGNORECASE,
+)
+REGISTRY_SECRET = re.compile(
+    r"secrets\.\w*(?:NPM|PYPI|NODE_AUTH|TWINE)\w*", flags=re.IGNORECASE
+)
+MANY_SCRIPTS = (
+    50  # the script files that the workflows and the commands are followed into
+)
+LONGEST_SCRIPT = 20_000  # of what is read of one command or script, in characters
+MOST_CALLED = 400_000  # of all that is read of them together
+DEEPEST_CALL = 6  # a command that calls a command that calls one that publishes
+# the commands whose call names them: any call of tox or of nox stands for all their environments
+FOLLOWED = frozenset({"make", "package.json", "just", "Taskfile", "scripts/"})
 RELEASE_STEP = re.compile(
     r"\bgh release (create|upload)\b|softprops/action-gh-release|ncipollo/release-action"
 )
@@ -935,6 +956,38 @@ def make_calls(text: str) -> list[str]:
                     break
                 found.append(word)
     return found
+
+
+@dataclass(frozen=True)
+class Called:
+    """What a workflow can call in the project: a command of it, or a script file."""
+
+    how: str  # make publish, pnpm run ci-publish, scripts/publish.sh
+    call: re.Pattern[str]  # the pattern of a call of it
+    body: str  # what it runs
+    named: bool  # its name says that it publishes
+
+
+def command_text(text: str) -> str:
+    """The lines of a script without their comments, and without what only installs or prints."""
+    lines: list[str] = []
+    for raw in re.sub(r"\\\r?\n", " ", text.replace("$(MAKE)", "make")).splitlines():
+        line = " ".join(re.sub(r"(?:^|\s)#.*", "", raw).split())[:LONGEST_LINE]
+        lines.append(IDLE.sub("", line))
+    return "\n".join(line for line in lines if line)
+
+
+def commands_of(job: Data) -> list[str]:
+    """What the steps of a job run, and the texts they hand to an action: some take a command."""
+    found: list[str] = []
+    for step in dicts(job.get("steps")):
+        found.append(text_of(step.get("run")))
+        found += [
+            value
+            for value in as_dict(step.get("with")).values()
+            if isinstance(value, str)
+        ]
+    return [command_text(text) for text in found if text]
 
 
 @dataclass(frozen=True)
@@ -1877,9 +1930,107 @@ class Repo:
         ]
 
     @cached_property
+    def called(self) -> list[Called]:
+        """What the workflows can call: the commands of the project, and the script files they name."""
+        found: list[Called] = []
+        room = MOST_CALLED
+
+        def add(how: str, call: str, body: str, name: str) -> str:
+            nonlocal room
+            read = command_text(body[: min(LONGEST_SCRIPT, room)])
+            room -= len(read)
+            named = bool(PUBLISH_NAME.fullmatch(name))
+            found.append(Called(how, re.compile(call), read, named))
+            return read
+
+        targets: dict[str, MakeTarget] = self.makefile.targets
+        for command in self.commands:
+            if command.runner not in FOLLOWED:
+                continue
+            body = command.body
+            if command.runner == "make" and command.name in targets:
+                # a target runs those it needs first
+                needed = targets[command.name].prerequisites
+                body = "\n".join([*(f"make {name}" for name in needed), body])
+            if body and room > 0:
+                add(command.how, command.call, body, command.name)
+        seen = {item.how for item in found}
+        texts = [item.body for item in found]
+        texts += [text for _, _, job in self.jobs for text in commands_of(job)]
+        scripts = 0
+        while texts and scripts < MANY_SCRIPTS and room > 0:
+            for match in SCRIPT_PATH.finditer(texts.pop()):
+                name = match[1].removeprefix("./")
+                if name in seen or name not in self.file_set:
+                    continue
+                seen.add(name)
+                if scripts >= MANY_SCRIPTS or self.size(name) > MAX_FILE:
+                    continue
+                scripts += 1
+                call = rf"(?<![\w./@~$-])(?:\./)?{re.escape(name)}(?![\w/-])"
+                stem = name.rpartition("/")[2].rpartition(".")[0]
+                texts.append(add(name, call, self.read(name), stem))
+        return found
+
+    @cached_property
+    def publishers(self) -> tuple[list[Called], list[Called]]:
+        """(what holds a publishing step or calls what does, what only its name says to publish)."""
+        sure: dict[str, Called] = {}
+        named = {item.how: item for item in self.called if item.named}
+        for held in (sure, named):
+            new = list(held.values())
+            for _ in range(DEEPEST_CALL):
+                left = [
+                    item
+                    for item in self.called
+                    if item.how not in sure and item.how not in held
+                ]
+                new = [
+                    item
+                    for item in left
+                    if (held is sure and not sure and PUBLISH_STEP.search(item.body))
+                    or any(other.call.search(item.body) for other in new)
+                ]
+                if not new:
+                    break
+                held.update((item.how, item) for item in new)
+        return list(sure.values()), [
+            item for item in named.values() if item.how not in sure
+        ]
+
+    def publishing_of(self, job: Data) -> str:
+        """What a job publishes with: its text, and what the publishing commands it calls run.
+
+        An empty text when it publishes nothing. What only its name says to publish counts
+        in a job that can reach a registry: with id-token: write, or a secret named for one.
+        """
+        own = json.dumps(job)
+        sure, named = self.publishers
+        asked = "\n".join(commands_of(job)) if sure or named else ""
+        reached = [item for item in sure if item.call.search(asked)]
+        by_name = (
+            permissions_of(job).get("id-token") == "write"
+            or bool(REGISTRY_SECRET.search(own))
+        ) and any(item.call.search(asked) for item in named)
+        if not (PUBLISH_STEP.search(own) or reached or by_name):
+            return ""
+        texts = {"": own}
+        while reached:
+            item = reached.pop()
+            if item.how in texts:
+                continue
+            texts[item.how] = item.body
+            reached += [
+                other
+                for other in sure
+                if other.how not in texts and other.call.search(item.body)
+            ]
+        return "\n".join(texts.values())
+
+    @cached_property
     def publishes(self) -> list[tuple[str, str, Data]]:
-        """The jobs that upload to a package registry."""
-        return [job for job in self.jobs if PUBLISH_STEP.search(json.dumps(job[2]))]
+        """The jobs that upload to a package registry: themselves, or through what they call."""
+        return [job for job in self.jobs if self.publishing_of(job[2])]
 
     def step_texts(self, key: str) -> list[str]:
         """What every step of every workflow has under `run` or `uses`."""
