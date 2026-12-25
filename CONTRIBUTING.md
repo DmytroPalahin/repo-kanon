@@ -59,7 +59,7 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 | `skills/repo-kanon/SKILL.md` | what the agent reads first: the modes, the profiles, the path from audit to report |
 | `skills/repo-kanon/references/` | the catalogue: every rule with its **Why**, **Check**, **Fix** and **Source**, one file per section |
 | `skills/repo-kanon/assets/` | the templates the skill copies into a repository |
-| `skills/repo-kanon/scripts/` | `audit.py` and `pin_actions.py`: the standard library of Python 3.9 only |
+| `skills/repo-kanon/scripts/` | `audit.py` with `kanon_reader.py`, and `pin_actions.py`: the standard library of Python 3.9 only |
 | `tools/` | copies of `assets/tools/`, which this repository runs on itself; `field.py` and `rule_pages.py`, its own |
 | `docs/site/` | the style and the search of the site of the rules |
 | `evals/` | the cases of `claude plugin eval` |
@@ -75,6 +75,9 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
    reference, and a test says so. An italic of underscores and a bare address stay as they are written.
 2. **The audit**: its line in `RULES_TABLE` and its check in `scripts/audit.py`. A rule the script cannot
    judge returns `manual` with what to look at; one that does not apply returns `skip` with the reason.
+   What the check has to read of a repository (a format, a command of git, an answer of GitHub) goes in
+   `scripts/kanon_reader.py`, in the class `Repo` or next to it. The two files are one script
+   ([ADR-0005](docs/adr/0005-the-audit-is-two-files.md)), and each stays under 262,144 bytes.
 3. **The templates**: whatever `assets/` needs so that a repository set up by the skill passes the rule.
 4. **The tests**: a repository that passes and one that fails, in `tests/`.
 5. **The evals**, when the rule changes what an agent does: a grader in the case it concerns.

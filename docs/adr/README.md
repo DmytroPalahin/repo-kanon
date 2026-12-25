@@ -9,6 +9,7 @@ status and a date, then three parts: **Context**, **Decision** and **Consequence
 | [ADR-0002: The scripts use the standard library of Python 3.9 only](0002-scripts-use-the-standard-library-only.md) | Accepted |
 | [ADR-0003: The skill changes GitHub only after a yes, through files and commands it shows](0003-github-changes-only-after-a-yes.md) | Accepted |
 | [ADR-0004: The baseline counts problems, and names only rules](0004-the-baseline-counts-problems.md) | Accepted |
+| [ADR-0005: The audit is two files: the rules, and what reads a repository](0005-the-audit-is-two-files.md) | Accepted |
 
 ## 📝 Add a record
 

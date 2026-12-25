@@ -8,6 +8,7 @@ import sys
 import pytest
 
 import audit
+import kanon_reader
 
 # --------------------------------------------------------------------------- the catalogue
 
@@ -96,7 +97,7 @@ def test_text_files_leave_out_binary_and_large_files(make_repo, repo_of):
         {
             "a.txt": "text",
             "logo.png": b"\x89PNG\0\0",
-            "big.txt": "x" * (audit.MAX_FILE + 1),
+            "big.txt": "x" * (kanon_reader.MAX_FILE + 1),
         }
     )
     assert repo_of(root).text_files == ["a.txt"]

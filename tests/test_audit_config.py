@@ -8,6 +8,7 @@ import sys
 import pytest
 
 import audit
+import kanon_reader
 
 # the two readers of TOML: tomllib, and the one for Python 3.9 and 3.10
 READERS = [
@@ -22,7 +23,7 @@ READERS = [
 @pytest.fixture(params=READERS)
 def reader(request, monkeypatch):
     if request.param == "fallback":
-        monkeypatch.setattr(audit.importlib.util, "find_spec", lambda _: None)
+        monkeypatch.setattr(kanon_reader.importlib.util, "find_spec", lambda _: None)
     return request.param
 
 
@@ -153,11 +154,11 @@ def test_the_problems_of_a_detail_are_counted(detail, number):
 
 
 def test_the_rest_of_a_long_list_counts_what_it_names():
-    items = [f"item {number}" for number in range(audit.MAX_LISTED)]
-    before = audit.listing([*items, "no hook a, b", "no key"])
-    after = audit.listing([*items, "no hook a, b, c, d", "no key"])
-    assert audit.problems_in(before) == audit.MAX_LISTED + 3
-    assert audit.problems_in(after) == audit.MAX_LISTED + 5
+    items = [f"item {number}" for number in range(kanon_reader.MAX_LISTED)]
+    before = kanon_reader.listing([*items, "no hook a, b", "no key"])
+    after = kanon_reader.listing([*items, "no hook a, b, c, d", "no key"])
+    assert audit.problems_in(before) == kanon_reader.MAX_LISTED + 3
+    assert audit.problems_in(after) == kanon_reader.MAX_LISTED + 5
 
 
 WORKFLOW = """\

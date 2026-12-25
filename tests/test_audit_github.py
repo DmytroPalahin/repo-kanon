@@ -9,6 +9,7 @@ import subprocess
 import pytest
 
 import audit
+import kanon_reader
 
 # a day ago, and years ago: GitHub writes its times in ISO 8601, in UTC
 RECENT = (dt.datetime.now(tz=dt.timezone.utc) - dt.timedelta(days=1)).strftime(
@@ -723,22 +724,22 @@ def test_github_run_reads_the_answer_of_gh(monkeypatch, tmp_path, result, answer
         calls.append(args)
         return result
 
-    monkeypatch.setattr(audit, "tool", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(kanon_reader, "tool", lambda name: f"/bin/{name}")
     monkeypatch.setattr(subprocess, "run", run)
-    github = audit.GitHub(name="owner/demo", root=tmp_path)
+    github = kanon_reader.GitHub(name="owner/demo", root=tmp_path)
     assert github.get("license") == answer
     assert github.get("license") == answer  # from the cache
     assert calls == [["/bin/gh", "api", "--method", "GET", "repos/owner/demo/license"]]
 
 
 def test_github_run_without_gh_or_in_time(monkeypatch, tmp_path):
-    github = audit.GitHub(name="owner/demo", root=tmp_path)
+    github = kanon_reader.GitHub(name="owner/demo", root=tmp_path)
     assert github.get() == (0, "gh is not installed")
 
     def run(args, **options):
         raise subprocess.TimeoutExpired(cmd=args, timeout=1)
 
-    monkeypatch.setattr(audit, "tool", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(kanon_reader, "tool", lambda name: f"/bin/{name}")
     monkeypatch.setattr(subprocess, "run", run)
     assert github.get() == (0, "gh did not answer in time")
 
@@ -752,13 +753,13 @@ def test_github_run_without_gh_or_in_time(monkeypatch, tmp_path):
     ],
 )
 def test_detect_repository_asks_gh(monkeypatch, tmp_path, result, name):
-    monkeypatch.setattr(audit, "tool", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(kanon_reader, "tool", lambda name: f"/bin/{name}")
     monkeypatch.setattr(subprocess, "run", lambda *_args, **_options: result)
-    assert audit.detect_repository(tmp_path) == name
+    assert kanon_reader.detect_repository(tmp_path) == name
 
 
 def test_detect_repository_without_gh(tmp_path):
-    assert audit.detect_repository(tmp_path) is None
+    assert kanon_reader.detect_repository(tmp_path) is None
 
 
 @pytest.mark.parametrize(

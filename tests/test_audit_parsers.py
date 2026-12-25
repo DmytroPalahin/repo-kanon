@@ -9,6 +9,7 @@ import textwrap
 import pytest
 
 import audit
+import kanon_reader
 
 
 def dedent(text: str) -> str:
@@ -35,7 +36,7 @@ def test_yaml_reads_a_workflow_with_on_as_a_key_not_a_boolean():
                   persist-credentials: false
               - run: make test
     """)
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "name": "CI",
         "on": {"push": {"branches": ["main"]}, "pull_request": None},
         "permissions": {},
@@ -79,7 +80,7 @@ def test_yaml_reads_a_workflow_with_on_as_a_key_not_a_boolean():
     ],
 )
 def test_yaml_scalars_and_flow_collections(text, expected):
-    assert audit.YamlReader(text).document() == expected
+    assert kanon_reader.YamlReader(text).document() == expected
 
 
 def test_yaml_flow_collection_over_several_lines():
@@ -90,7 +91,7 @@ def test_yaml_flow_collection_over_several_lines():
         ]
         next: 1
     """)
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "branches": ["main", "release/*"],
         "next": 1,
     }
@@ -108,7 +109,7 @@ def test_yaml_block_scalars_keep_their_lines_without_the_indent():
           b
         after: x
     """)
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "run": "echo one\n\n  indented\necho two",
         "folded": "a\nb",
         "after": "x",
@@ -130,7 +131,7 @@ def test_yaml_block_scalars_keep_their_lines_without_the_indent():
 )
 def test_yaml_values_that_start_or_end_on_another_line(text, value):
     """Prettier writes a long list so: the reader once stopped there and lost the rest."""
-    assert audit.YamlReader(text).document() == {"a": value, "z": 1}
+    assert kanon_reader.YamlReader(text).document() == {"a": value, "z": 1}
 
 
 def test_yaml_anchors_and_aliases_are_written_out():
@@ -157,7 +158,7 @@ def test_yaml_anchors_and_aliases_are_written_out():
     steps = [{"uses": "actions/checkout@v5"}, {"run": "make test"}]
     job = {"env": {"A": 1}, "steps": steps}
     lint = {"run": "make lint"}
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "env": {"A": 1},
         "jobs": {
             "a": job,
@@ -170,7 +171,7 @@ def test_yaml_anchors_and_aliases_are_written_out():
 
 def test_yaml_merge_key_gives_way_to_the_keys_of_the_mapping():
     text = "base: &base\n  a: 1\n  b: 1\nnext:\n  b: 2\n  <<: *base\n"
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "base": {"a": 1, "b": 1},
         "next": {"a": 1, "b": 2},
     }
@@ -178,7 +179,7 @@ def test_yaml_merge_key_gives_way_to_the_keys_of_the_mapping():
 
 @pytest.mark.parametrize("text", ["a: *nobody\n", "a: *.md\n", "a: &a\n  b: *a\n"])
 def test_yaml_alias_of_nothing_comes_back_as_text(text):
-    assert "*" in str(audit.YamlReader(text).document())
+    assert "*" in str(kanon_reader.YamlReader(text).document())
 
 
 def test_yaml_plain_scalar_goes_on_over_the_next_lines():
@@ -187,7 +188,7 @@ def test_yaml_plain_scalar_goes_on_over_the_next_lines():
           github.ref == 'refs/heads/main'
         then: done
     """)
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "if": "github.event_name == 'push' && github.ref == 'refs/heads/main'",
         "then": "done",
     }
@@ -203,7 +204,7 @@ def test_yaml_sequence_at_the_indent_of_its_key_and_nested_sequences():
             - b
           - c
     """)
-    assert audit.YamlReader(text).document() == {
+    assert kanon_reader.YamlReader(text).document() == {
         "needs": ["lint", "test"],
         "matrix": [["a", "b"], "c"],
     }
@@ -211,16 +212,16 @@ def test_yaml_sequence_at_the_indent_of_its_key_and_nested_sequences():
 
 def test_yaml_skips_comments_and_document_markers():
     text = "---\n# a comment\n\na: 1 # one\n...\n"
-    assert audit.YamlReader(text).document() == {"a": 1}
+    assert kanon_reader.YamlReader(text).document() == {"a": 1}
 
 
 @pytest.mark.parametrize("text", ["", "# only a comment\n", "---\n"])
 def test_yaml_empty_document_is_none(text):
-    assert audit.YamlReader(text).document() is None
+    assert kanon_reader.YamlReader(text).document() is None
 
 
 def test_yaml_a_lone_scalar_document():
-    assert audit.YamlReader("just text").document() == "just text"
+    assert kanon_reader.YamlReader("just text").document() == "just text"
 
 
 @pytest.mark.parametrize(
@@ -232,7 +233,7 @@ def test_yaml_a_lone_scalar_document():
     ],
 )
 def test_as_dict_keys_become_text_and_anything_else_empty(value, expected):
-    assert audit.as_dict(value) == expected
+    assert kanon_reader.as_dict(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -240,7 +241,7 @@ def test_as_dict_keys_become_text_and_anything_else_empty(value, expected):
     [(None, []), ("one", ["one"]), ([1, 2], [1, 2])],
 )
 def test_as_list_turns_a_scalar_into_a_list_of_one(value, expected):
-    assert audit.as_list(value) == expected
+    assert kanon_reader.as_list(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -248,14 +249,14 @@ def test_as_list_turns_a_scalar_into_a_list_of_one(value, expected):
     [(None, ""), (True, "true"), (False, "false"), (7, "7"), ("x", "x")],
 )
 def test_text_of_writes_booleans_as_yaml_does(value, expected):
-    assert audit.text_of(value) == expected
+    assert kanon_reader.text_of(value) == expected
 
 
 def test_dig_reaches_deep_values_and_gives_none_on_the_way_out():
     data = {"tool": {"ruff": {"lint": {"select": ["E"]}}}}
-    assert audit.dig(data, "tool", "ruff", "lint", "select") == ["E"]
-    assert audit.dig(data, "tool", "mypy", "strict") is None
-    assert audit.dig("text", "a") is None
+    assert kanon_reader.dig(data, "tool", "ruff", "lint", "select") == ["E"]
+    assert kanon_reader.dig(data, "tool", "mypy", "strict") is None
+    assert kanon_reader.dig("text", "a") is None
 
 
 # --------------------------------------------------------------------------- TOML
@@ -322,16 +323,16 @@ def without_tomllib(monkeypatch):
 
 
 def test_parse_toml_reads_what_the_checks_need():
-    assert audit.parse_toml(PYPROJECT) == PYPROJECT_DATA
+    assert kanon_reader.parse_toml(PYPROJECT) == PYPROJECT_DATA
 
 
 def test_toml_fallback_reads_the_same_as_tomllib():
-    assert audit.toml_fallback(PYPROJECT) == PYPROJECT_DATA
+    assert kanon_reader.toml_fallback(PYPROJECT) == PYPROJECT_DATA
 
 
 def test_parse_toml_uses_the_fallback_without_tomllib(monkeypatch):
     without_tomllib(monkeypatch)
-    assert audit.parse_toml(PYPROJECT) == PYPROJECT_DATA
+    assert kanon_reader.parse_toml(PYPROJECT) == PYPROJECT_DATA
 
 
 def test_toml_fallback_dotted_keys_and_arrays_of_tables():
@@ -342,30 +343,30 @@ def test_toml_fallback_dotted_keys_and_arrays_of_tables():
         ["quoted"]
         "a.b" = 1
     """)
-    assert audit.toml_fallback(text) == {
+    assert kanon_reader.toml_fallback(text) == {
         "tool": {"uv": {"package": False}},
         "quoted": {"a": {"b": 1}},
     }
 
 
 def test_parse_toml_of_nothing_is_empty():
-    assert audit.parse_toml("") == {}
+    assert kanon_reader.parse_toml("") == {}
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib from Python 3.11")
 def test_parse_toml_raises_value_error_on_invalid_toml():
     with pytest.raises(ValueError, match="line 1"):
-        audit.parse_toml("[project\nname = 1\n")
+        kanon_reader.parse_toml("[project\nname = 1\n")
 
 
 def test_toml_fallback_reads_what_it_can_of_invalid_toml(monkeypatch):
     without_tomllib(monkeypatch)
-    assert audit.parse_toml("[project\nname = 1\n") == {"name": 1}
+    assert kanon_reader.parse_toml("[project\nname = 1\n") == {"name": 1}
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib from Python 3.11")
 def test_load_toml_gives_nothing_for_invalid_toml():
-    assert audit.load_toml("[project\nname = 1\n") == {}
+    assert kanon_reader.load_toml("[project\nname = 1\n") == {}
 
 
 # --------------------------------------------------------------------------- Markdown
@@ -400,7 +401,7 @@ DOCUMENT = dedent("""
 
 
 def test_headings_atx_and_setext_outside_code_and_comments():
-    assert [(level, text) for _, level, text in audit.headings(DOCUMENT)] == [
+    assert [(level, text) for _, level, text in kanon_reader.headings(DOCUMENT)] == [
         (1, "Title"),
         (1, "Setext title"),
         (2, "Second level"),
@@ -423,11 +424,11 @@ def test_headings_atx_and_setext_outside_code_and_comments():
     ],
 )
 def test_slugify_gives_the_anchor_github_gives(heading, anchor):
-    assert audit.slugify(heading) == anchor
+    assert kanon_reader.slugify(heading) == anchor
 
 
 def test_anchors_number_repeated_headings_and_read_html_ids():
-    found = audit.anchors(DOCUMENT)
+    found = kanon_reader.anchors(DOCUMENT)
     assert {"repeat", "repeat-1", "repeat-2", "custom-anchor", "title"} <= found
     assert "hidden-heading" not in found
 
@@ -442,7 +443,7 @@ def test_links_outside_code_with_their_line():
         ```
         [nested [brackets]](nested.md)
     """)
-    assert list(audit.links(text)) == [
+    assert list(kanon_reader.links(text)) == [
         (1, "docs/guide.md#setup"),
         (1, "img/logo.png"),
         (2, "page.html"),
@@ -453,7 +454,7 @@ def test_links_outside_code_with_their_line():
 
 def test_code_texts_are_the_spans_and_the_fenced_blocks():
     text = "Run `make lint` or ``make `x` test``.\n\n~~~\nmake check\n~~~\n"
-    assert audit.code_texts(text) == ["make lint", "make `x` test", "make check"]
+    assert kanon_reader.code_texts(text) == ["make lint", "make `x` test", "make check"]
 
 
 # --------------------------------------------------------------------------- Makefile
@@ -485,7 +486,7 @@ MAKEFILE = dedent("""
 
 
 def test_parse_makefile_targets_descriptions_and_default():
-    makefile = audit.parse_makefile(MAKEFILE)
+    makefile = kanon_reader.parse_makefile(MAKEFILE)
     assert sorted(makefile.targets) == ["check", "lint", "setup"]
     assert makefile.phony == {"setup", "lint", "check"}
     assert makefile.default == "help"
@@ -495,7 +496,7 @@ def test_parse_makefile_targets_descriptions_and_default():
 
 
 def test_parse_makefile_variables_conditional_and_appended():
-    variables = audit.parse_makefile(MAKEFILE).variables
+    variables = kanon_reader.parse_makefile(MAKEFILE).variables
     assert variables["PRECOMMIT"] == "$(UV) run pre-commit"  # ?= does not override
     assert variables["FLAGS"] == "--a --b"  # += appends
     assert variables["LATE"] == "${FLAGS} --c"
@@ -504,7 +505,7 @@ def test_parse_makefile_variables_conditional_and_appended():
 
 
 def test_parse_makefile_expands_the_variables_of_the_recipes():
-    makefile = audit.parse_makefile(MAKEFILE)
+    makefile = kanon_reader.parse_makefile(MAKEFILE)
     assert makefile.targets["setup"].recipe == [
         "uv run pre-commit install --a --b --c $(UNKNOWN)"
     ]
@@ -512,7 +513,7 @@ def test_parse_makefile_expands_the_variables_of_the_recipes():
 
 
 def test_parse_makefile_first_target_is_the_default_without_default_goal():
-    makefile = audit.parse_makefile("build:\n\techo\nhelp:\n\techo\n")
+    makefile = kanon_reader.parse_makefile("build:\n\techo\nhelp:\n\techo\n")
     assert makefile.default == "build"
 
 
@@ -526,7 +527,7 @@ def test_parse_makefile_first_target_is_the_default_without_default_goal():
     ],
 )
 def test_expand_make(text, variables, expected):
-    assert audit.expand_make(text, variables) == expected
+    assert kanon_reader.expand_make(text, variables) == expected
 
 
 @pytest.mark.parametrize(
@@ -545,7 +546,7 @@ def test_expand_make(text, variables, expected):
     ],
 )
 def test_make_calls_counts_make_only_where_a_command_starts(text, calls):
-    assert audit.make_calls(text) == calls
+    assert kanon_reader.make_calls(text) == calls
 
 
 # --------------------------------------------------------------------------- workflows
@@ -561,20 +562,20 @@ def test_make_calls_counts_make_only_where_a_command_starts(text, calls):
     ],
 )
 def test_triggers_of_every_form_of_on(on, expected):
-    assert audit.triggers({"on": on}) == expected
+    assert kanon_reader.triggers({"on": on}) == expected
 
 
 @pytest.mark.parametrize(
     ("permissions", "expected"),
     [
-        ("write-all", dict.fromkeys(audit.WRITE_SCOPES, "write")),
-        ("read-all", dict.fromkeys(audit.WRITE_SCOPES, "read")),
+        ("write-all", dict.fromkeys(kanon_reader.WRITE_SCOPES, "write")),
+        ("read-all", dict.fromkeys(kanon_reader.WRITE_SCOPES, "read")),
         ({"contents": "write"}, {"contents": "write"}),
         (None, {}),
     ],
 )
 def test_permissions_of(permissions, expected):
-    assert audit.permissions_of({"permissions": permissions}) == expected
+    assert kanon_reader.permissions_of({"permissions": permissions}) == expected
 
 
 def test_concurrency_of_text_and_mapping():
@@ -602,13 +603,13 @@ def test_concurrency_of_text_and_mapping():
     ],
 )
 def test_differs_ignores_extra_keys_and_the_order_of_lists(expected, actual, result):
-    assert audit.differs(expected, actual) is result
+    assert kanon_reader.differs(expected, actual) is result
 
 
 def test_listing_names_a_few_and_counts_the_rest():
     items = [f"f{number}" for number in range(9)]
-    assert audit.listing(items) == "f0; f1; f2; f3; f4; f5; and 3 more"
-    assert audit.listing(["a", "b"]) == "a; b"
+    assert kanon_reader.listing(items) == "f0; f1; f2; f3; f4; f5; and 3 more"
+    assert kanon_reader.listing(["a", "b"]) == "a; b"
 
 
 def test_cell_escapes_pipes_and_joins_lines():
@@ -641,7 +642,7 @@ CHANGELOG = dedent("""
 
 
 def test_changelog_sections_cut_the_links_off_the_last_body():
-    sections = audit.changelog_sections(CHANGELOG)
+    sections = kanon_reader.changelog_sections(CHANGELOG)
     assert [(version, date) for version, date, _ in sections] == [
         ("Unreleased", None),
         ("1.10.0", "2026-03-01"),
@@ -651,7 +652,7 @@ def test_changelog_sections_cut_the_links_off_the_last_body():
 
 
 def test_changelog_problems_of_a_good_changelog():
-    assert audit.changelog_problems(CHANGELOG) == []
+    assert kanon_reader.changelog_problems(CHANGELOG) == []
 
 
 @pytest.mark.parametrize(
@@ -672,20 +673,23 @@ def test_changelog_problems_of_a_good_changelog():
     ],
 )
 def test_changelog_problems_of_a_broken_changelog(old, new, problem):
-    issues = audit.changelog_problems(CHANGELOG.replace(old, new))
+    issues = kanon_reader.changelog_problems(CHANGELOG.replace(old, new))
     assert any(problem in issue for issue in issues), issues
 
 
 def test_semver_key_sorts_versions_as_numbers():
-    assert audit.semver_key("1.10.0-rc.1") == (1, 10, 0)
-    assert sorted(["1.10.0", "1.9.0"], key=audit.semver_key) == ["1.9.0", "1.10.0"]
+    assert kanon_reader.semver_key("1.10.0-rc.1") == (1, 10, 0)
+    assert sorted(["1.10.0", "1.9.0"], key=kanon_reader.semver_key) == [
+        "1.9.0",
+        "1.10.0",
+    ]
 
 
 @pytest.mark.parametrize(
     ("text", "result"), [("2026-02-28", True), ("2026-02-30", False), ("soon", False)]
 )
 def test_is_a_date(text, result):
-    assert audit.is_a_date(text) is result
+    assert kanon_reader.is_a_date(text) is result
 
 
 # --------------------------------------------------------------------------- commits

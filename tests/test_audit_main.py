@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -448,3 +450,73 @@ def test_the_script_runs_as_a_program(project, model_root):
     )
     assert result.returncode == 0, result.stderr
     assert "| LAY-01 " in result.stdout
+
+
+NO_READER = (
+    "error: kanon_reader.py of the same release of repo-kanon has to be next to "
+    "kanon_audit.py: copy the two files together\n"
+)
+
+
+@pytest.fixture
+def copied(project, tmp_path):
+    """copied(*options): the audit as a project carries it, run on the model; its folder."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    scripts = project / "skills/repo-kanon/scripts"
+    shutil.copy(scripts / "audit.py", tools / "kanon_audit.py")
+    shutil.copy(scripts / "kanon_reader.py", tools)
+    # nothing of the machine that runs the tests decides where Python keeps what it compiles
+    env = {name: value for name, value in os.environ.items() if "PYTHON" not in name}
+
+    def run(*options: str, on: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, *options, str(tools / "kanon_audit.py"), str(on)],
+            capture_output=True,
+            encoding="utf-8",
+            env=env,
+            cwd=on,
+            check=False,
+        )
+
+    return tools, run
+
+
+@pytest.mark.parametrize(
+    "options", [["-I"], []], ids=["as the action", "as make audit"]
+)
+def test_a_copy_finds_its_other_half_and_leaves_nothing_behind(
+    copied, model_root, options
+):
+    """-I leaves the folder of a script out of the path; the audit writes only its baseline."""
+    tools, run = copied
+    result = run(*options, on=model_root)
+    assert result.returncode == 0, result.stderr
+    assert "| LAY-01 " in result.stdout
+    assert sorted(path.name for path in tools.iterdir()) == [
+        "kanon_audit.py",
+        "kanon_reader.py",
+    ]
+
+
+@pytest.mark.parametrize(
+    "reader",
+    [None, "PASS = 'pass'\n"],
+    ids=["missing", "of another release"],
+)
+def test_a_copy_without_its_other_half_says_what_to_do(copied, model_root, reader):
+    tools, run = copied
+    (tools / "kanon_reader.py").unlink()
+    if reader:
+        (tools / "kanon_reader.py").write_text(reader, encoding="utf-8")
+    result = run("-I", on=model_root)
+    assert (result.returncode, result.stdout, result.stderr) == (2, "", NO_READER)
+
+
+def test_an_error_inside_the_other_half_is_not_hidden(copied, model_root):
+    """Only its absence has a message of its own: another fault shows where it is."""
+    tools, run = copied
+    (tools / "kanon_reader.py").write_text("import no_such_module\n", encoding="utf-8")
+    result = run("-I", on=model_root)
+    assert result.returncode == 1
+    assert "No module named 'no_such_module'" in result.stderr

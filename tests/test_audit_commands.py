@@ -8,6 +8,7 @@ import textwrap
 import pytest
 
 import audit
+import kanon_reader
 
 TESTS = {"tests/test_one.py": "def test_one():\n    assert True\n"}
 PYPROJECT = '[project]\nname = "demo"\n'
@@ -180,7 +181,7 @@ def test_just_recipes_reads_the_public_ones():
         _hidden:
             echo no
     """)
-    assert audit.just_recipes(text) == {"test": " build\npytest {{path}}"}
+    assert kanon_reader.just_recipes(text) == {"test": " build\npytest {{path}}"}
 
 
 # --------------------------------------------------------------------------- Renovate
@@ -271,7 +272,7 @@ def test_sec_03_without_dependabot_and_renovate(make_repo, outcome):
     ],
 )
 def test_a_task_of_every_package_is_found(line, names):
-    assert audit.workspace_tasks(line) == names
+    assert kanon_reader.workspace_tasks(line) == names
 
 
 @pytest.mark.parametrize(

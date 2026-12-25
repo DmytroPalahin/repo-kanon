@@ -16,6 +16,7 @@ import re
 import pytest
 
 import audit
+import kanon_reader
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills" / "repo-kanon"
@@ -177,6 +178,21 @@ def test_every_template_names_the_rules_it_serves():
     assert set(table) == files | {"scripts/audit.py"}
     ids = {rule.rule_id for rule in audit.RULES}
     assert {name: rules - ids for name, rules in table.items() if rules - ids} == {}
+
+
+def test_whatever_says_to_copy_the_audit_names_its_two_files():
+    """A half without the other does not run."""
+    lines = [
+        (path.name, line)
+        for path in [SKILL / "SKILL.md", *REFERENCES.glob("*.md")]
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if "scripts/audit.py" in line and "kanon_audit.py" in line
+    ]
+    assert len(lines) >= 7
+    half = [
+        f"{name}: {line[:60]}" for name, line in lines if "kanon_reader" not in line
+    ]
+    assert half == []
 
 
 def test_the_readme_counts_the_templates_of_each_profile():
@@ -376,10 +392,15 @@ WRITES = {
 NETWORK = {"socket", "http", "urllib.request", "ftplib", "smtplib", "ssl"}
 
 
-def calls_of(script: str) -> tuple[ast.Module, list[ast.Call]]:
-    """The tree of a script of the skill and every call in it."""
-    text = (SKILL / "scripts" / script).read_text(encoding="utf-8")
-    tree = ast.parse(text)
+AUDIT = ("audit.py", "kanon_reader.py")  # the rules, and what reads a repository
+
+
+def calls_of(*scripts: str) -> tuple[ast.Module, list[ast.Call]]:
+    """The statements of scripts of the skill, as one tree, and every call in them."""
+    tree = ast.Module(body=[], type_ignores=[])
+    for script in scripts:
+        text = (SKILL / "scripts" / script).read_text(encoding="utf-8")
+        tree.body += ast.parse(text).body
     return tree, [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
 
 
@@ -394,14 +415,15 @@ def constants(call: ast.Call) -> list[object]:
 
 
 @pytest.mark.parametrize(
-    ("script", "programs", "writes"),
+    ("scripts", "programs", "writes"),
     [
-        ("audit.py", {"git", "gh", "gitleaks"}, {"write_bytes"}),
-        ("pin_actions.py", {"git"}, {"write_bytes"}),
+        (AUDIT, {"git", "gh", "gitleaks"}, {"write_bytes"}),
+        (("pin_actions.py",), {"git"}, {"write_bytes"}),
     ],
+    ids=["audit", "pin_actions"],
 )
-def test_a_script_runs_and_writes_what_the_readme_says(script, programs, writes):
-    tree, calls = calls_of(script)
+def test_a_script_runs_and_writes_what_the_readme_says(scripts, programs, writes):
+    tree, calls = calls_of(*scripts)
     # every program is looked up with tool(), in PATH only, and started without a shell
     assert {
         name
@@ -434,8 +456,13 @@ def test_a_script_runs_and_writes_what_the_readme_says(script, programs, writes)
     assert not imported & NETWORK
 
 
+def test_what_reads_a_repository_writes_nothing():
+    _, calls = calls_of("kanon_reader.py")
+    assert not {called_name(call) for call in calls} & WRITES
+
+
 def test_the_audit_writes_its_baseline_and_nothing_else():
-    tree, calls = calls_of("audit.py")
+    tree, calls = calls_of(*AUDIT)
     writer = next(
         node
         for node in tree.body
@@ -450,7 +477,7 @@ def test_the_audit_writes_its_baseline_and_nothing_else():
 
 
 def test_the_audit_only_reads_github():
-    _, calls = calls_of("audit.py")
+    _, calls = calls_of(*AUDIT)
     asked = [
         constants(call)
         for call in calls
@@ -466,8 +493,9 @@ def test_the_audit_only_reads_github():
             or words[:1] == ["list"]
             or words[:2] == ["repo", "view"]
         ), words
-    text = (SKILL / "scripts" / "audit.py").read_text(encoding="utf-8")
-    assert not re.search(r"\bmutation\b\s*[({]", text)
+    for name in AUDIT:
+        text = (SKILL / "scripts" / name).read_text(encoding="utf-8")
+        assert not re.search(r"\bmutation\b\s*[({]", text)
 
 
 @pytest.mark.parametrize(
@@ -489,8 +517,10 @@ def test_the_makefile_names_the_events_of_the_workflows(makefile, workflows):
     used = {
         event
         for path in (ROOT / workflows).glob("*.yml")
-        for event in audit.triggers(
-            audit.as_dict(audit.YamlReader(path.read_text("utf-8")).document())
+        for event in kanon_reader.triggers(
+            kanon_reader.as_dict(
+                kanon_reader.YamlReader(path.read_text("utf-8")).document()
+            )
         )
     }
     assert line[1].split() == sorted(used)

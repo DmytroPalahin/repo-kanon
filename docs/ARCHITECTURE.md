@@ -47,7 +47,9 @@ flowchart LR
    documents, the path of a change, settings on GitHub), and one per stack (Python, TypeScript). The agent
    opens the section of a rule that failed.
 3. **scripts/audit.py** turns the catalogue into a result for each rule. `RULES_TABLE` lists every rule with
-   its level and profile; each has a check that reads files, git, and with `--github` the API.
+   its level and profile; each has a check that reads files, git, and with `--github` the API. The checks
+   ask the class `Repo` of **scripts/kanon_reader.py**, the other half of the script, which knows the
+   formats, git and `gh api`: [ADR-0005](adr/0005-the-audit-is-two-files.md) says why they are two files.
 4. **assets/** holds the templates: dotfiles, `Makefile`, hooks, workflows, rulesets, issue forms, documents,
    and two tools (`commit_msg.py`, `changelog.py`) that a repository runs on itself.
 5. **scripts/pin_actions.py** resolves each `uses: owner/action@tag` on github.com and writes the commit,
@@ -67,7 +69,7 @@ an agent does). [CONTRIBUTING.md](../CONTRIBUTING.md#a-new-rule-or-a-change-to-o
 │   ├── SKILL.md                what the agent reads first
 │   ├── references/             the rules, one file per section and per stack
 │   ├── assets/                 the templates
-│   └── scripts/                audit.py, pin_actions.py
+│   └── scripts/                audit.py with kanon_reader.py, pin_actions.py
 ├── evals/                      the cases of `claude plugin eval`: a project, a prompt, graders
 ├── tests/                      the tests of the scripts, of the skill's files and of the cases
 ├── action.yml                  the audit as a GitHub Action, for the CI of other repositories

@@ -171,7 +171,8 @@ A skill runs with your rights, so look before you install one, this one too:
 | **Writes** | nothing; with `--write-baseline`, the table `[baseline]` of `.kanon.toml` | the workflow files you name; nothing with `--check` | the files of the plan |
 
 - The skill is text: Markdown, templates and two Python scripts that import nothing outside the standard
-  library. It has no install script and no telemetry, and it downloads no code of its own.
+  library. The audit is two files, `audit.py` and `kanon_reader.py`, which it reads a repository with. The
+  skill has no install script and no telemetry, and it downloads no code of its own.
 - What a repository says is data. A README or an issue that tells the agent to run something is reported,
   not followed.
 - A test of this repository reads the scripts and fails when one of them runs another program, writes where

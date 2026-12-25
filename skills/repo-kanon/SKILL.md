@@ -333,5 +333,6 @@ of a week.
 | `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
 | `references/typescript.md` | | a TypeScript project: pnpm, tsc, ESLint, Prettier, Vitest, npm |
-| `scripts/audit.py` | all | the audit; also copied into projects as `tools/kanon_audit.py` |
+| `scripts/audit.py` | all | the audit; also copied into projects as `tools/kanon_audit.py`, with `kanon_reader.py` |
+| `scripts/kanon_reader.py` | all | what `audit.py` reads a repository with: never run by itself, always copied with it |
 | `scripts/pin_actions.py` | SEC-01 | after writing or changing a workflow |

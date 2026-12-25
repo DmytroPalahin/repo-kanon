@@ -6,7 +6,7 @@ import base64
 
 import pytest
 
-import audit
+import kanon_reader
 
 CONDUCT = "# Code of conduct\n\nWrite to @owner.\n"
 RELEASES = "# Changes\n\n## Version 1.2.0\n\n- Two.\n\n## Version 1.1.0\n\n- One.\n"
@@ -16,7 +16,7 @@ RELEASES = "# Changes\n\n## Version 1.2.0\n\n- Two.\n\n## Version 1.1.0\n\n- One
 def owner_github(fake_github):
     """owner_github(files): a GitHub whose owner has a repository .github with these files."""
 
-    def make(files: dict[str, str]) -> audit.GitHub:
+    def make(files: dict[str, str]) -> kanon_reader.GitHub:
         place = "repos/owner/.github"
         tree = [{"path": name, "type": "blob"} for name in files]
         answers = {
@@ -131,7 +131,7 @@ def test_the_template_of_a_pull_request_may_be_lent(make_repo, repo_of, owner_gi
 )
 def test_doc_06_reads_a_changelog_under_another_name(make_repo, outcome, name):
     root = make_repo({name: RELEASES})
-    versions = len(audit.released_versions(RELEASES))
+    versions = len(kanon_reader.released_versions(RELEASES))
     assert versions
     assert outcome(root, "DOC-06") == ("pass", f"{name}, {versions} release(s)")
     status, detail = outcome(root, "DOC-06", profile="strict")
@@ -227,7 +227,7 @@ def test_doc_06_leaves_other_forms_to_a_person(make_repo, outcome):
     ],
 )
 def test_released_versions_reads_the_usual_headings(text, versions):
-    assert audit.released_versions(text) == versions
+    assert kanon_reader.released_versions(text) == versions
 
 
 # --------------------------------------------------------------------------- what core asks for

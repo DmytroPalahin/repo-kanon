@@ -31,6 +31,9 @@ again. Never skip a hook with `--no-verify`.
   `skills/repo-kanon/scripts/audit.py`, the templates of `assets/`, and a passing and a failing test.
 - **The scripts use the standard library only** and run on Python 3.9: no new import from outside it, no
   syntax newer than 3.9 (ruff targets 3.9, the tests run on 3.9 to 3.15).
+- **The audit is two files**: `audit.py` holds the rules and the report, `kanon_reader.py` how a repository
+  is read (formats, git, GitHub, the class `Repo`). The second never imports the first, and each stays under
+  262,144 bytes.
 - **`SKILL.md` stays under 500 lines**, and its frontmatter `description` under 1,024 characters.
 - **`tools/commit_msg.py` and `tools/changelog.py` are copies** of `skills/repo-kanon/assets/tools/`: change the
   asset, then copy it. `tools/field.py` and `tools/rule_pages.py` are this repository's own.

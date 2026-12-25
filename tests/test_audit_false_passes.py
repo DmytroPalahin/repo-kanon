@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-import audit
+import kanon_reader
 
 PYTHON = {
     "pyproject.toml": '[build-system]\n[project]\nname = "x"\nrequires-python = ">=3.10"\n',
@@ -47,7 +47,7 @@ def ci(*lines: str) -> dict[str, str]:
     ],
 )
 def test_what_installs_or_prints_is_left_out(line, left):
-    assert audit.IDLE.sub("", line).strip() == left
+    assert kanon_reader.IDLE.sub("", line).strip() == left
 
 
 @pytest.mark.parametrize("rule", ["TST-01", "QA-09", "QA-10", "QA-12"])

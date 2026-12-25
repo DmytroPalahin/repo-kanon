@@ -11,13 +11,16 @@ import sys
 import pytest
 
 import audit
+import kanon_reader
 
 ROOT = Path(__file__).resolve().parent.parent
-ACTION = audit.as_dict(
-    audit.YamlReader((ROOT / "action.yml").read_text(encoding="utf-8")).document()
+ACTION = kanon_reader.as_dict(
+    kanon_reader.YamlReader(
+        (ROOT / "action.yml").read_text(encoding="utf-8")
+    ).document()
 )
-(STEP,) = audit.dicts(audit.dig(ACTION, "runs", "steps"))
-SCRIPT = audit.said(STEP, "run")
+(STEP,) = kanon_reader.dicts(kanon_reader.dig(ACTION, "runs", "steps"))
+SCRIPT = kanon_reader.said(STEP, "run")
 TEMPLATE = ROOT / "skills/repo-kanon/assets/github/workflows/repo-kanon.yml"
 DEFAULTS = {
     "AUDIT_PATH": ".",
@@ -66,11 +69,13 @@ def run_action(tmp_path):
 def test_every_input_reaches_the_script_as_a_variable():
     """Pasted into the script, the title of a pull request could run a command."""
     assert "${{" not in SCRIPT
-    assert set(audit.as_dict(ACTION["inputs"])) == {
+    assert set(kanon_reader.as_dict(ACTION["inputs"])) == {
         value.removeprefix("${{ inputs.").removesuffix(" }}")
-        for value in audit.texts(list(audit.as_dict(STEP["env"]).values()))
+        for value in kanon_reader.texts(
+            list(kanon_reader.as_dict(STEP["env"]).values())
+        )
     }
-    assert set(DEFAULTS) == set(audit.as_dict(STEP["env"]))
+    assert set(DEFAULTS) == set(kanon_reader.as_dict(STEP["env"]))
 
 
 def readme_section() -> str:
@@ -85,20 +90,25 @@ def test_the_readme_shows_a_workflow_that_keeps_the_rules(make_repo, outcome):
     root = make_repo({".github/workflows/ci.yml": workflow})
     for rule in ("CI-01", "CI-02", "CI-03", "CI-04", "CI-06", "CI-09", "CI-10"):
         assert outcome(root, rule)[0] == "pass", rule
-    inputs = audit.as_dict(ACTION["inputs"])
+    inputs = kanon_reader.as_dict(ACTION["inputs"])
     rows = [line.split("`")[1] for line in section.splitlines() if line[:3] == "| `"]
     assert sorted(rows) == sorted(inputs)
-    (_, call) = audit.dicts(
-        audit.dig(audit.YamlReader(workflow).document(), "jobs", "audit", "steps")
+    (_, call) = kanon_reader.dicts(
+        kanon_reader.dig(
+            kanon_reader.YamlReader(workflow).document(), "jobs", "audit", "steps"
+        )
     )
-    assert set(audit.as_dict(call["with"])) <= set(inputs)
+    assert set(kanon_reader.as_dict(call["with"])) <= set(inputs)
 
 
 def test_the_template_is_the_workflow_of_the_readme():
     """The skill copies the one, a person the other: they get the same workflow."""
     shown = readme_section().split("```yaml\n")[1].split("```")[0]
     template = TEMPLATE.read_text(encoding="utf-8")
-    assert audit.YamlReader(template).document() == audit.YamlReader(shown).document()
+    assert (
+        kanon_reader.YamlReader(template).document()
+        == kanon_reader.YamlReader(shown).document()
+    )
 
 
 def test_the_readme_and_the_template_call_the_action_of_this_version():
@@ -260,7 +270,8 @@ def test_the_report_is_utf_8_whatever_the_machine_writes(make_repo, run_action):
 def test_the_audit_imports_nothing_from_the_repository(make_repo, run_action):
     """`python -c` has the current folder first in its path: -I leaves it out."""
     taken = "raise SystemExit('taken')\n"
-    root = make_repo({"secrets.py": taken, "json.py": taken, "README.md": "# demo\n"})
+    names = ("secrets.py", "json.py", "kanon_reader.py", "tools/kanon_reader.py")
+    root = make_repo({**dict.fromkeys(names, taken), "README.md": "# demo\n"})
     code, log, _, _ = run_action(root)
     assert code == 1
     assert "taken" not in log

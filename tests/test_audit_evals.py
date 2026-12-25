@@ -15,6 +15,7 @@ import subprocess
 import pytest
 
 import audit
+import kanon_reader
 
 DATE = "2026-11-02T10:00:00Z"
 CASES = [
@@ -68,7 +69,7 @@ def verdicts(placed):
     """verdicts[case][rule]: (status, detail) of the strict profile."""
     found = {}
     for case, root in placed.items():
-        repo = audit.Repo(root=root, profile="strict", github=None, since=None)
+        repo = kanon_reader.Repo(root=root, profile="strict", github=None, since=None)
         results = audit.run_checks(repo, audit.RULES)
         assert repo.unreadable == {}, case
         found[case] = {
@@ -141,7 +142,7 @@ def test_every_case_reads_no_setting_of_github(verdicts, case):
 
 @pytest.mark.parametrize("case", CASES)
 def test_the_json_report_of_a_case_parses(placed, case):
-    repo = audit.Repo(root=placed[case], profile="core", github=None, since=None)
+    repo = kanon_reader.Repo(root=placed[case], profile="core", github=None, since=None)
     data = json.loads(audit.json_report(repo, audit.run_checks(repo, audit.RULES[:5])))
     assert [item["id"] for item in data["results"]] == [
         "LAY-01",
