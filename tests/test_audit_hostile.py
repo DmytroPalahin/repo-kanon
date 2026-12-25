@@ -77,6 +77,31 @@ HOSTILE = {
         "a/" * 60 + "AGENTS.md": "x\n",
         "CODEOWNERS": "**/a/" * 200 + "x @owner\n",
     },
+    "a workspace of stars": (
+        {
+            "package.json": json.dumps(
+                {
+                    "name": "A" * 300_000,
+                    "workspaces": [
+                        "{a,b}" * 60,
+                        *["/".join(["**", "*a*a*a*a*a*a*b"] * 40)] * 400,
+                        *[f"**/{'*/' * depth}**/a?a" for depth in range(8)],
+                    ],
+                }
+            ),
+            "pyproject.toml": "[tool.uv.workspace]\nmembers = [\n"
+            + '"**/a*a*a*a*b/**",\n' * 5000
+            + "]\n",
+        }
+        | {
+            f"a{number}/{'aaa/' * 5}{manifest}": text
+            for number in range(150)
+            for manifest, text in (
+                ("package.json", "{}"),
+                ("pyproject.toml", "[tool.x]\n"),
+            )
+        }
+    ),
     "half a character": {
         ".github/workflows/ci.yml": 'on: push\njobs:\n  "a \\ud800":\n    steps:\n      - uses: x/y@main\n'
     },

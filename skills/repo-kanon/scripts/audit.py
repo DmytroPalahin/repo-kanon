@@ -57,6 +57,7 @@ try:
         LONGEST_LINE,
         MANUAL,
         MAX_FILE,
+        MAX_LISTED,
         NO_CONTENT,
         NOT_FOUND,
         OK,
@@ -4498,6 +4499,27 @@ def osps_line(repo: Repo, results: list[Result]) -> list[str]:
     return ["", line] if person else []
 
 
+def packages_line(repo: Repo) -> list[str]:
+    """The packages of a monorepo: a person sees whether the audit found the right ones."""
+    if len(repo.packages) <= 1:
+        return []
+    declared = sorted(
+        {package.workspace for package in repo.packages if package.workspace}
+    )
+    built = [
+        f"`{plain(package.path, 120)}`" for package in repo.packages if package.builds
+    ]
+    line = f"Packages: {len(repo.packages)}"
+    if declared:
+        line += f" (the workspace of {' and '.join(f'`{name}`' for name in declared)})"
+    more = len(built) - MAX_LISTED
+    shown = ", ".join(built[:MAX_LISTED]) + (f" and {more} more" if more > 0 else "")
+    line += f". Built to install: {shown}." if built else ". None is built to install."
+    if repo.unread_manifests:
+        line += f" Manifests not read: {repo.unread_manifests}."
+    return ["", line]
+
+
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read: what matters first, then every rule."""
     totals = counts(results)
@@ -4517,6 +4539,7 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
             for status, count in totals.items()
             if count or status != KNOWN
         ),
+        *packages_line(repo),
     ]
     if repo.unreadable:
         lines += ["", "## Files the audit could not read", ""]
@@ -4587,6 +4610,18 @@ def json_report(repo: Repo, results: list[Result]) -> str:
             "counts": counts(results),
             "excluded": {"globs": repo.exclude, "files": repo.hidden},
             "unreadable": repo.unreadable,
+            "packages": [
+                {
+                    "path": package.path,
+                    "kind": package.kind,
+                    "name": plain(package.name, 120),
+                    "version": plain(package.version, 40),
+                    "builds_package": package.builds,
+                    "workspace": package.workspace,
+                }
+                for package in repo.packages
+            ],
+            "manifests_not_read": repo.unread_manifests,
             "osps_baseline": {"version": OSPS_VERSION, **osps_level_1(repo, results)},
             "results": [
                 {

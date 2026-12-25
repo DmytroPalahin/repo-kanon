@@ -205,6 +205,7 @@ a project is kept: the `.github` folder, labels, releases, and a weekly routine 
 | --- | --- | --- |
 | Python | uv, ruff, ty, pytest, trusted publishing to PyPI | tried on pilot repositories |
 | TypeScript | pnpm, `tsc`, ESLint or Biome, Vitest, trusted publishing to npm | tried on one library |
+| A monorepo | none yet | the report names the packages of a pnpm, npm, yarn, bun or uv workspace; the rules still read the root |
 | Anything else | the rules that do not depend on the language | the rest is skipped, with the reason |
 
 ## 🚀 Commands
