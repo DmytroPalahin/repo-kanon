@@ -62,7 +62,6 @@ try:
         NOT_FOUND,
         OK,
         PASS,
-        PUBLISH_STEP,
         RECENT_MAIN,
         RELEASE_STEP,
         SEMVER,
@@ -111,6 +110,7 @@ try:
         texts,
         tool,
         triggers,
+        uploads,
         verdict,
         weight,
         without_comments,
@@ -518,7 +518,7 @@ def publishes_files(repo: Repo) -> bool:
     if not repo.release_workflow:
         return False
     text = repo.read(repo.release_workflow)
-    return bool(RELEASE_STEP.search(text) or PUBLISH_STEP.search(text))
+    return bool(RELEASE_STEP.search(text)) or uploads(text)
 
 
 def days_since(value: object) -> float | None:
