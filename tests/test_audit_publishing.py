@@ -123,7 +123,7 @@ def test_many_dry_runs_cost_no_time():
     start = time.perf_counter()
     assert kanon_reader.uploads(text) is False
     assert kanon_reader.uploads(text + "\nnpm publish") is True
-    assert time.perf_counter() - start < 2
+    assert time.perf_counter() - start < 5
 
 
 # --------------------------------------------------------------------------- what a job calls

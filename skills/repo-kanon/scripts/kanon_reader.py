@@ -85,7 +85,7 @@ PUBLISH_STEP = re.compile(
     r"|\byarn npm publish\b|\b(?:changeset|lerna) publish\b|\btwine upload\b|\buv publish\b"
 )
 # what follows a publishing command on its line; an expression, or a command in it, can hold anything
-REST_OF_COMMAND = re.compile(r"(?:[^;&|\n\\$]|\\[\s\S]|\$(?![({]))*")
+REST_OF_COMMAND = re.compile(r"(?:[^;&|\n\\$]+|\\[\s\S]|\$(?![({]))*")
 # the option with which a publishing command uploads nothing
 DRY_RUN = re.compile(r"(?:^|\s)--dry-run(?:=true)?(?=\s|$|['\"])")
 # a script file that a command line names: bash .github/scripts/publish.sh, tsx scripts/publishCI.ts
