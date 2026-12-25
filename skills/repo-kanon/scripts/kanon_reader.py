@@ -1746,6 +1746,14 @@ class Repo:
         return [folder + name for name in LOCK_FILES if folder + name in self.file_set]
 
     @cached_property
+    def locks(self) -> list[str]:
+        """Every lock file a package manager installs from: of the root, and of each project of its own."""
+        found = list(self.lock_files)
+        for project in self.projects:
+            found += self.locks_of(project)
+        return found
+
+    @cached_property
     def built(self) -> list[Package]:
         """The packages built to install: the one of the root, and the members of a workspace.
 

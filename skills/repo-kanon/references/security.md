@@ -105,7 +105,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** a lock file of uv, Poetry, npm, pnpm, Yarn 2 or later, or Bun
 - **Why:** The cooldown of Dependabot (SEC-03) holds back its own pull requests only. A person who runs `npm install`, or an agent that adds a package, takes what was published a minute ago. A day or more gives others the time to find a harmful release, and the registry the time to remove it: pnpm and Yarn wait a day by default.
-- **Check:** The package manager of each lock file waits a day or more. A setting in the repository counts, not one in the home folder of a person: CI does not have it.
+- **Check:** The package manager of each lock file waits a day or more. A setting in the repository counts, not one in the home folder of a person: CI does not have it. For the lock file of a project in a folder of its own, the setting is in that folder.
 
   | Package manager | Setting, for 3 days | Waits by itself |
   | --- | --- | --- |

@@ -66,7 +66,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** should (must in strict) · **Profile:** starter · **Applies:** the repository has a lock file
 - **Why:** An install that may update the lock file tests versions nobody reviewed.
-- **Check:** Every install in a workflow refuses an out-of-date lock file: `UV_LOCKED=1` or `uv sync --locked`, `npm ci`, `pnpm install --frozen-lockfile`.
+- **Check:** Every install in a workflow refuses an out-of-date lock file: `UV_LOCKED=1` or `uv sync --locked`, `npm ci`, `pnpm install --frozen-lockfile`. The lock file of a project in a folder of its own counts: with `backend/uv.lock`, the installs of uv are asked the same.
 - **Fix:** Set the variable at the workflow level, or use the strict command.
 - **Source:** [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci), [UV_LOCKED](https://docs.astral.sh/uv/reference/environment/#uv_locked)
 

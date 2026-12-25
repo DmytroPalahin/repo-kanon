@@ -584,6 +584,11 @@ def check_lay_01(repo: Repo) -> Outcome:
 ENV_USERS = ("pyproject.toml", "requirements.txt", "package.json")
 
 
+def at(home: str, problem: str) -> str:
+    """A problem, named with the folder of its project: backend: no .python-version."""
+    return f"{home[:-1]}: {problem}" if home else problem
+
+
 @check("LAY-02")
 def check_lay_02(repo: Repo) -> Outcome:
     text = repo.read(".gitignore")
@@ -666,10 +671,10 @@ def check_lay_03(repo: Repo) -> Outcome:
         for line in text.splitlines()
         if (parts := line.split()) and not line.startswith("#")
     ]
-    marked = generated(repo.lock_files, rules)
+    marked = generated(repo.locks, rules)
     problems.extend(
         f"{lock} is not marked linguist-generated"
-        for lock in repo.lock_files
+        for lock in repo.locks
         if lock not in marked
     )
     eol = repo.out("ls-files", "--eol")
@@ -3003,16 +3008,17 @@ def check_ci_07(repo: Repo) -> Outcome:
 
 @check("CI-08")
 def check_ci_08(repo: Repo) -> Outcome:
-    if not repo.lock_files:
+    if not repo.locks:
         return skipped("no lock file")
     if not repo.workflow_files:
         return skipped("no workflow")
+    locked_by_uv = any(lock.rpartition("/")[2] == "uv.lock" for lock in repo.locks)
     problems: list[str] = []
     for name in repo.workflow_files:
         text = repo.read(name)
         uses_uv = "setup-uv" in text or bool(re.search(r"\buv (sync|run)\b", text))
         if (
-            "uv.lock" in repo.lock_files
+            locked_by_uv
             and uses_uv
             and not re.search(r"UV_LOCKED|UV_FROZEN|--locked|--frozen", text)
         ):
@@ -3802,7 +3808,7 @@ def setting_at(repo: Repo, place: str) -> object:
     name, _, keys = place.partition(":")
     if name.endswith(".toml"):
         data = load_toml(repo.read(name))
-    elif name == ".npmrc":
+    elif name.endswith(".npmrc"):
         data = dict(re.findall(r"(?m)^\s*([\w-]+)\s*=\s*(\S+)", repo.read(name)))
     else:
         data = repo.yaml(name)
@@ -3814,28 +3820,41 @@ def check_sec_13(repo: Repo) -> Outcome:
     """Each package manager waits a day or more, by a setting or by its version."""
     problems: list[str] = []
     waiting: list[str] = []
-    manager, _, version = said(repo.package_json, "packageManager").partition("@")
-    numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
-    for lock in repo.lock_files:
-        # Yarn 1 cannot wait
-        if lock not in WAITS or "# yarn lockfile v1" in repo.read(lock)[:200]:
-            continue
-        name, unit, *places = WAITS[lock].split()
-        found = [setting_at(repo, place) for place in places]
-        days = max(
-            (in_days(item, unit) for item in found if item is not None), default=-1
-        )
-        if days < 0:
-            unasked = WAITS_UNASKED.get(name)
-            days = int(manager == name.lower() and bool(unasked) and numbers >= unasked)
-        waiting.append(f"{name} waits {days:g} day(s)")
-        if days < 1:
-            file, _, key = places[-1].partition(":")
-            told = waiting[-1] if days else f"{name} takes a release at once"
-            problems.append(f"{told}: set {key} in {file}")
+    # a project in a folder of its own installs alone, with the settings of its folder
+    held = [("", repo.lock_files)]
+    held += [(f"{project.path}/", repo.locks_of(project)) for project in repo.projects]
+    for home, locks in held:
+        declared = said(repo.manifest(f"{home}package.json"), "packageManager")
+        manager, _, version = declared.partition("@")
+        numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
+        for path in locks:
+            lock = path[len(home) :]
+            # Yarn 1 cannot wait
+            if lock not in WAITS or "# yarn lockfile v1" in repo.read(path)[:200]:
+                continue
+            name, unit, *places = WAITS[lock].split()
+            found = [setting_at(repo, home + place) for place in places]
+            days = max(
+                (in_days(item, unit) for item in found if item is not None), default=-1
+            )
+            if days < 0:
+                unasked = WAITS_UNASKED.get(name)
+                days = int(
+                    manager == name.lower() and bool(unasked) and numbers >= unasked
+                )
+            waiting.append(at(home, f"{name} waits {days:g} day(s)"))
+            if days < 1:
+                file, _, key = places[-1].partition(":")
+                told = (
+                    f"{name} waits {days:g} day(s)"
+                    if days
+                    else f"{name} takes a release at once"
+                )
+                problems.append(at(home, f"{told}: set {key} in {home}{file}"))
     if not waiting:
         return skipped("no lock file of a package manager that can wait")
-    return verdict(problems, ", ".join(waiting))
+    more = f" and {len(waiting) - MAX_LISTED} more" if len(waiting) > MAX_LISTED else ""
+    return verdict(problems, ", ".join(waiting[:MAX_LISTED]) + more)
 
 
 @check("SEC-14")

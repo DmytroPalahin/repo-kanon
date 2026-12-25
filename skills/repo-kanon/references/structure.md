@@ -24,7 +24,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core
 - **Why:** Without it, a checkout on Windows rewrites line endings, shell scripts break, and lock files flood the diff of a pull request.
-- **Check:** `.gitattributes` starts from `* text=auto eol=lf`, keeps CRLF for Windows scripts, marks binary formats as `binary` and lock files as `linguist-generated=true`. `git ls-files --eol | grep -E 'i/(crlf|mixed)'` prints nothing.
+- **Check:** `.gitattributes` starts from `* text=auto eol=lf`, keeps CRLF for Windows scripts, marks binary formats as `binary` and lock files as `linguist-generated=true`, the one of a project in a folder of its own too: a pattern without a slash, such as `uv.lock`, names the file in every folder. `git ls-files --eol | grep -E 'i/(crlf|mixed)'` prints nothing.
 - **Fix:** Start from `assets/gitattributes`, then run `git add --renormalize .` and commit the result on its own.
 - **Source:** [Line endings](https://docs.github.com/en/get-started/git-basics/configuring-git-to-handle-line-endings), [Overrides of Linguist](https://github.com/github-linguist/linguist/blob/main/docs/overrides.md)
 
