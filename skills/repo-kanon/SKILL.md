@@ -123,6 +123,9 @@ Read the report like this:
   the report, but do not plan them unless the user asks.
 - `manual`: the script cannot judge it (a setting without `--github`, a judgement such as small
   commits). Run the **Check** of the rule yourself, or ask the user.
+- "Packages": in a monorepo, the packages the audit found and those built to install; `--json`
+  lists each under `packages`. Compare the list with the repository before you plan. The rules
+  still judge the manifest at the root: tell the user which packages no rule has read.
 - "Files not read": the globs of `exclude` hide them from every rule. Tell the user, and look at
   them yourself when they are more than templates or copies: a workflow hidden there is a finding.
 - "OSPS Baseline": how many requirements of its level 1 the rules answer. Never call a project
