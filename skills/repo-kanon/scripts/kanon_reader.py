@@ -1435,6 +1435,7 @@ class Repo:
         self.hidden: int = 0  # how many files --exclude leaves out
         self._texts: dict[str, str] = {}
         self._yaml: dict[str, Data] = {}
+        self._manifests: dict[str, Data] = {}
         # files that exist but cannot be read: the rules that read them are unreliable
         self.unreadable: dict[str, str] = {}
 
@@ -1618,11 +1619,25 @@ class Repo:
         return said(self.package_json, "version") or None
 
     @cached_property
+    def built(self) -> list[Package]:
+        """The packages built to install: the one of the root, and the members of a workspace.
+
+        At the root a Python project decides, not its package.json. A project below the root
+        that no workspace holds is named in the report and not judged: its manifest alone
+        does not say whether anybody installs it.
+        """
+        return [
+            package
+            for package in self.packages
+            if package.builds
+            and (package.path == "." or package.workspace)
+            and not (self.python and package.manifest == "package.json")
+        ]
+
+    @property
     def builds_package(self) -> bool:
-        """The project builds something to install."""
-        if self.python:
-            return "build-system" in self.pyproject
-        return self.node and self.package_json.get("private") is not True
+        """The project builds something to install: at the root, or in a package below it."""
+        return bool(self.built)
 
     # the packages of a monorepo
 
@@ -1666,7 +1681,17 @@ class Repo:
         return max(0, len(self.nested_manifests) - MANY_PACKAGES)
 
     def manifest(self, name: str) -> Data:
-        """A manifest below the root; nothing when it cannot be read."""
+        """A manifest, read once; nothing when one below the root cannot be read."""
+        if name == "package.json":
+            return self.package_json
+        if name == "pyproject.toml":
+            return self.pyproject
+        if name not in self._manifests:
+            self._manifests[name] = self.manifest_below(name)
+        return self._manifests[name]
+
+    def manifest_below(self, name: str) -> Data:
+        """What a manifest below the root holds."""
         if self.size(name) > MAX_FILE:
             return {}
         if name.endswith(".toml"):
@@ -1688,7 +1713,7 @@ class Repo:
         below: list[Package] = []
         for file, kind in MANIFESTS.items():
             if file in self.file_set:
-                data = self.package_json if kind == "node" else self.pyproject
+                data = self.manifest(file)
                 declared = (
                     self.workspaces[kind].declared if kind in self.workspaces else ""
                 )

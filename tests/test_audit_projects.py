@@ -313,8 +313,9 @@ OWN = {
     # no command: go test and go vet are written in the workflow
     "go": {"QA-01", "QA-02"} | RELEASES | NO_HOOKS,
     "rust": {"QA-01", "QA-02", "QA-13"} | RELEASES | NO_HOOKS,
-    # no formatter and no type checker; its releases are those of the packages
-    "monorepo": {"LAY-08", "QA-12", "QA-13", "QA-14", "TST-02"} | NO_HOOKS,
+    # no formatter and no type checker, and nobody installs the tarballs of its packages;
+    # its releases are those of the packages
+    "monorepo": {"LAY-08", "QA-12", "QA-13", "QA-14", "TST-02", "TST-06"} | NO_HOOKS,
     # no linter at all
     "without releases": {"LAY-08", "QA-02", "QA-12", "QA-13", "SEC-13", "TST-02"}
     | NO_HOOKS,

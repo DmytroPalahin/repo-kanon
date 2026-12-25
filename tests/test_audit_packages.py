@@ -464,3 +464,372 @@ def test_the_report_counts_the_manifests_it_did_not_read(
         in audit.markdown_report(repo, [])
     )
     assert json.loads(audit.json_report(repo, []))["manifests_not_read"] == 3
+
+
+# --------------------------------------------------------------------------- the rules of a package
+
+WORKSPACE = {"package.json": '{"private": true, "workspaces": ["packages/*"]}'}
+ON_A_TAG = "on:\n  push:\n    tags: ['v*']\njobs: {}\n"
+
+
+def member(name: str, **keys: object) -> str:
+    return json.dumps({"name": name, "version": "1.2.0", **keys})
+
+
+def matrix(*lines: str) -> dict[str, str]:
+    jobs = "".join(
+        f"  job{number}:\n    strategy:\n      fail-fast: false\n      matrix:\n        {line}\n"
+        for number, line in enumerate(lines)
+    )
+    return {".github/workflows/ci.yml": f"name: CI\non: pull_request\njobs:\n{jobs}"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "declared", "oldest"),
+    [
+        ("python", ">=3.9", "3.9"),
+        ("python", ">=3.10,<4", "3.10"),
+        ("python", "~=3.9", ""),
+        ("node", ">=20", "20"),
+        ("node", ">=18.18 <21", "18.18"),
+        ("node", "^20.19.0 || >=22.12.0", "20.19"),
+        ("node", ">=22.12.0 || ^20.19.0", "20.19"),
+        ("node", "~18.3", "18.3"),
+        ("node", "20.x", "20"),
+        ("node", "v22", "22"),
+        ("node", "18 || 20", "18"),
+        ("node", "<=22", ""),
+        ("node", "*", ""),
+        ("node", "lts/*", ""),
+        ("node", "", ""),
+        ("node", ">=20 ||" * 5000, "20"),
+    ],
+)
+def test_the_oldest_version_a_range_allows(kind, declared, oldest):
+    assert audit.oldest_of(kind, declared) == oldest
+
+
+@pytest.mark.parametrize(
+    ("kind", "versions", "oldest", "expected"),
+    [
+        ("node", ["20", "22"], "20.19", True),
+        ("node", ["22.x"], "22.12", True),
+        ("node", ["v20"], "20", True),
+        ("node", ["latest", "lts/*"], "20", False),
+        ("node", ["24"], "20.19", False),
+        ("python", ["3.9", "3.13"], "3.9", True),
+        ("python", ["3.9.21"], "3.9", False),
+        ("python", ["3"], "3.9", False),
+        ("python", ["3.10"], "3.9", False),
+    ],
+)
+def test_a_matrix_tests_a_line_of_node_and_a_minor_of_python(
+    kind, versions, oldest, expected
+):
+    assert audit.tests_it(kind, versions, oldest) is expected
+
+
+def test_at_the_root_a_python_project_decides_what_is_built(make_repo, repo_of):
+    files = {"pyproject.toml": APP % "tool", "package.json": NODE % "helpers"}
+    repo = repo_of(make_repo(files))
+    assert [package.builds for package in repo.packages] == [True, False]
+    assert (repo.built, repo.builds_package) == ([], False)
+    files["pyproject.toml"] = PYTHON % "tool"
+    assert [package.kind for package in repo_of(make_repo(files)).built] == ["python"]
+
+
+def test_a_project_that_no_workspace_holds_is_named_and_not_judged(
+    make_repo, repo_of, outcome
+):
+    files = {
+        "pyproject.toml": APP % "service",
+        "tools/package.json": member("tools", engines={"node": ">=20"}),
+        "sdk/pyproject.toml": PYTHON % "sdk",
+    }
+    root = make_repo(files)
+    repo = repo_of(root)
+    assert [(package.path, package.builds) for package in repo.packages] == [
+        (".", False),
+        ("sdk", True),
+        ("tools", True),
+    ]
+    assert (repo.built, repo.builds_package) == ([], False)
+    assert outcome(root, "TST-06") == ("skip", "the project builds no package")
+    assert outcome(root, "TST-03")[0] == "skip"
+
+
+def test_tst_03_reads_every_package_of_a_workspace(make_repo, outcome):
+    files = WORKSPACE | {
+        "packages/a/package.json": member("a", engines={"node": ">=20"}),
+        "packages/b/package.json": member(
+            "b", engines={"node": "^18.18.0 || >=20.0.0"}
+        ),
+        "packages/c/package.json": member("c", engines={"node": ">=16"}, private=True),
+    }
+    assert outcome(make_repo(files | matrix("node: [18, 20]")), "TST-03") == (
+        "pass",
+        "tests 18, 20",
+    )
+    assert outcome(make_repo(files | matrix("node: [20, 22]")), "TST-03") == (
+        "fail",
+        "the matrix (20, 22) does not test 18.18, the oldest allowed by packages/b",
+    )
+    assert outcome(make_repo(files), "TST-03") == (
+        "fail",
+        "packages/a; packages/b declare the versions they run on, and CI has no matrix of versions",
+    )
+
+
+def test_tst_03_names_the_root_among_the_packages(make_repo, outcome):
+    files = {
+        "package.json": json.dumps(
+            {
+                "name": "kit",
+                "version": "1.2.0",
+                "workspaces": ["packages/*"],
+                "engines": {"node": ">=18"},
+            }
+        ),
+        "packages/a/package.json": member("a", engines={"node": ">=20"}),
+    }
+    assert outcome(make_repo(files | matrix("node: [20, 22]")), "TST-03") == (
+        "fail",
+        "the matrix (20, 22) does not test 18, the oldest allowed by the root",
+    )
+    assert outcome(make_repo(files | matrix("node: [18, 22]")), "TST-03") == (
+        "fail",
+        "the matrix (18, 22) does not test 20, the oldest allowed by packages/a",
+    )
+    assert outcome(make_repo(files | matrix("node: [18, 20]")), "TST-03") == (
+        "pass",
+        "tests 18, 20",
+    )
+
+
+def test_tst_03_without_a_package_to_install_or_a_range(make_repo, outcome):
+    private = WORKSPACE | {
+        "packages/a/package.json": member("a", engines={"node": ">=20"}, private=True)
+    }
+    assert outcome(make_repo(private), "TST-03") == (
+        "skip",
+        "not a package: it runs on the one version of .python-version or .nvmrc",
+    )
+    no_range = WORKSPACE | {"packages/a/package.json": member("a")}
+    assert outcome(make_repo(no_range), "TST-03") == (
+        "skip",
+        "no package built to install declares its oldest version",
+    )
+
+
+def test_tst_03_compares_each_kind_with_the_matrix_of_its_versions(make_repo, outcome):
+    files = {
+        "pyproject.toml": APP % "root" + '[tool.uv.workspace]\nmembers = ["svc"]\n',
+        "package.json": '{"private": true, "workspaces": ["web"]}',
+        "svc/pyproject.toml": (
+            PYTHON % "svc"
+            + 'requires-python = ">=3.10"\n'
+            + 'classifiers = ["Programming Language :: Python :: 3.10"]\n'
+        ),
+        "web/package.json": member("web", engines={"node": ">=20"}),
+    }
+    both = matrix('python-version: ["3.10"]', "node: [20, 22]")
+    assert outcome(make_repo(files | both), "TST-03") == (
+        "pass",
+        "tests 20, 22; tests 3.10",
+    )
+    newer = matrix('python-version: ["3.10", "3.13"]', "node: [22]")
+    assert outcome(make_repo(files | newer), "TST-03") == (
+        "fail",
+        (
+            "the matrix (22) does not test 20, the oldest allowed by web; "
+            "svc: the classifiers name 3.10, the matrix tests 3.10, 3.13"
+        ),
+    )
+
+
+def test_tst_06_applies_to_a_package_of_a_workspace(make_repo, outcome):
+    files = WORKSPACE | {"packages/a/package.json": member("a")}
+    assert outcome(make_repo(files), "TST-06") == (
+        "fail",
+        "CI does not install the built package alone to run it",
+    )
+    ci = "on: push\njobs:\n  build:\n    steps:\n      - run: npm install ./a-1.2.0.tgz\n"
+    assert outcome(make_repo(files | {".github/workflows/ci.yml": ci}), "TST-06") == (
+        "pass",
+        "",
+    )
+    files["packages/a/package.json"] = member("a", private=True)
+    assert outcome(make_repo(files), "TST-06") == (
+        "skip",
+        "the project builds no package",
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, ("pass", "packages/a 1.2.0; packages/b 1.2.0")),
+        (
+            {"CHANGELOG.md": "# Changelog\n\n## [1.1.0] - 2026-01-01\n"},
+            (
+                "fail",
+                "the packages say 1.2.0, the latest release of CHANGELOG.md is 1.1.0",
+            ),
+        ),
+        (
+            {"CHANGELOG.md": ""},
+            ("pass", "1.2.0: no changelog and no tag to compare it with"),
+        ),
+        (
+            {"packages/b/package.json": '{"name": "b"}'},
+            ("fail", "packages/b: the manifest has no version"),
+        ),
+        (
+            {
+                "packages/b/package.json": '{"name": "b", "version": "3.0.0"}',
+                "packages/b/CHANGELOG.md": "# b\n\n## [3.1.0] - 2026-02-01\n",
+                "packages/a/CHANGELOG.md": "# a\n\n## [1.1.0] - 2026-02-01\n",
+            },
+            (
+                "fail",
+                "packages/b: the manifest says 3.0.0, packages/b/CHANGELOG.md names 3.1.0",
+            ),
+        ),
+        (
+            {"packages/b/package.json": '{"name": "b", "version": "3.0.0"}'},
+            ("pass", "packages/a 1.2.0; packages/b 3.0.0"),
+        ),
+    ],
+    ids=[
+        "one version",
+        "ahead of the changelog",
+        "nothing to compare",
+        "no version",
+        "behind its own changelog",
+        "a version each",
+    ],
+)
+def test_flow_10_reads_the_version_of_every_package(
+    make_repo, outcome, changes, expected
+):
+    files = WORKSPACE | {
+        ".github/workflows/release.yml": ON_A_TAG,
+        "CHANGELOG.md": "# Changelog\n\n## [1.2.0] - 2026-01-01\n",
+        "packages/a/package.json": member("a"),
+        "packages/b/package.json": member("b"),
+    }
+    assert outcome(make_repo(files | changes), "FLOW-10") == expected
+
+
+def test_flow_10_leaves_a_dynamic_version_to_a_person(make_repo, outcome):
+    files = {
+        ".github/workflows/release.yml": ON_A_TAG,
+        "pyproject.toml": APP % "root"
+        + '[tool.uv.workspace]\nmembers = ["packages/*"]\n',
+        "packages/core/pyproject.toml": '[build-system]\n[project]\nname = "core"\ndynamic = ["version"]\n',
+    }
+    assert outcome(make_repo(files), "FLOW-10") == (
+        "manual",
+        "the version of packages/core is dynamic: compare it with a changelog by hand",
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, ("pass", "1.2.0")),
+        (
+            {"CHANGELOG.md": "# Changelog\n\n## [1.1.0] - 2026-01-01\n"},
+            (
+                "fail",
+                "the manifest says 1.2.0, the latest release of CHANGELOG.md is 1.1.0",
+            ),
+        ),
+        (
+            {"packages/a/package.json": '{"name": "a"}'},
+            ("fail", "packages/a: the manifest has no version"),
+        ),
+        (
+            {
+                "CHANGELOG.md": "# Changelog\n\n## [1.1.0] - 2026-01-01\n",
+                "packages/a/CHANGELOG.md": "# a\n\n## [4.0.0] - 2026-02-01\n",
+            },
+            (
+                "fail",
+                (
+                    "the manifest says 1.2.0, the latest release of CHANGELOG.md is 1.1.0; "
+                    "packages/a: the manifest says 3.0.0, packages/a/CHANGELOG.md names 4.0.0"
+                ),
+            ),
+        ),
+        (
+            {
+                "package.json": '{"name": "kit", "workspaces": ["packages/*"]}',
+                "packages/b/CHANGELOG.md": "# b\n\n## [1.0.0] - 2026-02-01\n",
+            },
+            (
+                "fail",
+                (
+                    "the manifest has no version; "
+                    "packages/b: the manifest says 0.9.0, packages/b/CHANGELOG.md names 1.0.0"
+                ),
+            ),
+        ),
+    ],
+    ids=[
+        "the root agrees",
+        "the root is ahead",
+        "a member has no version",
+        "the root and a member",
+        "the root has no version",
+    ],
+)
+def test_flow_10_keeps_the_check_of_a_root_that_is_built_too(
+    make_repo, outcome, changes, expected
+):
+    files = {
+        ".github/workflows/release.yml": ON_A_TAG,
+        "CHANGELOG.md": "# Changelog\n\n## [1.2.0] - 2026-01-01\n",
+        "package.json": '{"name": "kit", "version": "1.2.0", "workspaces": ["packages/*"]}',
+        "packages/a/package.json": '{"name": "a", "version": "3.0.0"}',
+        "packages/b/package.json": '{"name": "b", "version": "0.9.0"}',
+        "packages/b/CHANGELOG.md": "# b\n\n## [0.9.0] - 2026-02-01\n",
+    }
+    assert outcome(make_repo(files | changes), "FLOW-10") == expected
+
+
+def test_flow_10_of_a_dynamic_root_still_reads_its_members(make_repo, outcome):
+    files = {
+        ".github/workflows/release.yml": ON_A_TAG,
+        "pyproject.toml": (
+            '[build-system]\n[project]\nname = "kit"\ndynamic = ["version"]\n'
+            '[tool.uv.workspace]\nmembers = ["packages/*"]\n'
+        ),
+        "packages/core/pyproject.toml": PYTHON % "core",
+    }
+    assert outcome(make_repo(files), "FLOW-10") == (
+        "manual",
+        "the version is dynamic: compare it with a changelog by hand",
+    )
+    files["packages/core/pyproject.toml"] = '[build-system]\n[project]\nname = "core"\n'
+    assert outcome(make_repo(files), "FLOW-10") == (
+        "fail",
+        "packages/core: the manifest has no version",
+    )
+
+
+def test_a_version_of_a_member_is_quoted_short_and_compared_safely(make_repo, outcome):
+    files = WORKSPACE | {
+        ".github/workflows/release.yml": ON_A_TAG,
+        "packages/a/package.json": json.dumps({"name": "a", "version": "9" * 6000}),
+        "packages/a/CHANGELOG.md": "# a\n\n## [" + "8" * 6000 + "] - 2026-02-01\n",
+        "packages/b/package.json": json.dumps(
+            {"name": "b", "version": "1.0.0\n## Injected " + "x" * 3000}
+        ),
+        "packages/b/CHANGELOG.md": "# b\n\n## [2.0.0] - 2026-02-01\n",
+    }
+    status, detail = outcome(make_repo(files), "FLOW-10")
+    assert status == "fail"
+    assert "\n" not in detail
+    assert len(detail) < 400
+    assert "packages/b: the manifest says 1.0.0 ## Injected" in detail
