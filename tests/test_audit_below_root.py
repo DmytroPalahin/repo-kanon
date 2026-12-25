@@ -274,6 +274,99 @@ def test_the_folder_of_a_site_is_known_by_its_whole_name(folder, a_site):
     assert bool(kanon_reader.BESIDE_THE_CODE.match(folder)) is a_site
 
 
+# --------------------------------------------------------------------------- the scripts of a project
+
+
+def scripts(repo: kanon_reader.Repo) -> dict[str, str]:
+    return {
+        item.how: item.body for item in repo.commands if item.runner == "package.json"
+    }
+
+
+def test_the_scripts_of_a_project_are_commands_run_from_its_folder(make_repo, repo_of):
+    files = {
+        "frontend/package.json": web(
+            packageManager="pnpm@11.2.0", scripts={"test": "vitest run"}
+        ),
+        "admin/package.json": web(scripts={"lint": "eslint ."}),
+        "admin/yarn.lock": "",
+        "apps/shop/package.json": web(scripts={"test": "jest"}),
+        "apps/shop/bun.lock": "",
+        "apps/blog/package.json": web(scripts={"build": "astro build"}),
+        "apps/blog/pnpm-lock.yaml": "",
+        "notes/package.json": web(scripts={"check": "tsc"}),
+        # the lock file of another folder says nothing of this one
+        "pnpm-lock.yaml": "",
+    }
+    assert scripts(repo_of(make_repo(files))) == {
+        "cd admin && yarn run lint": "eslint .",
+        "cd apps/blog && pnpm run build": "astro build",
+        "cd apps/shop && bun run test": "jest",
+        "cd frontend && pnpm run test": "vitest run",
+        "cd notes && npm run check": "tsc",
+    }
+
+
+def test_the_scripts_at_the_root_are_run_as_before(make_repo, repo_of):
+    files = {
+        "package.json": web(scripts={"test": "jest"}),
+        "yarn.lock": "",
+        "tool/package.json": web(scripts={"lint": "eslint ."}),
+    }
+    assert scripts(repo_of(make_repo(files))) == {"yarn run test": "jest"}
+
+
+@pytest.mark.parametrize("folder", ["my app", "a;b", "$(id)", "a`b", "x" * 81])
+def test_a_folder_that_is_more_than_a_name_gives_no_command(make_repo, repo_of, folder):
+    repo = repo_of(make_repo({f"{folder}/package.json": web(scripts={"test": "jest"})}))
+    assert repo.homes["node"] == [f"{folder}/"]
+    assert scripts(repo) == {}
+
+
+def test_the_scripts_of_a_few_projects_only_are_commands(make_repo, repo_of):
+    files = {
+        f"app{number:02}/package.json": web(scripts={"test": "jest"})
+        for number in range(25)
+    }
+    repo = repo_of(make_repo(files))
+    assert len(repo.homes["node"]) == 25
+    assert len(scripts(repo)) == kanon_reader.MOST_SCRIPTED == 20
+    assert "cd app19 && npm run test" in scripts(repo)
+    assert "cd app20 && npm run test" not in scripts(repo)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "npm test",
+        "npm run test",
+        "npm --prefix frontend run test",
+        "pnpm --dir frontend test",
+        "cd frontend && yarn test",
+    ],
+)
+def test_ci_is_followed_into_the_script_of_a_project(make_repo, repo_of, step):
+    files = {
+        "frontend/package.json": WEB,
+        ".github/workflows/ci.yml": (
+            "on: push\njobs:\n  web:\n    runs-on: ubuntu-latest\n    defaults:\n      run:\n"
+            f"        working-directory: frontend\n    steps:\n      - run: {step}\n"
+        ),
+    }
+    lines = [line for line, _ in repo_of(make_repo(files)).checking]
+    assert "vitest run --coverage" in lines
+
+
+def test_ci_is_not_followed_into_a_project_beside_a_root_manifest(make_repo, repo_of):
+    files = {
+        "package.json": web(scripts={"lint": "eslint ."}),
+        "frontend/package.json": WEB,
+        ".github/workflows/ci.yml": "on: push\njobs:\n  web:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n",
+    }
+    lines = [line for line, _ in repo_of(make_repo(files)).checking]
+    assert "vitest run --coverage" not in lines
+
+
 # --------------------------------------------------------------------------- the rules that read the code
 
 
@@ -308,6 +401,23 @@ def test_the_rules_of_the_code_are_asked_of_a_project_below_the_root(
         ),
     )
     assert outcome(root, "LAY-10")[0] == "manual"
+
+
+def test_tst_01_passes_with_a_command_and_a_test_below_the_root(make_repo, outcome):
+    files = {
+        "backend/pyproject.toml": API,
+        "backend/tests/test_api.py": "def test_it():\n    pass\n",
+        "Makefile": "test:\n\tcd backend && uv run pytest\n",
+    }
+    assert outcome(make_repo(files), "TST-01") == (
+        "pass",
+        "1 test file(s); run make test to see it pass",
+    )
+    files = {"frontend/package.json": WEB, "frontend/src/add.test.ts": ""}
+    assert outcome(make_repo(files), "TST-01") == (
+        "pass",
+        "1 test file(s); run cd frontend && npm run test to see it pass",
+    )
 
 
 def test_lay_02_reads_the_gitignore_of_the_root_and_of_each_project(make_repo, outcome):

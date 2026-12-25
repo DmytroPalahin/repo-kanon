@@ -1330,6 +1330,7 @@ MAX_GLOBS = 50  # of a workspace
 LONGEST_GLOB = 200
 DEEPEST_MEMBER = 6  # folders down to a member of a workspace
 DEEPEST_PROJECT = 3  # folders down to a project that no workspace names
+MOST_SCRIPTED = 20  # the projects below the root whose scripts are commands
 # the manifests of the stacks the audit does not read: with one at the root, the code is there
 OTHER_STACK = re.compile(
     r"(?:go\.mod|Cargo\.toml|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|Gemfile"
@@ -2219,17 +2220,25 @@ class Repo:
             "g?make",
             {k: "\n".join(v.recipe) for k, v in targets.items()},
         )
-        manager = said(self.package_json, "packageManager").split("@")[0]
-        for lock, tool in (
-            ("pnpm-lock.yaml", "pnpm"),
-            ("yarn.lock", "yarn"),
-            ("bun.lock", "bun"),
-        ):
-            manager = manager or (tool if lock in self.file_set else "")
-        manager = manager or "npm"
-        scripts = as_dict(self.package_json.get("scripts"))
-        runners = f"{NODE_RUNNERS}|{re.escape(manager)}"
-        add("package.json", f"{manager} run", runners, scripts)
+        # the report tells people to run these: a folder that is more than a name has none
+        scripted = [
+            home
+            for home in self.homes["node"]
+            if not home or COMMAND_NAME.fullmatch(home[:-1])
+        ]
+        for home in scripted[:MOST_SCRIPTED]:
+            data = self.manifest(f"{home}package.json")
+            manager = said(data, "packageManager").split("@")[0]
+            for lock, tool in (
+                ("pnpm-lock.yaml", "pnpm"),
+                ("yarn.lock", "yarn"),
+                ("bun.lock", "bun"),
+            ):
+                manager = manager or (tool if home + lock in self.file_set else "")
+            manager = manager or "npm"
+            runners = f"{NODE_RUNNERS}|{re.escape(manager)}"
+            call = f"cd {home[:-1]} && {manager} run" if home else f"{manager} run"
+            add("package.json", call, runners, as_dict(data.get("scripts")))
         just = self.read(self.has("justfile", "Justfile", ".justfile"))
         add("just", "just", "just", {**just_recipes(just)})
         tasks = self.has("Taskfile.yml", "Taskfile.yaml")

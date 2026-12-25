@@ -8,7 +8,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter · **Applies:** the repository holds code
 - **Why:** A suite that needs three steps to start is not run.
-- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0. In `core`, the command of the runner the project has counts as well: a script of `package.json`, a recipe of `just` or Task, tox, nox, `scripts/test`.
+- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0. In `core`, the command of the runner the project has counts as well: a script of `package.json`, a recipe of `just` or Task, tox, nox, `scripts/test`. Where the root has no manifest, the projects in folders of their own are the code, and a script of the `package.json` of one counts, run from its folder.
 - **Fix:** Add the target; the stack reference gives the configuration of the test runner.
 - **Source:** [Scripts to rule them all](https://github.com/github/scripts-to-rule-them-all)
 
