@@ -144,6 +144,58 @@ def test_ci_08_uv_needs_the_lock_enforced(make_repo, outcome):
     assert outcome(make_repo(files), "CI-08")[0] == "pass"
 
 
+@pytest.mark.parametrize(
+    ("steps", "locked"),
+    [
+        (["- run: uv sync --locked"], True),
+        (["- run: uv sync --frozen"], True),
+        (["- run: uv run --locked pytest"], True),
+        (["- run: uv sync --locked # from the lock file"], True),
+        (["- run: UV_FROZEN=1 uv sync"], True),
+        (["- run: uv sync", "  env:", "    UV_LOCKED: 1"], True),
+        (["- uses: astral-sh/setup-uv@v7", "- run: make test"], False),
+        # the option of another package manager says nothing of uv
+        (["- run: pnpm install --frozen-lockfile", "- run: uv sync"], False),
+        (["- run: yarn install --frozen-lockfile", "- run: uv sync"], False),
+        (["- run: pnpm install --frozen-lockfile", "- run: uv sync --frozen"], True),
+        # a comment sets nothing
+        (["# UV_LOCKED is set by the Makefile", "- run: uv sync"], False),
+        (["- run: uv sync # --locked comes from the Makefile"], False),
+        (["- run: |", "    # uv sync --locked", "    uv sync"], False),
+        # a longer name is another variable, a longer option another option
+        (["- run: uv sync", "  env:", "    MY_UV_LOCKED_BY: me"], False),
+        (["- run: uv sync --locked-down"], False),
+    ],
+)
+def test_ci_08_reads_the_options_of_uv_as_whole_words(
+    make_repo, outcome, steps, locked
+):
+    files = {
+        "pyproject.toml": "[project]\nname = 'x'\n",
+        "uv.lock": "version = 1\n",
+        ".github/workflows/ci.yml": workflow_running(*steps),
+    }
+    expected = (
+        ("pass", "")
+        if locked
+        else ("fail", ".github/workflows/ci.yml runs uv without UV_LOCKED=1")
+    )
+    assert outcome(make_repo(files), "CI-08") == expected
+
+
+def test_ci_08_reads_no_comment_at_the_start_of_a_line(make_repo, outcome):
+    files = {
+        "pyproject.toml": "[project]\nname = 'x'\n",
+        "uv.lock": "version = 1\n",
+        ".github/workflows/ci.yml": "# UV_LOCKED comes from the Makefile\n"
+        + workflow_running("- run: uv sync"),
+    }
+    assert outcome(make_repo(files), "CI-08") == (
+        "fail",
+        ".github/workflows/ci.yml runs uv without UV_LOCKED=1",
+    )
+
+
 # --------------------------------------------------------------------------- TST-06
 
 PACKAGE = json.dumps({"name": "tiny", "version": "1.0.0"})
