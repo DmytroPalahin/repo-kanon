@@ -8,7 +8,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter · **Applies:** the repository holds code
 - **Why:** A suite that needs three steps to start is not run.
-- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0. In `core`, the command of the runner the project has counts as well: a script of `package.json`, a recipe of `just` or Task, tox, nox, `scripts/test`.
+- **Check:** `make test` exists, runs the tests of `tests/` and exits with 0. In `core`, the command of the runner the project has counts as well: a script of `package.json`, a recipe of `just` or Task, tox, nox, `scripts/test`. Where the root has no manifest, the projects in folders of their own are the code, and a script of the `package.json` of one counts, run from its folder.
 - **Fix:** Add the target; the stack reference gives the configuration of the test runner.
 - **Source:** [Scripts to rule them all](https://github.com/github/scripts-to-rule-them-all)
 
@@ -16,7 +16,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** the repository holds code
 - **Why:** The number is not the goal: the list of lines no test reaches is.
-- **Check:** `make coverage` reports branch coverage with the missing lines, and the Test job of CI writes the table into the summary of the run. In `core`, any command that measures it counts, and so do Codecov, Coveralls or a threshold that fails CI; the branches may be turned on in `.coveragerc`, `setup.cfg` or `tox.ini`.
+- **Check:** `make coverage` reports branch coverage with the missing lines, and the Test job of CI writes the table into the summary of the run. In `core`, any command that measures it counts, and so do Codecov, Coveralls or a threshold that fails CI; the branches may be turned on in `.coveragerc`, `setup.cfg` or `tox.ini`. Where the root has no manifest, they are asked of each Python project in a folder of its own, in its folder.
 - **Fix:** Turn on branch coverage in the configuration of the test runner. No threshold is required; a project that sets one fails CI below it.
 - **Source:** [Branch coverage](https://coverage.readthedocs.io/en/latest/branch.html)
 
@@ -56,7 +56,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** nice · **Profile:** strict
 - **Why:** A deprecation warning is next year's failure, announced today.
-- **Check:** The test runner turns warnings into errors and refuses unknown markers and options.
+- **Check:** The test runner turns warnings into errors and refuses unknown markers and options. Where the root has no manifest, the `pyproject.toml` of each Python project in a folder of its own is read.
 - **Fix:** See the stack reference; silence a third-party warning by name, one at a time.
 - **Source:** [Warnings in pytest](https://docs.pytest.org/en/stable/how-to/capture-warnings.html)
 

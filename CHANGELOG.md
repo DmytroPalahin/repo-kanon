@@ -29,6 +29,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   names a dependency needs a lock file in its folder, and an entry of Dependabot for it, with `directory` or with
   a path or a pattern of `directories`. They are read where the root has no manifest too. The members of a
   workspace need neither, and the template `dependabot.yml` says how to name the folders.
+- A repository whose root holds no manifest is read through the projects in folders of their own, such as
+  `backend/pyproject.toml` beside `frontend/package.json`: LAY-08, LAY-10, QA-12, TST-01, TST-02 and TST-07 said
+  "no code: no manifest". Each project is asked its runtime (LAY-05), what `.gitignore` names (LAY-02) and the
+  settings of Ruff and ESLint (QA-14), of coverage (TST-02) and of pytest (TST-07), and a problem starts with its
+  folder, as in `backend: no .python-version`. A script of the `package.json` of a project is a command,
+  `cd frontend && pnpm run test`, and CI is followed into it. A manifest at the root still speaks for the whole
+  repository, also the one of a stack the audit does not read, such as `go.mod`, and a site in `docs/` or
+  `website/` is not the code.
+- LAY-03, CI-08 and SEC-13 read the lock file of a project in a folder of its own: it is marked
+  `linguist-generated`, CI installs from it alone, and its package manager waits a day or more, by the settings of
+  that folder.
 
 ### Changed
 
@@ -52,6 +63,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - SEC-03 judges every entry of `dependabot.yml`: of two entries of one ecosystem only the last was read, so a
   first one without a cooldown passed. Where the only entry of `npm`, `uv` or `pip` names a folder, the rule asks
   one that reads the root too.
+- LAY-03 reads a pattern of `.gitattributes` as Git reads it: `/uv.lock linguist-generated` and
+  `**/uv.lock linguist-generated` mark the lock file of the root, and the rule said that it was not marked.
 
 ## [0.5.0] - 2026-12-24
 

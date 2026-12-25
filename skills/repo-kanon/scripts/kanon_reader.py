@@ -1330,6 +1330,16 @@ MAX_GLOBS = 50  # of a workspace
 LONGEST_GLOB = 200
 DEEPEST_MEMBER = 6  # folders down to a member of a workspace
 DEEPEST_PROJECT = 3  # folders down to a project that no workspace names
+MOST_SCRIPTED = 20  # the projects below the root whose scripts are commands
+# the manifests of the stacks the audit does not read: with one at the root, the code is there
+OTHER_STACK = re.compile(
+    r"(?:go\.mod|Cargo\.toml|pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|Gemfile"
+    r"|composer\.json|mix\.exs|Package\.swift|CMakeLists\.txt|meson\.build|build\.sbt"
+    r"|pubspec\.yaml|deno\.jsonc?|build\.zig|MODULE\.bazel|WORKSPACE(?:\.bazel)?"
+    r"|[^/]+\.(?:csproj|fsproj|sln|gemspec|cabal))$"
+)
+# a site beside the code is a project, and not what the repository is written in
+BESIDE_THE_CODE = re.compile(r"(?:docs?|documentation|website|site|www)$")
 BRACES = re.compile(r"\{([^{}/]*,[^{}/]*)\}")
 
 
@@ -1686,18 +1696,46 @@ class Repo:
         return self.read_json("package.json")
 
     @cached_property
+    def at_root(self) -> frozenset[str]:
+        """The stacks the root holds a manifest of: python, node."""
+        found = {
+            "python": self.has("pyproject.toml", "setup.py", "requirements.txt"),
+            "node": self.has("package.json"),
+        }
+        return frozenset(kind for kind, name in found.items() if name)
+
+    @cached_property
+    def homes(self) -> dict[str, list[str]]:
+        """{python or node: the folders that hold its code}: "" for the root, "backend/" below it.
+
+        A manifest at the root speaks for the whole repository, also the one of a stack the
+        audit does not read. Where the root has none, the projects in folders of their own
+        stand for it, and each is read as the root would be. The site of the documentation
+        is not what a repository is written in.
+        """
+        found: dict[str, list[str]] = {kind: [] for kind in MANIFESTS.values()}
+        for kind in self.at_root:
+            found[kind].append("")
+        if self.at_root or self.matching(OTHER_STACK):
+            return found
+        for project in self.projects:
+            if not any(map(BESIDE_THE_CODE.match, project.path.split("/"))):
+                found[project.kind].append(f"{project.path}/")
+        return found
+
+    @cached_property
     def python(self) -> bool:
-        """A Python project."""
-        return self.has("pyproject.toml", "setup.py", "requirements.txt") is not None
+        """Python code: a manifest at the root, or a project that stands for the root."""
+        return bool(self.homes["python"])
 
     @cached_property
     def node(self) -> bool:
-        """A Node.js project."""
-        return "package.json" in self.file_set
+        """Node.js code: a manifest at the root, or a project that stands for the root."""
+        return bool(self.homes["node"])
 
     @property
     def holds_code(self) -> bool:
-        """A project with a manifest."""
+        """Code with a manifest: at the root, or in the projects that stand for it."""
         return self.python or self.node
 
     @cached_property
@@ -1716,8 +1754,8 @@ class Repo:
 
     @cached_property
     def version(self) -> str | None:
-        """The version the manifest names."""
-        if self.python:
+        """The version the manifest at the root names."""
+        if "python" in self.at_root:
             return said(self.pyproject, "project", "version") or None
         return said(self.package_json, "version") or None
 
@@ -1746,6 +1784,14 @@ class Repo:
         return [folder + name for name in LOCK_FILES if folder + name in self.file_set]
 
     @cached_property
+    def locks(self) -> list[str]:
+        """Every lock file a package manager installs from: of the root, and of each project of its own."""
+        found = list(self.lock_files)
+        for project in self.projects:
+            found += self.locks_of(project)
+        return found
+
+    @cached_property
     def built(self) -> list[Package]:
         """The packages built to install: the one of the root, and the members of a workspace.
 
@@ -1758,7 +1804,7 @@ class Repo:
             for package in self.packages
             if package.builds
             and (package.path == "." or package.workspace)
-            and not (self.python and package.manifest == "package.json")
+            and not ("python" in self.at_root and package.manifest == "package.json")
         ]
 
     @property
@@ -1871,14 +1917,16 @@ class Repo:
     @cached_property
     def runnable(self) -> bool:
         """Something people install or run, not only read: a package, a command, a start script."""
-        commands: object = dig(
-            self.pyproject, "project", "scripts"
-        ) or self.package_json.get("bin")
-        return (
-            self.builds_package
-            or bool(commands)
-            or bool(dig(self.package_json, "scripts", "start"))
-        )
+        if self.builds_package:
+            return True
+        for home in self.homes["python"]:
+            if dig(self.manifest(f"{home}pyproject.toml"), "project", "scripts"):
+                return True
+        for home in self.homes["node"]:
+            data = self.manifest(f"{home}package.json")
+            if data.get("bin") or dig(data, "scripts", "start"):
+                return True
+        return False
 
     @cached_property
     def ecosystems(self) -> set[str]:
@@ -1888,8 +1936,9 @@ class Repo:
         uses = {
             "github-actions": self.workflow_files,
             "uv": "uv.lock" in self.file_set,
-            "pip": self.python and "uv.lock" not in self.file_set,
-            "npm": self.node,
+            # the root alone: SEC-03 asks an entry for the folder of each project below it
+            "pip": "python" in self.at_root and "uv.lock" not in self.file_set,
+            "npm": "node" in self.at_root,
             "pre-commit": self.precommit is not None,
             "docker": self.matching(re.compile(docker)),
             "docker-compose": self.matching(re.compile(compose)),
@@ -2171,17 +2220,25 @@ class Repo:
             "g?make",
             {k: "\n".join(v.recipe) for k, v in targets.items()},
         )
-        manager = said(self.package_json, "packageManager").split("@")[0]
-        for lock, tool in (
-            ("pnpm-lock.yaml", "pnpm"),
-            ("yarn.lock", "yarn"),
-            ("bun.lock", "bun"),
-        ):
-            manager = manager or (tool if lock in self.file_set else "")
-        manager = manager or "npm"
-        scripts = as_dict(self.package_json.get("scripts"))
-        runners = f"{NODE_RUNNERS}|{re.escape(manager)}"
-        add("package.json", f"{manager} run", runners, scripts)
+        # the report tells people to run these: a folder that is more than a name has none
+        scripted = [
+            home
+            for home in self.homes["node"]
+            if not home or COMMAND_NAME.fullmatch(home[:-1])
+        ]
+        for home in scripted[:MOST_SCRIPTED]:
+            data = self.manifest(f"{home}package.json")
+            manager = said(data, "packageManager").split("@")[0]
+            for lock, tool in (
+                ("pnpm-lock.yaml", "pnpm"),
+                ("yarn.lock", "yarn"),
+                ("bun.lock", "bun"),
+            ):
+                manager = manager or (tool if home + lock in self.file_set else "")
+            manager = manager or "npm"
+            runners = f"{NODE_RUNNERS}|{re.escape(manager)}"
+            call = f"cd {home[:-1]} && {manager} run" if home else f"{manager} run"
+            add("package.json", call, runners, as_dict(data.get("scripts")))
         just = self.read(self.has("justfile", "Justfile", ".justfile"))
         add("just", "just", "just", {**just_recipes(just)})
         tasks = self.has("Taskfile.yml", "Taskfile.yaml")

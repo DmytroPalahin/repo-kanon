@@ -11,6 +11,7 @@ import textwrap
 
 import pytest
 
+import audit
 import kanon_reader
 
 PIN = "0123456789abcdef0123456789abcdef01234567"
@@ -1225,6 +1226,90 @@ def test_lay_06_leaves_the_secrets_of_the_tests_to_a_person(make_repo, outcome):
     status, detail = outcome(make_repo({**samples, ".env": "X=1\n"}), "LAY-06")
     assert status == "fail"
     assert detail == "named like a secret: .env"
+
+
+@pytest.mark.parametrize(
+    ("pattern", "status"),
+    [
+        ("uv.lock", "pass"),
+        ("*.lock", "pass"),
+        ("/uv.lock", "pass"),
+        ("**/uv.lock", "pass"),
+        ("locks/uv.lock", "fail"),
+        ("uv.lock/", "fail"),
+    ],
+)
+def test_lay_03_reads_the_pattern_that_marks_the_lock_file(
+    model_with, outcome, pattern, status
+):
+    attributes = f"* text=auto eol=lf\n{pattern} linguist-generated=true\n"
+    assert outcome(model_with({".gitattributes": attributes}), "LAY-03")[0] == status
+
+
+LOCKS = ["uv.lock", "a/uv.lock", "a/b/uv.lock", "a/yarn.lock", "b/uv.lock"]
+
+
+@pytest.mark.parametrize(
+    ("pattern", "marked"),
+    [
+        # without a slash: the file in any folder
+        ("uv.lock", {"uv.lock", "a/uv.lock", "a/b/uv.lock", "b/uv.lock"}),
+        ("*.lock", set(LOCKS)),
+        ("yarn.*", {"a/yarn.lock"}),
+        ("uv.lock.md", set()),
+        # a slash at the start or in the middle: from the root
+        ("/uv.lock", {"uv.lock"}),
+        ("/*.lock", {"uv.lock"}),
+        ("a/uv.lock", {"a/uv.lock"}),
+        ("/a/uv.lock", {"a/uv.lock"}),
+        ("a/*.lock", {"a/uv.lock", "a/yarn.lock"}),
+        ("*/uv.lock", {"a/uv.lock", "b/uv.lock"}),
+        ("a/**", {"a/uv.lock", "a/b/uv.lock", "a/yarn.lock"}),
+        ("**/uv.lock", {"uv.lock", "a/uv.lock", "a/b/uv.lock", "b/uv.lock"}),
+        ("a/**/uv.lock", {"a/uv.lock", "a/b/uv.lock"}),
+        # a slash at the end: a folder, which gives no file an attribute
+        ("a/", set()),
+        ("a/b/", set()),
+        ("*/", set()),
+        ("a/*/", set()),
+        # the wildcards of a pattern with a folder
+        ("a/uv.loc?", {"a/uv.lock"}),
+        ("a/[uy]*.lock", {"a/uv.lock", "a/yarn.lock"}),
+    ],
+)
+def test_a_pattern_of_gitattributes_is_read_as_git_reads_it(pattern, marked):
+    rules = [(pattern, f"{pattern} linguist-generated=true")]
+    assert audit.generated(LOCKS, rules) == marked
+
+
+def test_a_pattern_marks_a_lock_file_with_the_attribute_alone():
+    rules = [("uv.lock", "uv.lock text eol=lf"), ("a/*.lock", "a/*.lock -diff")]
+    assert audit.generated(LOCKS, rules) == set()
+
+
+def test_the_patterns_of_gitattributes_add_up():
+    rules = [
+        ("/uv.lock", "/uv.lock linguist-generated"),
+        ("b/*", "b/* linguist-generated"),
+        ("yarn.lock", "yarn.lock linguist-generated"),
+    ]
+    assert audit.generated(LOCKS, rules) == {"uv.lock", "b/uv.lock", "a/yarn.lock"}
+
+
+def test_a_few_patterns_with_a_folder_and_a_wildcard_are_compared():
+    # each is compared with every lock file: the first 50 are, a file of strangers has thousands
+    rules = [
+        (f"p{number}/*.lock", f"p{number}/*.lock linguist-generated")
+        for number in range(60)
+    ]
+    locks = ["p49/uv.lock", "p50/uv.lock"]
+    assert audit.generated(locks, rules) == {"p49/uv.lock"}
+    # a path written whole is looked up, however many there are
+    rules = [
+        (f"p{number}/uv.lock", f"p{number}/uv.lock linguist-generated")
+        for number in range(60)
+    ]
+    assert audit.generated(locks, rules) == set(locks)
 
 
 def test_lay_05_node_project_needs_a_version_of_node(make_repo, outcome):

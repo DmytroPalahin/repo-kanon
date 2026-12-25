@@ -205,7 +205,7 @@ a project is kept: the `.github` folder, labels, releases, and a weekly routine 
 | --- | --- | --- |
 | Python | uv, ruff, ty, pytest, trusted publishing to PyPI | tried on pilot repositories |
 | TypeScript | pnpm, `tsc`, ESLint or Biome, Vitest, trusted publishing to npm | tried on one library |
-| A monorepo | none yet | the packages of a pnpm, npm, yarn, bun or uv workspace are named, and three rules read each: the versions tested, the built package, the version; a project in a folder of its own is asked a lock file and an entry of Dependabot; the others read the root |
+| A monorepo | none yet | the packages of a pnpm, npm, yarn, bun or uv workspace are named, and three rules read each: the versions tested, the built package, the version; a project in a folder of its own is asked a lock file and an entry of Dependabot; where the root has no manifest, such projects are read as the code, each with its own settings |
 | Anything else | the rules that do not depend on the language | the rest is skipped, with the reason |
 
 ## 🚀 Commands

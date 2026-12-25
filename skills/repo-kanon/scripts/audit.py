@@ -584,6 +584,18 @@ def check_lay_01(repo: Repo) -> Outcome:
 ENV_USERS = ("pyproject.toml", "requirements.txt", "package.json")
 
 
+# what the tools of a stack leave behind, for .gitignore
+IGNORED_OF = {
+    "python": ("Python", ("__pycache__", ".venv")),
+    "node": ("Node", ("node_modules",)),
+}
+
+
+def at(home: str, problem: str) -> str:
+    """A problem, named with the folder of its project: backend: no .python-version."""
+    return f"{home[:-1]}: {problem}" if home else problem
+
+
 @check("LAY-02")
 def check_lay_02(repo: Repo) -> Outcome:
     text = repo.read(".gitignore")
@@ -602,21 +614,56 @@ def check_lay_02(repo: Repo) -> Outcome:
         )
     ):
         groups["secrets"] = (".env",)
-    if repo.python:
-        groups["Python"] = ("__pycache__", ".venv")
-    if repo.node:
-        groups["Node"] = ("node_modules",)
     problems = [
         f"nothing for {what} ({', '.join(patterns)})"
         for what, patterns in groups.items()
         if not any(pattern in text for pattern in patterns)
     ]
+    for kind, (what, patterns) in IGNORED_OF.items():
+        for home in repo.homes[kind]:
+            # a project below the root may keep a .gitignore of its own
+            own = text + repo.read(f"{home}.gitignore" if home else None)
+            if not any(pattern in own for pattern in patterns):
+                problems.append(at(home, f"nothing for {what} ({', '.join(patterns)})"))
     ignored = repo.out("ls-files", "-ci", "--exclude-standard")
     if ignored.strip():
         problems.append(
             f"tracked files that .gitignore ignores: {listing(ignored.split())}"
         )
     return verdict(problems)
+
+
+WILD = re.compile(r"[*?\[]")
+
+
+def generated(locks: list[str], rules: list[tuple[str, str]]) -> set[str]:
+    """The lock files that .gitattributes marks as generated, each pattern read as Git reads it.
+
+    Without a slash a pattern names a file in any folder. A slash at its start or in its
+    middle ties it to the root. One at its end names a folder, and gives no file an attribute.
+    """
+    patterns = [
+        pattern
+        for pattern, line in rules
+        if "linguist-generated" in line and not pattern.endswith("/")
+    ]
+    tied = [pattern.lstrip("/") for pattern in patterns if "/" in pattern]
+    loose = [pattern for pattern in patterns if "/" not in pattern]
+    # a lock file has one of a few names: no pattern is compared with every path
+    anywhere = {
+        name
+        for name in {lock.rpartition("/")[2] for lock in locks}
+        if any(fnmatch.fnmatch(name, pattern) for pattern in loose)
+    }
+    exact = {pattern for pattern in tied if not WILD.search(pattern)}
+    globs = [pattern for pattern in tied if WILD.search(pattern)][:MAX_GLOBS]
+    return {
+        lock
+        for lock in locks
+        if lock.rpartition("/")[2] in anywhere
+        or lock in exact
+        or any(glob_matches(glob, lock) for glob in globs)
+    }
 
 
 @check("LAY-03")
@@ -633,13 +680,11 @@ def check_lay_03(repo: Repo) -> Outcome:
         for line in text.splitlines()
         if (parts := line.split()) and not line.startswith("#")
     ]
+    marked = generated(repo.locks, rules)
     problems.extend(
         f"{lock} is not marked linguist-generated"
-        for lock in repo.lock_files
-        if not any(
-            fnmatch.fnmatch(lock, pattern) and "linguist-generated" in line
-            for pattern, line in rules
-        )
+        for lock in repo.locks
+        if lock not in marked
     )
     eol = repo.out("ls-files", "--eol")
     crlf = [
@@ -676,18 +721,24 @@ def check_lay_04(repo: Repo) -> Outcome:
 
 @check("LAY-05")
 def check_lay_05(repo: Repo) -> Outcome:
-    """The runtime and a lock file at the root, and a lock file in each project of its own."""
+    """The runtime where the code lives, a lock file at the root and in each project of its own."""
     alone = [project for project in repo.projects if repo.depends(project)]
     if not repo.holds_code and not alone:
         return skipped("no manifest (pyproject.toml, package.json)")
     problems: list[str] = []
-    if repo.python and not repo.has(".python-version"):
-        problems.append("no .python-version")
-    if repo.node and not (
-        repo.has(".nvmrc", ".node-version") or repo.package_json.get("packageManager")
-    ):
-        problems.append("no .nvmrc and no packageManager in package.json")
-    if repo.holds_code and not repo.lock_files:
+    # the tools look for these files in the folder of the project, then above it
+    problems += [
+        at(home, "no .python-version")
+        for home in repo.homes["python"]
+        if not repo.has(f"{home}.python-version", ".python-version")
+    ]
+    for home in repo.homes["node"]:
+        named = repo.has(
+            f"{home}.nvmrc", f"{home}.node-version", ".nvmrc", ".node-version"
+        )
+        if not (named or repo.manifest(f"{home}package.json").get("packageManager")):
+            problems.append(at(home, "no .nvmrc and no packageManager in package.json"))
+    if repo.at_root and not repo.lock_files:
         problems.append("no lock file (uv.lock, package-lock.json, pnpm-lock.yaml)")
     locks = list(repo.lock_files)
     for project in alone:
@@ -695,6 +746,8 @@ def check_lay_05(repo: Repo) -> Outcome:
         locks += found
         if not found:
             problems.append(f"{project.path} has no lock file")
+    if not locks:
+        return verdict(problems, "no project names a dependency to lock")
     more = f" and {len(locks) - MAX_LISTED} more" if len(locks) > MAX_LISTED else ""
     return verdict(
         problems,
@@ -848,8 +901,11 @@ def check_lay_10(repo: Repo) -> Outcome:
         r"ast\.ImportFrom|importlinter|import-linter|dependency-cruiser|eslint-plugin-boundaries"
     )
     found = [name for name in repo.test_files if pattern.search(repo.read(name))]
-    if "importlinter" in repo.read("pyproject.toml"):
-        found.append("pyproject.toml (import-linter)")
+    found += [
+        f"{home}pyproject.toml (import-linter)"
+        for home in repo.homes["python"]
+        if "importlinter" in repo.read(f"{home}pyproject.toml")
+    ]
     if found:
         return passed(f"layers checked by {found[0]}")
     return manual(
@@ -1349,18 +1405,29 @@ def check_qa_14(repo: Repo) -> Outcome:
     ]
     if ignores:
         problems.append(f"blanket ignores: {listing(ignores)}")
-    ruff: Data = as_dict(dig(repo.pyproject, "tool", "ruff")) or load_toml(
-        repo.read(repo.has("ruff.toml", ".ruff.toml"))
-    )
     hooks = "\n".join(hook.text for hook in repo.hooks)
-    if repo.python and (ruff or "ruff" in hooks or repo.runs("ruff")):
-        select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
-            ruff.get("select")
+    for home in repo.homes["python"]:
+        # Ruff reads the configuration nearest to a file: of its project, else of the root
+        ruff: Data = as_dict(
+            dig(repo.manifest(f"{home}pyproject.toml"), "tool", "ruff")
+        ) or load_toml(
+            repo.read(
+                repo.has(
+                    f"{home}ruff.toml", f"{home}.ruff.toml", "ruff.toml", ".ruff.toml"
+                )
+            )
         )
-        if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
-            problems.append("Ruff does not select PGH, which refuses a blanket noqa")
+        if ruff or "ruff" in hooks or repo.runs("ruff"):
+            select: list[object] = as_list(dig(ruff, "lint", "select")) or as_list(
+                ruff.get("select")
+            )
+            if not {"PGH", "ALL", "PGH004"} & {text_of(code) for code in select}:
+                problems.append(
+                    at(home, "Ruff does not select PGH, which refuses a blanket noqa")
+                )
     flat = [name for name in repo.files if "eslint.config" in name]
-    configs = repo.read("package.json") + "".join(map(repo.read, flat))
+    manifests = [f"{home}package.json" for home in repo.homes["node"]]
+    configs = "".join(map(repo.read, manifests + flat))
     # without ESLint there is nothing to set, and QA-12 asks for a linter; the flat
     # configuration of ESLint 9 warns by default, which is enough in core
     by_default = repo.profile != "strict" and bool(flat)
@@ -1423,11 +1490,10 @@ def tox_versions(text: str) -> list[str]:
     return [f"3.{number}" for number in sorted(found)]
 
 
-def branches_measured(repo: Repo) -> bool:
-    """Whether coverage.py counts the branches, wherever it is configured."""
-    if dig(repo.pyproject, "tool", "coverage", "run", "branch") is True:
-        return True
-    if any(re.search(r"--(?:cov-)?branch\b", line) for line, _ in repo.checking):
+def branches_set(repo: Repo, home: str) -> bool:
+    """Whether the configuration of coverage.py in a folder counts the branches."""
+    manifest = repo.manifest(f"{home}pyproject.toml")
+    if dig(manifest, "tool", "coverage", "run", "branch") is True:
         return True
     for name, section in (
         (".coveragerc", "run"),
@@ -1436,12 +1502,19 @@ def branches_measured(repo: Repo) -> bool:
     ):
         config = configparser.ConfigParser(interpolation=None, strict=False)
         try:
-            config.read_string(repo.read(repo.has(name)))
+            config.read_string(repo.read(repo.has(home + name)))
             if config.getboolean(section, "branch", fallback=False):
                 return True
         except (configparser.Error, ValueError):
             continue
     return False
+
+
+def branches_unmeasured(repo: Repo) -> list[str]:
+    """The folders of Python code where coverage.py does not count the branches."""
+    if any(re.search(r"--(?:cov-)?branch\b", line) for line, _ in repo.checking):
+        return []
+    return [home for home in repo.homes["python"] if not branches_set(repo, home)]
 
 
 def coverage_known(repo: Repo) -> Outcome:
@@ -1454,8 +1527,11 @@ def coverage_known(repo: Repo) -> Outcome:
         problems.append(
             "CI does not show the coverage: a summary of the run, Codecov, a threshold"
         )
-    if repo.python and not problems and not branches_measured(repo):
-        problems.append("the coverage does not count branches (branch = true)")
+    if not problems:
+        problems += [
+            at(home, "the coverage does not count branches (branch = true)")
+            for home in branches_unmeasured(repo)
+        ]
     return verdict(problems)
 
 
@@ -1468,11 +1544,14 @@ def check_tst_02(repo: Repo) -> Outcome:
         problems.append("no target coverage")
     if "GITHUB_STEP_SUMMARY" not in repo.ci_commands:
         problems.append("CI does not write the coverage into the summary of the run")
-    if (
-        repo.python
-        and dig(repo.pyproject, "tool", "coverage", "run", "branch") is not True
-    ):
-        problems.append("[tool.coverage.run] does not set branch = true")
+    problems += [
+        at(home, "[tool.coverage.run] does not set branch = true")
+        for home in repo.homes["python"]
+        if dig(
+            repo.manifest(f"{home}pyproject.toml"), "tool", "coverage", "run", "branch"
+        )
+        is not True
+    ]
     return verdict(problems)
 
 
@@ -1685,18 +1764,18 @@ def check_tst_07(repo: Repo) -> Outcome:
             if repo.node
             else skipped("no code: no manifest")
         )
-    pytest: Data = as_dict(dig(repo.pyproject, "tool", "pytest")) or as_dict(
-        dig(repo.pyproject, "tool", "pytest", "ini_options")
-    )
-    pytest = as_dict(pytest.get("ini_options")) or pytest
     problems: list[str] = []
-    if "error" not in texts(pytest.get("filterwarnings")):
-        problems.append('filterwarnings does not start with "error"')
-    options = " ".join(texts(pytest.get("addopts")))
-    if pytest.get("strict") is not True and not (
-        "--strict-markers" in options and "--strict-config" in options
-    ):
-        problems.append("pytest is not strict (strict = true)")
+    for home in repo.homes["python"]:
+        manifest = repo.manifest(f"{home}pyproject.toml")
+        pytest: Data = as_dict(dig(manifest, "tool", "pytest"))
+        pytest = as_dict(pytest.get("ini_options")) or pytest
+        if "error" not in texts(pytest.get("filterwarnings")):
+            problems.append(at(home, 'filterwarnings does not start with "error"'))
+        options = " ".join(texts(pytest.get("addopts")))
+        if pytest.get("strict") is not True and not (
+            "--strict-markers" in options and "--strict-config" in options
+        ):
+            problems.append(at(home, "pytest is not strict (strict = true)"))
     return verdict(problems)
 
 
@@ -2972,16 +3051,17 @@ def check_ci_07(repo: Repo) -> Outcome:
 
 @check("CI-08")
 def check_ci_08(repo: Repo) -> Outcome:
-    if not repo.lock_files:
+    if not repo.locks:
         return skipped("no lock file")
     if not repo.workflow_files:
         return skipped("no workflow")
+    locked_by_uv = any(lock.rpartition("/")[2] == "uv.lock" for lock in repo.locks)
     problems: list[str] = []
     for name in repo.workflow_files:
         text = repo.read(name)
         uses_uv = "setup-uv" in text or bool(re.search(r"\buv (sync|run)\b", text))
         if (
-            "uv.lock" in repo.lock_files
+            locked_by_uv
             and uses_uv
             and not re.search(r"UV_LOCKED|UV_FROZEN|--locked|--frozen", text)
         ):
@@ -3771,7 +3851,7 @@ def setting_at(repo: Repo, place: str) -> object:
     name, _, keys = place.partition(":")
     if name.endswith(".toml"):
         data = load_toml(repo.read(name))
-    elif name == ".npmrc":
+    elif name.endswith(".npmrc"):
         data = dict(re.findall(r"(?m)^\s*([\w-]+)\s*=\s*(\S+)", repo.read(name)))
     else:
         data = repo.yaml(name)
@@ -3783,28 +3863,41 @@ def check_sec_13(repo: Repo) -> Outcome:
     """Each package manager waits a day or more, by a setting or by its version."""
     problems: list[str] = []
     waiting: list[str] = []
-    manager, _, version = said(repo.package_json, "packageManager").partition("@")
-    numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
-    for lock in repo.lock_files:
-        # Yarn 1 cannot wait
-        if lock not in WAITS or "# yarn lockfile v1" in repo.read(lock)[:200]:
-            continue
-        name, unit, *places = WAITS[lock].split()
-        found = [setting_at(repo, place) for place in places]
-        days = max(
-            (in_days(item, unit) for item in found if item is not None), default=-1
-        )
-        if days < 0:
-            unasked = WAITS_UNASKED.get(name)
-            days = int(manager == name.lower() and bool(unasked) and numbers >= unasked)
-        waiting.append(f"{name} waits {days:g} day(s)")
-        if days < 1:
-            file, _, key = places[-1].partition(":")
-            told = waiting[-1] if days else f"{name} takes a release at once"
-            problems.append(f"{told}: set {key} in {file}")
+    # a project in a folder of its own installs alone, with the settings of its folder
+    held = [("", repo.lock_files)]
+    held += [(f"{project.path}/", repo.locks_of(project)) for project in repo.projects]
+    for home, locks in held:
+        declared = said(repo.manifest(f"{home}package.json"), "packageManager")
+        manager, _, version = declared.partition("@")
+        numbers = tuple(int(part) for part in re.findall(r"\d+", version)[:2])
+        for path in locks:
+            lock = path[len(home) :]
+            # Yarn 1 cannot wait
+            if lock not in WAITS or "# yarn lockfile v1" in repo.read(path)[:200]:
+                continue
+            name, unit, *places = WAITS[lock].split()
+            found = [setting_at(repo, home + place) for place in places]
+            days = max(
+                (in_days(item, unit) for item in found if item is not None), default=-1
+            )
+            if days < 0:
+                unasked = WAITS_UNASKED.get(name)
+                days = int(
+                    manager == name.lower() and bool(unasked) and numbers >= unasked
+                )
+            waiting.append(at(home, f"{name} waits {days:g} day(s)"))
+            if days < 1:
+                file, _, key = places[-1].partition(":")
+                told = (
+                    f"{name} waits {days:g} day(s)"
+                    if days
+                    else f"{name} takes a release at once"
+                )
+                problems.append(at(home, f"{told}: set {key} in {home}{file}"))
     if not waiting:
         return skipped("no lock file of a package manager that can wait")
-    return verdict(problems, ", ".join(waiting))
+    more = f" and {len(waiting) - MAX_LISTED} more" if len(waiting) > MAX_LISTED else ""
+    return verdict(problems, ", ".join(waiting[:MAX_LISTED]) + more)
 
 
 @check("SEC-14")
