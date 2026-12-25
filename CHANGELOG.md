@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the audit as a copied script copies both, as `tools/kanon_audit.py` and `tools/kanon_reader.py`: the first stops
   with a line that says so when the second is missing. One file had reached the size Claude's plugin directory allows.
 
+### Fixed
+
+- SEC-06 no longer takes the `GITHUB_TOKEN` of the run for a stored token: a job that publishes with trusted
+  publishing and passes `secrets.GITHUB_TOKEN` to another step, such as `gh release create`, failed a `must` rule.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
