@@ -100,6 +100,7 @@ try:
         passed,
         permissions_of,
         release_key,
+        released_versions,
         rules_of,
         said,
         skipped,
@@ -129,7 +130,7 @@ finally:
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from kanon_reader import Data, MakeTarget, Outcome
+    from kanon_reader import Data, MakeTarget, Outcome, Package
 
     CheckFn = Callable[["Repo"], Outcome]
 
@@ -375,6 +376,11 @@ RENOVATE_PRESET = re.compile(
 )
 DAYS_OF = {"s": 1 / 86400, "m": 1 / 1440, "h": 1 / 24, "d": 1, "w": 7, "mo": 30}
 VERSION_KEY = re.compile(r"python|node|^py$")
+KIND_KEY = {"python": re.compile(r"python|^py$"), "node": re.compile(r"node")}
+# where a range of npm starts: >=20, ^20.19.0, ~18.3, 20.x, v22
+NODE_FROM = re.compile(r"\s*(?:>=?|\^|~|=)?\s*v?(\d{1,4})(?:\.(\d{1,4}))?")
+LONGEST_RANGE = 200
+LONGEST_VERSION = 40  # of a version quoted from a manifest
 PRIVILEGED = ("pull_request_target", "workflow_run")
 
 # Conventional Commits, as tools/commit_msg.py reads them
@@ -1458,53 +1464,115 @@ def check_tst_02(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
-def versions_in(matrix: Data) -> list[str]:
+def versions_in(matrix: Data, wanted: re.Pattern[str]) -> list[str]:
     """The versions of Python or Node of a matrix: a list under a key, or in the entries of include."""
     found: list[str] = []
     for holder in (matrix, *map(as_dict, as_list(matrix.get("include")))):
         for key, value in holder.items():
-            if VERSION_KEY.search(key):
+            if wanted.search(key):
                 found += [text_of(item) for item in as_list(value) or [value]]
     return list(dict.fromkeys(found))
 
 
-def matrix_versions(repo: Repo) -> tuple[list[str], Data] | None:
+def matrix_versions(
+    repo: Repo, wanted: re.Pattern[str] = VERSION_KEY
+) -> tuple[list[str], Data] | None:
     """The versions the tests run on and the strategy of their job: in CI, else in another workflow."""
     names = [name for name in (repo.ci_workflow,) if name]
     names += [name for name in repo.workflow_files if name not in names]
     for name in names:
         for job in jobs_of(repo.yaml(name)).values():
             strategy = as_dict(job.get("strategy"))
-            versions = versions_in(as_dict(strategy.get("matrix")))
+            versions = versions_in(as_dict(strategy.get("matrix")), wanted)
             if versions:
                 return versions, strategy
     return None
 
 
-@check("TST-03")
-def check_tst_03(repo: Repo) -> Outcome:
-    """The matrix tests the oldest version the manifest allows, and every job runs to its end."""
-    if not repo.builds_package:
-        return skipped(
-            "not a package: it runs on the one version of .python-version or .nvmrc"
+def oldest_of(kind: str, declared: str) -> str:
+    """The oldest version a range allows: 3.9 of ">=3.9", 20.19 of "^20.19.0 || >=22.12.0"."""
+    if kind == "python":
+        lowest = re.search(r">=?\s*v?(\d+(?:\.\d+)?)", declared)
+        return lowest[1] if lowest else ""
+    # npm: alternatives between ||, each from its first number; one that starts with < has no oldest
+    starts = [
+        (
+            int(match[1]),
+            int(match[2] or 0),
+            match[1] + (f".{match[2]}" if match[2] else ""),
         )
-    declared = said(repo.pyproject, "project", "requires-python") if repo.python else ""
-    declared = declared or said(repo.package_json, "engines", "node")
-    lowest = re.search(r">=?\s*v?(\d+(?:\.\d+)?)", declared)
-    if not lowest:
-        return skipped("the manifest declares no oldest version")
-    found = matrix_versions(repo)
+        for part in declared[:LONGEST_RANGE].split("||")
+        if (match := NODE_FROM.match(part))
+    ]
+    return min(starts)[2] if starts else ""
+
+
+def tests_it(kind: str, versions: list[str], oldest: str) -> bool:
+    """Whether a matrix tests a version: of Node its major line, of Python the very minor."""
+    if kind == "node":
+        line = oldest.partition(".")[0]
+        return any(
+            (match := re.match(r"v?(\d+)", version)) and match[1] == line
+            for version in versions
+        )
+    return any(
+        version == oldest or version.split(".")[0] == oldest for version in versions
+    )
+
+
+def declared_versions(repo: Repo) -> dict[str, list[tuple[Package, str, str]]]:
+    """{kind: (a package built to install, the range it declares, its oldest version)}."""
+    found: dict[str, list[tuple[Package, str, str]]] = {}
+    for package in repo.built:
+        data = repo.manifest(package.manifest)
+        declared = (
+            said(data, "project", "requires-python")
+            if package.kind == "python"
+            else said(data, "engines", "node")
+        )
+        oldest = oldest_of(package.kind, declared)
+        if oldest:
+            found.setdefault(package.kind, []).append((package, declared, oldest))
+    return found
+
+
+def place(package: Package) -> str:
+    """Where a package is, for a sentence: its folder, or the root."""
+    return "the root" if package.path == "." else package.path
+
+
+def of_packages(ranges: list[tuple[Package, str, str]], oldest: str = "") -> str:
+    """Where the packages are, those with this oldest version: nothing for the root alone."""
+    places = [place(package) for package, _, lowest in ranges if oldest in ("", lowest)]
+    return (
+        "" if [package.path for package, _, _ in ranges] == ["."] else listing(places)
+    )
+
+
+def tested_versions(
+    repo: Repo,
+    kind: str,
+    ranges: list[tuple[Package, str, str]],
+    wanted: re.Pattern[str],
+) -> Outcome:
+    """TST-03 for the packages of one kind: the matrix tests the oldest version of each."""
+    oldest = list(dict.fromkeys(lowest for _, _, lowest in ranges))
+    found = matrix_versions(repo, wanted)
     if found is None:
         by_tox = tox_versions(repo.tox) if repo.profile != "strict" else []
         lines = [repo.tox, *(line for line, _ in repo.checking)]
-        if lowest[1] in by_tox and any(map(SKIPS_PYTHON.search, lines)):
+        in_tox = all(version in by_tox for version in oldest)
+        if in_tox and any(map(SKIPS_PYTHON.search, lines)):
             return manual(
-                f"tox may skip Python {lowest[1]}: see that a run of CI tested it"
+                f"tox may skip Python {oldest[0]}: see that a run of CI tested it"
             )
-        if lowest[1] in by_tox:
+        if in_tox:
             return passed(f"tox tests {', '.join(by_tox)}")
+        who = of_packages(ranges)
         return failed(
-            f"the manifest allows {declared}, and CI has no matrix of versions"
+            f"{who} declare the versions they run on, and CI has no matrix of versions"
+            if who
+            else f"the manifest allows {ranges[0][1]}, and CI has no matrix of versions"
         )
     versions, strategy = found
     if any("${{" in version for version in versions):
@@ -1517,25 +1585,56 @@ def check_tst_03(repo: Repo) -> Outcome:
         if (match := re.search(r"^\d+(\.\d+)*", version))
     }
     problems: list[str] = []
-    if not any(
-        version == lowest[1] or version.split(".")[0] == lowest[1]
-        for version in versions
-    ):
-        problems.append(
-            f"the matrix ({', '.join(versions)}) does not test {lowest[1]}, the oldest allowed"
-        )
+    for version in oldest:
+        if not tests_it(kind, versions, version):
+            who = of_packages(ranges, version)
+            problems.append(
+                f"the matrix ({', '.join(versions)}) does not test {version}, the oldest allowed"
+                + (f" by {who}" if who else "")
+            )
     if strategy.get("fail-fast") is not False:
         problems.append("the matrix does not set fail-fast: false")
-    classifiers = {
-        text_of(item).rsplit("::", 1)[-1].strip()
-        for item in as_list(dig(repo.pyproject, "project", "classifiers"))
-        if re.search(r"Python :: 3\.\d+$", text_of(item))
-    }
-    if classifiers and not stable <= classifiers <= tested:
-        problems.append(
-            f"the classifiers name {', '.join(sorted(classifiers))}, the matrix tests {', '.join(versions)}"
-        )
+    for package, _, _ in ranges:
+        classifiers = {
+            text_of(item).rsplit("::", 1)[-1].strip()
+            for item in as_list(
+                dig(repo.manifest(package.manifest), "project", "classifiers")
+            )
+            if re.search(r"Python :: 3\.\d+$", text_of(item))
+        }
+        if classifiers and not stable <= classifiers <= tested:
+            where = "" if package.path == "." else f"{package.path}: "
+            problems.append(
+                f"{where}the classifiers name {', '.join(sorted(classifiers))}, the matrix tests {', '.join(versions)}"
+            )
     return verdict(problems, f"tests {', '.join(versions)}")
+
+
+@check("TST-03")
+def check_tst_03(repo: Repo) -> Outcome:
+    """The matrix tests the oldest version each package allows, and every job runs to its end."""
+    if not repo.builds_package:
+        return skipped(
+            "not a package: it runs on the one version of .python-version or .nvmrc"
+        )
+    declared = declared_versions(repo)
+    if not declared:
+        below = any(package.path != "." for package in repo.built)
+        return skipped(
+            "no package built to install declares its oldest version"
+            if below
+            else "the manifest declares no oldest version"
+        )
+    if len(declared) == 1:
+        [(kind, ranges)] = declared.items()
+        return tested_versions(repo, kind, ranges, VERSION_KEY)
+    # packages of Python and of Node: each kind against the matrix of its own versions
+    outcomes = [
+        tested_versions(repo, kind, ranges, KIND_KEY[kind])
+        for kind, ranges in sorted(declared.items())
+    ]
+    worst = min((status for status, _ in outcomes), key=(FAIL, MANUAL, PASS).index)
+    return worst, "; ".join(detail for status, detail in outcomes if status == worst)
 
 
 @check("TST-04")
@@ -2459,6 +2558,77 @@ def repeated_versions(repo: Repo) -> list[str]:
     ]
 
 
+def held_versions(
+    repo: Repo, packages: list[Package]
+) -> tuple[list[Package], list[str], list[str]]:
+    """(the packages that hold a version, where a version is dynamic, what is wrong).
+
+    A package is not behind the changelog in its own folder.
+    """
+    held: list[Package] = []
+    dynamic: list[str] = []
+    problems: list[str] = []
+    for package in packages:
+        declared = dig(repo.manifest(package.manifest), "project", "dynamic")
+        if "version" in as_list(declared):
+            dynamic.append(package.path)
+            continue
+        if not package.version:
+            problems.append(f"{package.path}: the manifest has no version")
+            continue
+        held.append(package)
+        own = repo.has(f"{package.path}/CHANGELOG.md")
+        # quoted short: a version is text of the repository, and a number of any length
+        said_here = plain(package.version, LONGEST_VERSION)
+        named = [
+            plain(version, LONGEST_VERSION)
+            for version in released_versions(repo.read(own))[:1]
+        ]
+        if named and release_key(named[0]) > release_key(said_here):
+            problems.append(
+                f"{package.path}: the manifest says {said_here}, {own} names {named[0]}"
+            )
+    return held, dynamic, problems
+
+
+def versions_of_packages(repo: Repo, problems: list[str]) -> Outcome:
+    """FLOW-10 when the packages built to install are all below the root: each holds its version.
+
+    One version for all is compared with the changelog at the root, else with the latest tag.
+    """
+    name = repo.changelog or "a changelog"
+    held, dynamic, wrong = held_versions(repo, repo.built)
+    problems += wrong
+    versions = list(
+        dict.fromkeys(plain(package.version, LONGEST_VERSION) for package in held)
+    )
+    note = listing(
+        [
+            f"{package.path} {plain(package.version, LONGEST_VERSION)}"
+            for package in held
+        ]
+    )
+    if len(versions) == 1:
+        latest = repo.released[0] if repo.released else ""
+        expected = plain(latest or latest_tag(repo).removeprefix("v"), LONGEST_VERSION)
+        ahead = bool(DEVELOPMENT.search(versions[0])) and release_key(
+            versions[0]
+        ) >= release_key(expected)
+        if not expected:
+            note = f"{versions[0]}: no changelog and no tag to compare it with"
+        elif versions[0] != expected and not ahead:
+            source = f"the latest release of {name}" if latest else "the latest tag"
+            problems.append(f"the packages say {versions[0]}, {source} is {expected}")
+    repeated = repeated_versions(repo)
+    if repeated:
+        problems.append(f"the version is written again in {listing(repeated)}")
+    if dynamic and not problems:
+        return manual(
+            f"the version of {listing(dynamic)} is dynamic: compare it with {name} by hand"
+        )
+    return verdict(problems, note)
+
+
 @check("FLOW-10", "makes_releases")
 def check_flow_10(repo: Repo) -> Outcome:
     """One version, in one place: the manifest of a package, else the tag."""
@@ -2470,6 +2640,9 @@ def check_flow_10(repo: Repo) -> Outcome:
         problems.append(
             f"{name} names the release [{latest}]; Keep a Changelog writes [X.Y.Z]"
         )
+    below = [package for package in repo.built if package.path != "."]
+    if below and len(below) == len(repo.built):
+        return versions_of_packages(repo, problems)
     if not repo.builds_package:
         # no package: the tag carries the version, and the manifest may keep 0.0.0
         if tag and repo.changelog and not latest:
@@ -2482,10 +2655,14 @@ def check_flow_10(repo: Repo) -> Outcome:
             problems,
             f"not a package: the tag {tag or '(none yet)'} carries the version",
         )
+    # the root holds the version of the project; a package below it holds its own
+    _, _, wrong = held_versions(repo, below)
     if repo.python and "version" in as_list(dig(repo.pyproject, "project", "dynamic")):
+        if wrong:
+            return failed(listing(wrong))
         return manual(f"the version is dynamic: compare it with {name} by hand")
     if not repo.version:
-        return failed("the manifest has no version")
+        return failed(listing(["the manifest has no version", *wrong]))
     # what the manifest is compared with: the changelog, else the latest tag
     source, expected = (
         (f"the latest release of {name}", latest)
@@ -2505,7 +2682,7 @@ def check_flow_10(repo: Repo) -> Outcome:
     repeated = repeated_versions(repo)
     if repeated:
         problems.append(f"the version is written again in {listing(repeated)}")
-    return verdict(problems, note)
+    return verdict(problems + wrong, note)
 
 
 @check("FLOW-11", "makes_releases")
@@ -4615,7 +4792,7 @@ def json_report(repo: Repo, results: list[Result]) -> str:
                     "path": package.path,
                     "kind": package.kind,
                     "name": plain(package.name, 120),
-                    "version": plain(package.version, 40),
+                    "version": plain(package.version, LONGEST_VERSION),
                     "builds_package": package.builds,
                     "workspace": package.workspace,
                 }

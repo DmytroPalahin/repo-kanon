@@ -12,11 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The audit finds the packages of a monorepo: the members of a pnpm, npm, yarn, bun or uv workspace, and projects of
   their own below the root, such as `backend/pyproject.toml` beside `frontend/package.json`. The report names them,
   and `--json` lists each under `packages`: its path, kind, name, version, and whether it is built to install. The
-  folders of tests, fixtures and examples hold no package. No rule changes what it reports: the rules of a package
-  still read the manifest at the root.
+  folders of tests, fixtures and examples hold no package.
+- TST-03, TST-06 and FLOW-10 judge every member of a workspace that is built to install, where they were skipped for
+  a private root: the matrix is compared with the versions each member declares, the built package has to be
+  installed alone in CI, and every member holds its version. One version for all is compared with the changelog at
+  the root, and a member is not behind the `CHANGELOG.md` in its own folder. The `build` target of QA-02, the
+  quick start of DOC-01 and the release notes of DOC-06 are asked of such a project too. A project below the root
+  that no workspace holds is named in the report and not judged.
 
 ### Changed
 
+- TST-03 reads a range of Node as npm writes it: `^20.19.0 || >=22.12.0` allows 20.19 at the oldest, and a matrix that
+  names the line `20` tests it. A range without `>=`, such as `^20` or `20.x`, was skipped and is now compared.
 - The audit is two files: `scripts/audit.py`, with the rules and the report, and `scripts/kanon_reader.py`, with what
   reads a repository. What the audit reports stays the same, and the action is called as before. A project that runs
   the audit as a copied script copies both, as `tools/kanon_audit.py` and `tools/kanon_reader.py`: the first stops

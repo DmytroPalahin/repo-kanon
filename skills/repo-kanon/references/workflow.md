@@ -95,7 +95,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** the project makes releases
 - **Why:** A version written in three files disagrees with itself sooner or later.
-- **Check:** The manifest of the package holds the version of the latest release; the newest section of `CHANGELOG.md` has the same one; the code reads it from the metadata of the package and never repeats it. A test compares the two files. A project that builds no package (a site, a profile, a set of tools) keeps `0.0.0` in its manifest: there the tag `vX.Y.Z` carries the version, and it matches the newest section. Without a changelog, the manifest is compared with the latest tag.
+- **Check:** The manifest of the package holds the version of the latest release; the newest section of `CHANGELOG.md` has the same one; the code reads it from the metadata of the package and never repeats it. A test compares the two files. A project that builds no package (a site, a profile, a set of tools) keeps `0.0.0` in its manifest: there the tag `vX.Y.Z` carries the version, and it matches the newest section. Without a changelog, the manifest is compared with the latest tag. In a monorepo every member of the workspace that is built to install holds its version, and is not behind a `CHANGELOG.md` in its own folder. When the root itself is no package, one version for all the members is compared with the changelog at the root, else with the latest tag.
 - **Fix:** Remove the copies. `CONTRIBUTING.md` says what major, minor and patch mean for this project.
 - **Source:** [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
 
