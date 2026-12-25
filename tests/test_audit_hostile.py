@@ -17,6 +17,7 @@ import types
 import pytest
 
 import audit
+import kanon_reader
 
 SECONDS = 20  # each takes less than one; a busy machine of CI needs room
 LARGEST = 60_000  # characters of a report
@@ -108,7 +109,7 @@ def test_the_audit_ends_soon_and_without_a_traceback(make_repo, name):
     ],
 )
 def test_a_flow_collection_is_read_to_its_end(text, value):
-    assert audit.YamlReader(text).document() == {"x": value}
+    assert kanon_reader.YamlReader(text).document() == {"x": value}
 
 
 def test_a_file_that_is_too_deep_is_named(make_repo, capsys):
@@ -180,12 +181,12 @@ def test_a_program_is_never_taken_from_the_current_folder(tmp_path, monkeypatch)
     planted.chmod(0o755)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", os.pathsep.join(["", ".", os.environ["PATH"]]))
-    found = audit.tool("git")
+    found = kanon_reader.tool("git")
     assert found is not None
     assert Path(found).is_absolute()
     assert Path(found).parent != tmp_path
-    assert audit.tool("no-such-program") is None
-    assert audit.git_output(tmp_path, "--version") != "taken\n"
+    assert kanon_reader.tool("no-such-program") is None
+    assert kanon_reader.git_output(tmp_path, "--version") != "taken\n"
 
 
 def test_on_windows_a_program_is_never_taken_from_the_current_folder(
@@ -202,6 +203,6 @@ def test_on_windows_a_program_is_never_taken_from_the_current_folder(
     windows = types.SimpleNamespace(
         name="nt", get_exec_path=lambda: ["", ".", str(real.parent)]
     )
-    monkeypatch.setattr(audit, "os", windows)
-    assert audit.tool("git") == str(real)
-    assert audit.tool("gh") is None
+    monkeypatch.setattr(kanon_reader, "os", windows)
+    assert kanon_reader.tool("git") == str(real)
+    assert kanon_reader.tool("gh") is None

@@ -12,6 +12,7 @@ import sys
 import pytest
 
 import audit
+import kanon_reader
 
 SKILL = Path(audit.__file__).resolve().parent.parent
 ROOT = SKILL.parent.parent
@@ -127,7 +128,7 @@ def test_a_copy_in_a_project_links_to_the_reference(tmp_path, monkeypatch):
         path, _, anchor = url[len(base) :].partition("#")
         assert path == f"skills/repo-kanon/references/{rule.section}.md"
         text = (SKILL / "references" / f"{rule.section}.md").read_text("utf-8")
-        assert anchor in audit.anchors(text), rule.rule_id
+        assert anchor in kanon_reader.anchors(text), rule.rule_id
 
 
 # --------------------------------------------------------------------------- text of the repository
@@ -191,7 +192,7 @@ def test_a_cell_of_the_table_has_an_end(report):
         for line in report(result("LAY-01", detail="a" * 9000)).splitlines()
         if line.startswith("| LAY-01")
     )
-    assert len(line) < audit.LONGEST_LINE + 200
+    assert len(line) < kanon_reader.LONGEST_LINE + 200
 
 
 def test_the_report_says_which_files_it_did_not_read(make_repo, capsys):

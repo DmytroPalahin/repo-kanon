@@ -11,7 +11,7 @@ import textwrap
 
 import pytest
 
-import audit
+import kanon_reader
 
 PIN = "0123456789abcdef0123456789abcdef01234567"
 # assembled, so that the hooks that look for keys do not stop at this file
@@ -151,7 +151,7 @@ FAILING = [
     ),
     pytest.param(
         "LAY-06",
-        {"data/big.bin": b"\0" * (audit.MAX_FILE + 1)},
+        {"data/big.bin": b"\0" * (kanon_reader.MAX_FILE + 1)},
         "over 1 MB: data/big.bin (1024 KB)",
         id="LAY-06 large",
     ),

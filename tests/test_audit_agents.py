@@ -7,6 +7,7 @@ import textwrap
 import pytest
 
 import audit
+import kanon_reader
 
 CLAUDE = "anthropics/claude-code-action@v1"
 GEMINI = "google-github-actions/run-gemini-cli@v0"
@@ -274,7 +275,9 @@ def test_sec_15_leaves_the_characters_of_emoji_alone(make_repo, outcome):
 
 
 def test_sec_15_does_not_apply_without_such_a_file(make_repo, outcome):
-    assert outcome(make_repo({"README.md": "# Demo\n"}), "SEC-15")[0] == audit.SKIP
+    assert (
+        outcome(make_repo({"README.md": "# Demo\n"}), "SEC-15")[0] == kanon_reader.SKIP
+    )
 
 
 def test_sec_15_says_once_that_there_is_no_codeowners(make_repo, outcome):

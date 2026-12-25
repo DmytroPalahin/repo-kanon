@@ -13,14 +13,16 @@ import subprocess
 
 import pytest
 
-import audit
+import kanon_reader
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
 
-def jobs(name: str) -> dict[str, audit.Data]:
+def jobs(name: str) -> dict[str, kanon_reader.Data]:
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
-    return audit.jobs_of(audit.as_dict(audit.YamlReader(text).document()))
+    return kanon_reader.jobs_of(
+        kanon_reader.as_dict(kanon_reader.YamlReader(text).document())
+    )
 
 
 @pytest.mark.skipif(not shutil.which("jq"), reason="the script of the job needs jq")
@@ -41,8 +43,8 @@ def jobs(name: str) -> dict[str, audit.Data]:
 )
 def test_the_ci_job_passes_when_every_job_did(tmp_path, changed, passes):
     gate = jobs("ci.yml")["ci"]
-    (script,) = [step["run"] for step in audit.dicts(gate["steps"])]
-    results = dict.fromkeys(audit.texts(gate["needs"]), "success")
+    (script,) = [step["run"] for step in kanon_reader.dicts(gate["steps"])]
+    results = dict.fromkeys(kanon_reader.texts(gate["needs"]), "success")
     results |= {"test-macos-again": "skipped"} | changed
     output = tmp_path / "output"
     run = subprocess.run(

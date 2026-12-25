@@ -17,6 +17,7 @@ import subprocess
 import pytest
 
 import audit
+import kanon_reader
 
 PROJECT = Path(__file__).resolve().parent.parent
 EVALS = PROJECT / "evals"
@@ -171,11 +172,11 @@ def repo_of():
         root: Path,
         *,
         profile: str = "core",
-        github: audit.GitHub | None = None,
+        github: kanon_reader.GitHub | None = None,
         since: str | None = None,
         exclude: tuple[str, ...] = (),
-    ) -> audit.Repo:
-        return audit.Repo(
+    ) -> kanon_reader.Repo:
+        return kanon_reader.Repo(
             root=root, profile=profile, github=github, since=since, exclude=exclude
         )
 
@@ -192,7 +193,7 @@ def outcome(repo_of):
     return check
 
 
-class FakeGitHub(audit.GitHub):
+class FakeGitHub(kanon_reader.GitHub):
     """GitHub answering from a table: {suffix of repos/OWNER/REPO: (status, data)}.
 
     "" is the repository itself; a command that is not `gh api GET` is looked up by
