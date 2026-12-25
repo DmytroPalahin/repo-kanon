@@ -77,8 +77,12 @@ ENV_PASSED = re.compile(
     r"\*\*os\.environ\b|\benv\s*=\s*os\.environ\b|\.\.\.process\.env\b"
 )
 WRITE_SCOPES = ("contents", "id-token", "attestations", "artifact-metadata")
+# a command that uploads to a registry; pnpm takes its options before the word too (pnpm -r publish),
+# and changeset and lerna publish every package of a workspace
 PUBLISH_STEP = re.compile(
-    r"pypa/gh-action-pypi-publish|\bnpm (?:stage )?publish\b|\bpnpm publish\b|\byarn npm publish\b|\btwine upload\b|\buv publish\b"
+    r"pypa/gh-action-pypi-publish|\bnpm (?:stage )?publish\b"
+    r"|\bpnpm(?: -{1,2}[\w-]+(?:[ =][^\s;|&-]\S*)?){0,6} publish\b"
+    r"|\byarn npm publish\b|\b(?:changeset|lerna) publish\b|\btwine upload\b|\buv publish\b"
 )
 RELEASE_STEP = re.compile(
     r"\bgh release (create|upload)\b|softprops/action-gh-release|ncipollo/release-action"
