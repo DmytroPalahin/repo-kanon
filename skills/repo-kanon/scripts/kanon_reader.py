@@ -1308,6 +1308,18 @@ def differs(expected: object, actual: object) -> bool:
 # ---- the packages of a monorepo
 
 MANIFESTS = {"package.json": "node", "pyproject.toml": "python"}
+# where a manifest names what the package depends on: a table or a list that holds something
+DEPENDS = {
+    "node": (("dependencies",), ("devDependencies",), ("optionalDependencies",)),
+    "python": (
+        ("project", "dependencies"),
+        ("project", "optional-dependencies"),
+        ("dependency-groups",),
+        ("tool", "poetry", "dependencies"),
+        ("tool", "uv", "dev-dependencies"),
+        ("tool", "pdm", "dev-dependencies"),
+    ),
+}
 # what a package is tested or shown with, and the code of others: no package is below one
 NOT_A_PACKAGE = re.compile(
     r"(\..*|node_modules|vendor|third_party|tests?|__tests__|e2e|fixtures?|__fixtures__"
@@ -1708,6 +1720,30 @@ class Repo:
         if self.python:
             return said(self.pyproject, "project", "version") or None
         return said(self.package_json, "version") or None
+
+    @cached_property
+    def projects(self) -> list[Package]:
+        """The projects in folders of their own: below the root, and in no workspace.
+
+        Each installs alone, with a lock file of its own: the members of a workspace share
+        the one of the root.
+        """
+        return [
+            package
+            for package in self.packages
+            if package.path != "." and not package.workspace
+        ]
+
+    def depends(self, package: Package) -> bool:
+        """Whether the manifest of a package names a dependency."""
+        data = self.manifest(package.manifest)
+        named = (dig(data, *keys) for keys in DEPENDS[package.kind])
+        return any(isinstance(found, (dict, list)) and bool(found) for found in named)
+
+    def locks_of(self, package: Package) -> list[str]:
+        """The lock files in the folder of a package."""
+        folder = "" if package.path == "." else f"{package.path}/"
+        return [folder + name for name in LOCK_FILES if folder + name in self.file_set]
 
     @cached_property
     def built(self) -> list[Package]:

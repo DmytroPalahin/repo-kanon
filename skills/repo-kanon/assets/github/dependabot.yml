@@ -8,6 +8,10 @@
 # the colon after the prefix. Without emoji in the history: prefix "build(deps)".
 #
 # repo-kanon template: keep one entry per ecosystem the repository has (rule SEC-03).
+# A project in a folder of its own, such as frontend/ beside the API, has its own lock
+# file: give it an entry with `directory: /frontend`, or name the folders of one ecosystem
+# in one entry, with `directories: [/frontend, /admin]` in place of `directory`. The
+# members of a workspace need none: they share the lock file of the root.
 version: 2
 updates:
   # the GitHub Actions used by the workflows, pinned by commit hash (and in

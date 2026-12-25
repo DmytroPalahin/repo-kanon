@@ -833,3 +833,352 @@ def test_a_version_of_a_member_is_quoted_short_and_compared_safely(make_repo, ou
     assert "\n" not in detail
     assert len(detail) < 400
     assert "packages/b: the manifest says 1.0.0 ## Injected" in detail
+
+
+# --------------------------------------------------------------------------- projects of their own
+
+ROOT = {
+    "pyproject.toml": '[project]\nname = "api"\ndependencies = ["httpx"]\n',
+    "uv.lock": "",
+    ".python-version": "3.13\n",
+}
+WEB = '{"name": "web", "dependencies": {"react": "19.2.0"}}'
+WORKER = '[project]\nname = "worker"\ndependencies = ["httpx"]\n'
+
+
+def entry(ecosystem: str, where: str = "directory: /", days: int = 7) -> str:
+    """An entry of dependabot.yml as SEC-03 asks for it."""
+    return (
+        f"  - package-ecosystem: {ecosystem}\n    {where}\n"
+        "    schedule:\n      interval: weekly\n"
+        f"    cooldown:\n      default-days: {days}\n"
+        "    groups:\n      all:\n        patterns: ['*']\n"
+    )
+
+
+def dependabot(*entries: str) -> dict[str, str]:
+    return {".github/dependabot.yml": "version: 2\nupdates:\n" + "".join(entries)}
+
+
+def test_the_projects_of_their_own_are_below_the_root_and_in_no_workspace(
+    make_repo, repo_of
+):
+    files = {
+        "package.json": '{"name": "root", "private": true, "workspaces": ["packages/*"]}',
+        "packages/a/package.json": WEB,
+        "site/package.json": WEB,
+        "worker/pyproject.toml": WORKER,
+        "notes/package.json": '{"name": "notes", "scripts": {"build": "node build.mjs"}}',
+    }
+    repo = repo_of(make_repo(files))
+    assert [project.path for project in repo.projects] == ["notes", "site", "worker"]
+    assert [project.path for project in repo.projects if repo.depends(project)] == [
+        "site",
+        "worker",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected"),
+    [
+        ('{"name": "a", "dependencies": {"x": "1"}}', True),
+        ('{"name": "a", "devDependencies": {"x": "1"}}', True),
+        ('{"name": "a", "version": "1.0.0", "optionalDependencies": {"x": "1"}}', True),
+        ('{"name": "a", "dependencies": {}, "scripts": {"x": "y"}}', False),
+        ('{"name": "a", "peerDependencies": {"x": "1"}, "version": "1.0.0"}', False),
+        ('{"name": "a", "dependencies": "none", "version": "1.0.0"}', False),
+    ],
+)
+def test_a_node_project_that_depends_on_something(
+    make_repo, repo_of, manifest, expected
+):
+    repo = repo_of(make_repo({"web/package.json": manifest}))
+    assert [repo.depends(project) for project in repo.projects] == [expected]
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected"),
+    [
+        ('[project]\nname = "a"\ndependencies = ["x"]\n', True),
+        (
+            '[project]\nname = "a"\n[project.optional-dependencies]\ndocs = ["x"]\n',
+            True,
+        ),
+        ('[project]\nname = "a"\n[dependency-groups]\ndev = ["x"]\n', True),
+        ('[tool.poetry]\nname = "a"\n[tool.poetry.dependencies]\nx = "^1"\n', True),
+        ('[project]\nname = "a"\n[tool.uv]\ndev-dependencies = ["x"]\n', True),
+        ('[project]\nname = "a"\n[tool.pdm.dev-dependencies]\ntest = ["x"]\n', True),
+        ('[project]\nname = "a"\ndependencies = []\n', False),
+        ('[project]\nname = "a"\n[tool.ruff]\nline-length = 100\n', False),
+    ],
+)
+def test_a_python_project_that_depends_on_something(
+    make_repo, repo_of, manifest, expected
+):
+    repo = repo_of(make_repo({"api/pyproject.toml": manifest}))
+    assert [repo.depends(project) for project in repo.projects] == [expected]
+
+
+def test_lay_05_asks_a_lock_file_of_a_project_of_its_own(make_repo, outcome):
+    files = {**ROOT, "web/package.json": WEB, "jobs/worker/pyproject.toml": WORKER}
+    assert outcome(make_repo(files), "LAY-05") == (
+        "fail",
+        "jobs/worker has no lock file; web has no lock file",
+    )
+    files["web/pnpm-lock.yaml"] = ""
+    assert outcome(make_repo(files), "LAY-05") == (
+        "fail",
+        "jobs/worker has no lock file",
+    )
+    files["jobs/worker/uv.lock"] = ""
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert status == "pass"
+    assert detail.startswith(
+        "lock file uv.lock, jobs/worker/uv.lock, web/pnpm-lock.yaml;"
+    )
+
+
+def test_lay_05_asks_no_lock_file_of_a_member_or_of_a_project_without_dependencies(
+    make_repo, outcome
+):
+    files = {
+        "package.json": '{"name": "root", "private": true, "packageManager": "pnpm@11.2.0"}',
+        "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+        "pnpm-lock.yaml": "",
+        "packages/a/package.json": WEB,
+        "notes/package.json": '{"name": "notes", "scripts": {"build": "node build.mjs"}}',
+    }
+    assert outcome(make_repo(files), "LAY-05")[0] == "pass"
+    files["site/package.json"] = WEB
+    assert outcome(make_repo(files), "LAY-05") == ("fail", "site has no lock file")
+
+
+def test_lay_05_reads_the_projects_where_the_root_has_no_manifest(make_repo, outcome):
+    files = {"backend/pyproject.toml": WORKER, "frontend/package.json": WEB}
+    assert outcome(make_repo(files), "LAY-05") == (
+        "fail",
+        "backend has no lock file; frontend has no lock file",
+    )
+    files.update({"backend/uv.lock": "", "frontend/package-lock.json": "{}"})
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert status == "pass"
+    assert detail.startswith("lock file backend/uv.lock, frontend/package-lock.json;")
+    alone = {"notes/package.json": '{"name": "notes", "scripts": {"build": "x"}}'}
+    assert outcome(make_repo(alone), "LAY-05")[0] == "skip"
+
+
+def test_lay_05_names_a_few_lock_files_and_counts_the_others(make_repo, outcome):
+    files = dict(ROOT)
+    for number in range(8):
+        files[f"app{number}/package.json"] = WEB
+        files[f"app{number}/package-lock.json"] = "{}"
+    status, detail = outcome(make_repo(files), "LAY-05")
+    assert status == "pass"
+    assert detail.startswith(
+        "lock file uv.lock, app0/package-lock.json, app1/package-lock.json, app2/package-lock.json, "
+        "app3/package-lock.json, app4/package-lock.json and 3 more; compare"
+    )
+
+
+def test_sec_03_judges_every_entry_of_an_ecosystem(make_repo, outcome):
+    files = {"package.json": WEB, "admin/package.json": WEB}
+    both = dependabot(entry("npm", days=3), entry("npm", "directory: /admin"))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == (
+        "fail",
+        "npm of / has no cooldown.default-days of 7 or more",
+    )
+    both = dependabot(entry("npm"), entry("npm", "directory: /admin", days=3))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == (
+        "fail",
+        "npm of /admin has no cooldown.default-days of 7 or more",
+    )
+    both = dependabot(entry("npm"), entry("npm", "directory: /admin"))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == ("pass", "npm")
+
+
+@pytest.mark.parametrize(
+    ("entries", "expected"),
+    [
+        ([entry("uv")], "no entry for npm in /web; no entry for pip in /jobs/worker"),
+        (
+            [entry("uv"), entry("npm"), entry("pip")],
+            "no entry for npm in /web; no entry for pip in /jobs/worker",
+        ),
+        (
+            [entry("uv"), entry("npm", "directory: /web")],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("uv", "directory: /jobs/worker"),
+            ],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("bun", "directory: /jobs/worker"),
+            ],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("pip", "directory: /jobs/*"),
+            ],
+            "no entry for pip in /jobs/worker",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directory: /web"),
+                entry("pip", "directory: /jobs/worker/"),
+            ],
+            "",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directories:\n      - /admin\n      - /web"),
+                entry("pip", "directories: ['/jobs/*']"),
+            ],
+            "",
+        ),
+        (
+            [
+                entry("uv"),
+                entry("npm", "directories: ['/*']"),
+                entry("pip", "directories: ['**']"),
+            ],
+            "",
+        ),
+    ],
+    ids=[
+        "no entry",
+        "entries for the root",
+        "one folder of two",
+        "another ecosystem",
+        "bun for a Python project",
+        "a pattern in directory",
+        "directory",
+        "directories",
+        "patterns",
+    ],
+)
+def test_sec_03_asks_an_entry_for_the_folder_of_each_project(
+    make_repo, outcome, entries, expected
+):
+    files = {**ROOT, "web/package.json": WEB, "jobs/worker/pyproject.toml": WORKER}
+    result = outcome(make_repo({**files, **dependabot(*entries)}), "SEC-03")
+    assert result == (("fail", expected) if expected else ("pass", "npm, pip, uv"))
+
+
+def test_sec_03_names_the_entry_and_keeps_what_its_ecosystem_supports(
+    make_repo, outcome
+):
+    files = {"api/Dockerfile": "FROM python:3.13\n", "web/Dockerfile": "FROM node:24\n"}
+    week = entry("docker", "directory: /web").replace(
+        "default-days: 7\n", "default-days: 7\n      semver-major-days: 30\n"
+    )
+    entries = dependabot(entry("docker", "directory: /api"), week)
+    status, detail = outcome(make_repo({**files, **entries}), "SEC-03")
+    assert (status, detail.split("; ")[-1]) == (
+        "fail",
+        "docker of /web sets semver-*-days, which it does not support",
+    )
+    several = "directories:\n      - /api\n      - /web\n    labels: []"
+    entries = dependabot(
+        entry("docker", several, days=1), entry("docker", "directory: /x")
+    )
+    assert outcome(make_repo({**files, **entries}), "SEC-03") == (
+        "fail",
+        "docker of /api, /web has no cooldown.default-days of 7 or more",
+    )
+
+
+def test_sec_03_takes_the_ecosystem_of_a_project_from_its_lock_file(make_repo, outcome):
+    files = {
+        **ROOT,
+        "jobs/worker/pyproject.toml": WORKER,
+        "jobs/worker/uv.lock": "",
+        "web/package.json": WEB,
+        "web/bun.lock": "",
+    }
+    entries = dependabot(entry("uv"), entry("pip", "directory: /jobs/worker"))
+    assert outcome(make_repo({**files, **entries}), "SEC-03") == (
+        "fail",
+        "no entry for npm in /web; no entry for uv in /jobs/worker",
+    )
+    entries = dependabot(
+        entry("uv", "directories: ['/', '/jobs/worker']"),
+        entry("bun", "directory: /web"),
+    )
+    assert outcome(make_repo({**files, **entries}), "SEC-03") == ("pass", "bun, uv")
+
+
+def test_sec_03_asks_an_entry_that_reads_the_root_too(make_repo, outcome):
+    files = {"package.json": WEB, "admin/package.json": WEB}
+    only = dependabot(entry("npm", "directory: /admin"))
+    assert outcome(make_repo({**files, **only}), "SEC-03") == (
+        "fail",
+        "no entry for npm in /",
+    )
+    for patterns in ("['**']", "['*', '/admin']", "['/ad*', '**/*']"):
+        only = dependabot(entry("npm", f"directories: {patterns}"))
+        assert outcome(make_repo({**files, **only}), "SEC-03") == (
+            "fail",
+            "no entry for npm in /",
+        )
+    both = dependabot(entry("npm", "directories: ['/', '/admin']"))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == ("pass", "npm")
+    bun = dependabot(entry("npm", "directory: /admin"), entry("bun"))
+    assert outcome(make_repo({**files, **bun}), "SEC-03") == ("pass", "bun, npm")
+
+
+def test_sec_03_names_a_folder_as_it_is_written(make_repo, outcome):
+    files = {
+        ".gen/package.json": '{"name": "gen", "version": "1.0.0", "dependencies": {"x": "1"}}',
+        **dependabot(entry("github-actions")),
+    }
+    assert outcome(make_repo(files), "SEC-03") == (
+        "fail",
+        "no entry for npm in /.gen",
+    )
+
+
+def test_sec_03_asks_nothing_more_for_a_member_or_a_project_without_dependencies(
+    make_repo, outcome
+):
+    files = {
+        "package.json": '{"name": "root", "private": true, "workspaces": ["packages/*"]}',
+        "packages/a/package.json": WEB,
+        "notes/package.json": '{"name": "notes", "scripts": {"build": "node build.mjs"}}',
+        **dependabot(entry("npm")),
+    }
+    assert outcome(make_repo(files), "SEC-03") == ("pass", "npm")
+
+
+def test_sec_03_an_entry_without_a_folder_reads_the_root(make_repo, outcome):
+    files = {
+        "package.json": WEB,
+        **dependabot(entry("npm", "open-pull-requests-limit: 5")),
+    }
+    assert outcome(make_repo(files), "SEC-03") == ("pass", "npm")
+
+
+def test_many_projects_and_many_patterns_cost_no_time(make_repo, outcome):
+    files = {f"p{number}/package.json": WEB for number in range(300)}
+    patterns = "directories:\n" + "".join(
+        f"      - /q{number}/*/x*\n" for number in range(1000)
+    )
+    entries = dependabot(*(entry("npm", patterns.rstrip("\n")) for _ in range(30)))
+    root = make_repo({**files, **entries})
+    start = time.perf_counter()
+    status, detail = outcome(root, "SEC-03")
+    assert time.perf_counter() - start < 5
+    assert status == "fail"
+    assert detail.startswith("no entry for npm in /p0; no entry for npm in /p1;")

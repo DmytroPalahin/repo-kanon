@@ -54,9 +54,11 @@ try:
         GIT_HOOKS,
         ISSUE_FORM,
         KNOWN,
+        LONGEST_GLOB,
         LONGEST_LINE,
         MANUAL,
         MAX_FILE,
+        MAX_GLOBS,
         MAX_LISTED,
         NO_CONTENT,
         NOT_FOUND,
@@ -85,6 +87,7 @@ try:
         dig,
         failed,
         git_output,
+        glob_matches,
         headings,
         job_name,
         jobs_of,
@@ -673,7 +676,9 @@ def check_lay_04(repo: Repo) -> Outcome:
 
 @check("LAY-05")
 def check_lay_05(repo: Repo) -> Outcome:
-    if not repo.holds_code:
+    """The runtime and a lock file at the root, and a lock file in each project of its own."""
+    alone = [project for project in repo.projects if repo.depends(project)]
+    if not repo.holds_code and not alone:
         return skipped("no manifest (pyproject.toml, package.json)")
     problems: list[str] = []
     if repo.python and not repo.has(".python-version"):
@@ -682,11 +687,18 @@ def check_lay_05(repo: Repo) -> Outcome:
         repo.has(".nvmrc", ".node-version") or repo.package_json.get("packageManager")
     ):
         problems.append("no .nvmrc and no packageManager in package.json")
-    if not repo.lock_files:
+    if repo.holds_code and not repo.lock_files:
         problems.append("no lock file (uv.lock, package-lock.json, pnpm-lock.yaml)")
+    locks = list(repo.lock_files)
+    for project in alone:
+        found = repo.locks_of(project)
+        locks += found
+        if not found:
+            problems.append(f"{project.path} has no lock file")
+    more = f" and {len(locks) - MAX_LISTED} more" if len(locks) > MAX_LISTED else ""
     return verdict(
         problems,
-        f"lock file {', '.join(repo.lock_files)}; compare it with the manifest: uv lock --check, npm ci --dry-run",
+        f"lock file {', '.join(locks[:MAX_LISTED])}{more}; compare it with the manifest: uv lock --check, npm ci --dry-run",
     )
 
 
@@ -3391,6 +3403,68 @@ def renovate_outcome(repo: Repo) -> Outcome | None:
     return failed(f"Renovate takes a release at once: set {wanted} in {name}")
 
 
+# the ecosystems of Dependabot that read the manifest of one folder
+OF_A_FOLDER = frozenset({"npm", "uv", "pip"})
+Folders = dict[str, tuple[set[str], list[str]]]
+
+
+def folder_of(path: str) -> str:
+    """A folder as Dependabot names it, /web/, the way the audit does: web, and . for the root."""
+    return "/".join(part for part in path.split("/") if part not in ("", ".")) or "."
+
+
+def folders_read(updates: list[Data]) -> Folders:
+    """For each ecosystem of Dependabot: the folders its entries name, and the patterns of `directories`.
+
+    `directory` names one folder and takes no pattern. An entry that names none reads the root.
+    """
+    read: Folders = {}
+    for update in updates:
+        named, patterns = read.setdefault(
+            said(update, "package-ecosystem"), (set(), [])
+        )
+        one = said(update, "directory")
+        many = texts(update.get("directories"))
+        if one or not many:
+            named.add(folder_of(one))
+        for path in many:
+            if not re.search(r"[*?\[]", path):
+                named.add(folder_of(path))
+            elif len(patterns) < MAX_GLOBS:
+                patterns.append(path)
+    return read
+
+
+def unread_folders(repo: Repo, updates: list[Data]) -> list[str]:
+    """The folders with a manifest that no entry of their ecosystem reads: "npm in /web".
+
+    The root, for the ecosystems that have an entry, and every project in a folder of its own.
+    """
+    read = folders_read(updates)
+    wanted = [
+        (ecosystem, ".") for ecosystem in repo.ecosystems & OF_A_FOLDER & set(read)
+    ]
+    for project in repo.projects:
+        if not repo.depends(project):
+            continue
+        uv = f"{project.path}/uv.lock" in repo.locks_of(project)
+        python = "uv" if uv else "pip"
+        wanted.append((python if project.kind == "python" else "npm", project.path))
+    problems: list[str] = []
+    for ecosystem, folder in sorted(wanted):
+        # bun updates a Node.js project too; a pattern is not taken to hold the root
+        names = (ecosystem, "bun") if ecosystem == "npm" else (ecosystem,)
+        if not any(
+            folder in named
+            or (folder != "." and any(glob_matches(glob, folder) for glob in patterns))
+            for named, patterns in (read.get(name, (set(), [])) for name in names)
+        ):
+            problems.append(
+                f"no entry for {ecosystem} in /{'' if folder == '.' else folder}"
+            )
+    return problems
+
+
 @check("SEC-03")
 def check_sec_03(repo: Repo) -> Outcome:
     """Dependabot updates every ecosystem, grouped, after a cooldown of a week; or Renovate does."""
@@ -3399,32 +3473,40 @@ def check_sec_03(repo: Repo) -> Outcome:
         return renovate_outcome(repo) or failed(
             "no .github/dependabot.yml and no Renovate"
         )
-    updates = {
-        said(item, "package-ecosystem"): as_dict(item)
-        for item in as_list(repo.yaml(name).get("updates"))
-    }
+    updates = [as_dict(item) for item in as_list(repo.yaml(name).get("updates"))]
+    entries: dict[str, int] = {}
+    for update in updates:
+        ecosystem = said(update, "package-ecosystem")
+        entries[ecosystem] = entries.get(ecosystem, 0) + 1
     problems = [
         f"no entry for {ecosystem}"
-        for ecosystem in sorted(repo.ecosystems - set(updates))
+        for ecosystem in sorted(repo.ecosystems - set(entries))
     ]
-    for ecosystem, update in updates.items():
+    problems += unread_folders(repo, updates)
+    for update in updates:
+        ecosystem = said(update, "package-ecosystem")
+        label = ecosystem
+        if entries[ecosystem] > 1:
+            # two entries of one ecosystem differ by their folders
+            where = said(update, "directory") or ", ".join(
+                texts(update.get("directories"))[:MAX_LISTED]
+            )
+            label = plain(f"{ecosystem} of {where or '/'}", LONGEST_GLOB)
         cooldown = as_dict(update.get("cooldown"))
         days: object = cooldown.get("default-days")
         if not update.get("schedule"):
-            problems.append(f"{ecosystem} has no schedule")
+            problems.append(f"{label} has no schedule")
         if not isinstance(days, int) or days < COOLDOWN_DAYS:
             problems.append(
-                f"{ecosystem} has no cooldown.default-days of {COOLDOWN_DAYS} or more"
+                f"{label} has no cooldown.default-days of {COOLDOWN_DAYS} or more"
             )
         if ecosystem in NO_SEMVER_COOLDOWN and any(
             key.startswith("semver-") for key in cooldown
         ):
-            problems.append(
-                f"{ecosystem} sets semver-*-days, which it does not support"
-            )
+            problems.append(f"{label} sets semver-*-days, which it does not support")
         if not update.get("groups"):
-            problems.append(f"{ecosystem} has no group")
-    return verdict(problems, f"{', '.join(sorted(updates))}")
+            problems.append(f"{label} has no group")
+    return verdict(problems, f"{', '.join(sorted(entries))}")
 
 
 @check("SEC-04")

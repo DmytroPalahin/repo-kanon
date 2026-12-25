@@ -40,7 +40,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** starter
 - **Why:** A build that resolves versions when it runs gives a different result next month, and installs a compromised release the day it is published.
-- **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`).
+- **Check:** The version of the runtime is in a file (`.python-version`, `.nvmrc` or `packageManager`), and a lock file with exact versions and hashes is tracked (`uv.lock`, `package-lock.json`, `pnpm-lock.yaml`). The lock file agrees with the manifest (`uv lock --check`, `npm ci --dry-run`). A project in a folder of its own that names a dependency, such as `frontend/` beside the API, has a lock file in that folder; the members of a workspace share the one of the root.
 - **Fix:** Create the lock file with the package manager and commit it. Never edit it by hand.
 - **Source:** [Pinned-Dependencies of Scorecard](https://github.com/ossf/scorecard/blob/main/docs/checks.md#pinned-dependencies)
 
