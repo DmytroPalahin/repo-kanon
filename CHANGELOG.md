@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The audit finds the packages of a monorepo: the members of a pnpm, npm, yarn, bun or uv workspace, and projects of
+  their own below the root, such as `backend/pyproject.toml` beside `frontend/package.json`. The report names them,
+  and `--json` lists each under `packages`: its path, kind, name, version, and whether it is built to install. The
+  folders of tests, fixtures and examples hold no package. No rule changes what it reports: the rules of a package
+  still read the manifest at the root.
+
 ### Changed
 
 - The audit is two files: `scripts/audit.py`, with the rules and the report, and `scripts/kanon_reader.py`, with what
