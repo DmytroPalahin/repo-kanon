@@ -180,6 +180,21 @@ def test_every_template_names_the_rules_it_serves():
     assert {name: rules - ids for name, rules in table.items() if rules - ids} == {}
 
 
+def test_whatever_says_to_copy_the_audit_names_its_two_files():
+    """A half without the other does not run."""
+    lines = [
+        (path.name, line)
+        for path in [SKILL / "SKILL.md", *REFERENCES.glob("*.md")]
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if "scripts/audit.py" in line and "kanon_audit.py" in line
+    ]
+    assert len(lines) >= 7
+    half = [
+        f"{name}: {line[:60]}" for name, line in lines if "kanon_reader" not in line
+    ]
+    assert half == []
+
+
 def test_the_readme_counts_the_templates_of_each_profile():
     order = {rule.rule_id: audit.PROFILES.index(rule.profile) for rule in audit.RULES}
     smallest = [

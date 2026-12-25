@@ -119,7 +119,7 @@ Copy these files into `tools/` unchanged; they need nothing but Python 3.9 or ne
 | --- | --- | --- |
 | `assets/tools/commit_msg.py` | `make commits`, the `commit-msg` hook | FLOW-04, FLOW-05 |
 | `assets/tools/changelog.py` | `make changelog`, `make notes`, `make release-check` | DOC-06, FLOW-10, FLOW-11 |
-| `scripts/audit.py`, copied as `tools/kanon_audit.py` | `make audit`, in the Lint job | TST-08 to TST-11, and the rest that files can show |
+| `scripts/audit.py`, copied as `tools/kanon_audit.py`, and `scripts/kanon_reader.py`, which it imports | `make audit`, in the Lint job | TST-08 to TST-11, and the rest that files can show |
 
 They are the same in every repository: improve them in repo-kanon, where they are tested, and copy them again, rather than changing one copy (TST-12).
 
