@@ -619,6 +619,39 @@ def check_lay_02(repo: Repo) -> Outcome:
     return verdict(problems)
 
 
+WILD = re.compile(r"[*?\[]")
+
+
+def generated(locks: list[str], rules: list[tuple[str, str]]) -> set[str]:
+    """The lock files that .gitattributes marks as generated, each pattern read as Git reads it.
+
+    Without a slash a pattern names a file in any folder. A slash at its start or in its
+    middle ties it to the root. One at its end names a folder, and gives no file an attribute.
+    """
+    patterns = [
+        pattern
+        for pattern, line in rules
+        if "linguist-generated" in line and not pattern.endswith("/")
+    ]
+    tied = [pattern.lstrip("/") for pattern in patterns if "/" in pattern]
+    loose = [pattern for pattern in patterns if "/" not in pattern]
+    # a lock file has one of a few names: no pattern is compared with every path
+    anywhere = {
+        name
+        for name in {lock.rpartition("/")[2] for lock in locks}
+        if any(fnmatch.fnmatch(name, pattern) for pattern in loose)
+    }
+    exact = {pattern for pattern in tied if not WILD.search(pattern)}
+    globs = [pattern for pattern in tied if WILD.search(pattern)][:MAX_GLOBS]
+    return {
+        lock
+        for lock in locks
+        if lock.rpartition("/")[2] in anywhere
+        or lock in exact
+        or any(glob_matches(glob, lock) for glob in globs)
+    }
+
+
 @check("LAY-03")
 def check_lay_03(repo: Repo) -> Outcome:
     """.gitattributes sets LF, marks lock files generated, and nothing is stored with CRLF."""
@@ -633,13 +666,11 @@ def check_lay_03(repo: Repo) -> Outcome:
         for line in text.splitlines()
         if (parts := line.split()) and not line.startswith("#")
     ]
+    marked = generated(repo.lock_files, rules)
     problems.extend(
         f"{lock} is not marked linguist-generated"
         for lock in repo.lock_files
-        if not any(
-            fnmatch.fnmatch(lock, pattern) and "linguist-generated" in line
-            for pattern, line in rules
-        )
+        if lock not in marked
     )
     eol = repo.out("ls-files", "--eol")
     crlf = [
