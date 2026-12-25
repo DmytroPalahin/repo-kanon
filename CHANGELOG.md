@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The audit is two files: `scripts/audit.py`, with the rules and the report, and `scripts/kanon_reader.py`, with what
+  reads a repository. What the audit reports stays the same, and the action is called as before. A project that runs
+  the audit as a copied script copies both, as `tools/kanon_audit.py` and `tools/kanon_reader.py`: the first stops
+  with a line that says so when the second is missing. One file had reached the size Claude's plugin directory allows.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
