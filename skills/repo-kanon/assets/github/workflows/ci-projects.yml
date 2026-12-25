@@ -1,0 +1,206 @@
+name: CI
+
+# The checks of a repository with a project in each folder: the hooks on every file, the
+# commit messages, the tests of each project from its own lock file, and a review of the
+# dependencies a pull request adds. They run on every pull request and on main, and on
+# the tagged commit of a release, called by release.yml.
+#
+# repo-kanon template (a Python project with uv in backend/, a Node.js project with pnpm in
+# frontend/: references/monorepo.md). Before the first commit:
+#   - replace backend and frontend by the folders of the projects, also in the names of
+#     the targets of the Makefile; for one more project, copy its job and add it to the
+#     `needs` of the last job;
+#   - pin the actions: python3 <skill>/scripts/pin_actions.py .github/workflows/
+#     (a tag below is a starting point, never what runs: rules SEC-01 and CI-*).
+
+on:
+  push:
+    branches: [main]
+  # every pull request, without path filters: the ruleset of main requires the CI job
+  # below, which must report on each one
+  pull_request:
+  workflow_dispatch: # manual run from the Actions tab
+  workflow_call: # release.yml: no release when a check fails
+
+permissions: {} # each job asks for what it needs
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: a command that fails inside a pipe fails its step
+
+env:
+  UV_LOCKED: "1" # uv uses the versions of uv.lock and fails if it is out of date
+
+concurrency:
+  # called by release.yml, this group reads "Release-<ref>": the group of release.yml
+  # must have another name, in any case of letters, or the two runs wait for each other
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the whole history: the commits of the branch are read below
+          persist-credentials: false # the token of the run does not stay on disk
+
+      # The hooks run the tools of each project from its lock file, so the two
+      # environments are installed: the one of Python holds pre-commit.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install the Python environment of backend
+        run: uv sync --project backend
+
+      # pnpm/action-setup reads the version of `packageManager` in the package.json it is given
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install the packages of frontend
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Restore the environments of the hooks
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Pre-commit hooks, on every file
+        env:
+          # with a token, zizmor also asks GitHub about the actions: a known vulnerability,
+          # a commit hash that is not of the repository of the action
+          GH_TOKEN: ${{ github.token }}
+          # the optional guard of .pre-commit-config.yaml against a commit on main would
+          # fail every run on main: it is for the commits of a person
+          SKIP: no-commit-to-branch
+        run: make lint # the tests are not a hook of a commit: the jobs below run them
+
+      # The commit-msg hook only runs on the machine that commits, and not at all for a
+      # commit made with --no-verify or in the web editor. On a pull request, HEAD is the
+      # merge GitHub prepares: the range holds the commits of the branch. On main it is empty.
+      - name: Commit messages of the branch
+        run: make commits
+
+      # What no run checks by itself: the rulesets name jobs that exist, every job has a
+      # time limit, the links between documents resolve. It reads files, and the history
+      # after origin/main only: a pull request cannot change what main already holds.
+      - name: The rules of repo-kanon
+        run: make audit AUDIT_ARGS="--commits-since origin/main"
+
+  backend:
+    name: Test backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      # uv takes the version of Python from backend/.python-version
+      - name: Install the Python environment
+        run: uv sync --project backend
+
+      - name: Title of the coverage table in the summary of the run
+        run: echo "### Coverage of backend" >> "$GITHUB_STEP_SUMMARY"
+
+      # the target goes into the folder itself: people and CI run the same command
+      - name: Tests, with their coverage in the summary of the run
+        run: make coverage-backend COVERAGE_ARGS="--cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Test frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false # the token of the run does not stay on disk
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install the packages of the lock file
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Tests
+        run: make test-frontend
+
+  dependencies:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Only a pull request has dependencies to compare. The job still runs on main, its
+      # step skipped, so that the CI job below finds it successful in every run. The
+      # action reads the lock file of every folder.
+      - name: No known vulnerability in the dependencies a pull request adds
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: moderate
+
+  # One result for the whole run: the only check required to merge into main. A project
+  # gets a job of its own above without touching the ruleset.
+  ci:
+    name: CI # named in .github/rulesets/main.json: both change together
+    needs: [lint, backend, frontend, dependencies]
+    if: always() # also when a job above failed or was cancelled
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job above passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::a job of this run did not pass: $result"
+              exit 1
+            fi
+          done

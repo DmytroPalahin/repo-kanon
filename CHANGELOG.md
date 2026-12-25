@@ -40,6 +40,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - LAY-03, CI-08 and SEC-13 read the lock file of a project in a folder of its own: it is marked
   `linguist-generated`, CI installs from it alone, and its package manager waits a day or more, by the settings of
   that folder.
+- A reference for a monorepo, `references/monorepo.md`: a workspace or projects in folders of their own, which
+  rules read each, the lines of the `Makefile`, of the hooks and of `dependabot.yml` that reach a folder, versions
+  for each package, and what no rule reads yet. A template of CI by project, `assets/github/workflows/ci-projects.yml`,
+  takes the place of `ci.yml` where a Python project and a Node.js project have a folder each: a job for each
+  project from its own lock file, the hooks, the review of the dependencies, and the one job `CI`.
 
 ### Changed
 

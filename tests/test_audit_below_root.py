@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+import re
 import time
+from typing import Any
 
 import pytest
 
@@ -26,7 +29,7 @@ FOLLOWING = {
             "PRECOMMIT := $(UV) run pre-commit",
             "PRECOMMIT := $(UV) run --project backend pre-commit",
         ),
-        ("\t$(UV) sync\n", "\tcd backend && $(UV) sync\n"),
+        ("\t$(UV) sync\n", "\t$(UV) sync --locked --project backend\n"),
         ("\t$(UV) run pytest\n", "\tcd backend && $(UV) run pytest\n"),
         ("\t$(UV) run pytest --cov", "\tcd backend && $(UV) run pytest --cov"),
         ("\t$(UV) lock --upgrade", "\tcd backend && $(UV) lock --upgrade"),
@@ -34,8 +37,8 @@ FOLLOWING = {
     ".pre-commit-config.yaml": [
         ("entry: uv run ruff format", "entry: uv run --project backend ruff format"),
         ("entry: uv run ruff check", "entry: uv run --project backend ruff check"),
-        ("entry: uv run ty check", "entry: uv run --project backend ty check"),
-        ("entry: uv run pytest", "entry: uv run --project backend pytest backend"),
+        ("entry: uv run ty check", "entry: uv run --directory backend ty check"),
+        ("entry: uv run pytest", "entry: uv run --directory backend pytest"),
     ],
     ".github/dependabot.yml": [
         (
@@ -855,6 +858,306 @@ def test_sec_13_names_a_few_package_managers_and_counts_the_others(make_repo, ou
     assert status == "pass"
     assert detail.startswith("app0: npm waits 1 day(s), app1: npm waits 1 day(s), ")
     assert detail.endswith("app5: npm waits 1 day(s) and 2 more")
+
+
+# --------------------------------------------------------------------------- two projects, and the template of their CI
+
+SKILL = Path(audit.__file__).resolve().parent.parent
+PIN = "0123456789abcdef0123456789abcdef01234567"
+# what a Node.js project beside the Python one adds to the files of the root
+BESIDE = {
+    "Makefile": [
+        (
+            ".PHONY: help setup lint commits test coverage check",
+            (
+                ".PHONY: help setup lint commits test test-backend test-frontend coverage "
+                "coverage-backend check"
+            ),
+        ),
+        (
+            "\t$(UV) sync --locked --project backend\n",
+            (
+                "\t$(UV) sync --locked --project backend\n"
+                "\tcd frontend && pnpm install --frozen-lockfile\n"
+            ),
+        ),
+        (
+            "test: ## Run the tests\n\tcd backend && $(UV) run pytest\n",
+            (
+                "test: test-backend test-frontend ## Run the test suite of every project\n\n"
+                "test-backend: ## Run the test suite of backend\n"
+                "\tcd backend && $(UV) run pytest\n\n"
+                "test-frontend: ## Run the test suite of frontend\n"
+                "\tcd frontend && pnpm test\n"
+            ),
+        ),
+        (
+            (
+                "coverage: ## Run the tests and measure their coverage\n"
+                "\tcd backend && $(UV) run pytest --cov $(COVERAGE_ARGS)\n"
+            ),
+            (
+                "coverage: coverage-backend test-frontend ## Run the test suites\n\n"
+                "coverage-backend: ## Run the test suite of backend\n"
+                "\tcd backend && $(UV) run pytest --cov $(COVERAGE_ARGS)\n"
+            ),
+        ),
+    ],
+    ".pre-commit-config.yaml": [
+        (
+            "      - id: changelog\n",
+            (
+                "      - id: prettier\n"
+                "        name: prettier (frontend)\n"
+                "        entry: pnpm --dir frontend run format\n"
+                "        language: system\n"
+                "        files: ^frontend/\n"
+                "        pass_filenames: false\n"
+                "      - id: eslint\n"
+                "        name: eslint (frontend)\n"
+                "        entry: pnpm --dir frontend run lint\n"
+                "        language: system\n"
+                "        files: ^frontend/\n"
+                "        pass_filenames: false\n"
+                "      - id: tsc\n"
+                "        name: tsc (frontend)\n"
+                "        entry: pnpm --dir frontend run typecheck\n"
+                "        language: system\n"
+                "        files: ^frontend/\n"
+                "        pass_filenames: false\n"
+                "      - id: changelog\n"
+            ),
+        ),
+    ],
+    ".gitattributes": [
+        (
+            "uv.lock linguist-generated=true\n",
+            "uv.lock linguist-generated=true\npnpm-lock.yaml linguist-generated=true\n",
+        ),
+    ],
+    ".gitignore": [("__pycache__/\n", "__pycache__/\nnode_modules/\n")],
+    ".github/dependabot.yml": [
+        (
+            "  - package-ecosystem: uv\n",
+            (
+                "  - package-ecosystem: npm\n"
+                "    directory: /frontend\n"
+                "    schedule:\n"
+                "      interval: weekly\n"
+                "    cooldown:\n"
+                "      default-days: 7\n"
+                "    groups:\n"
+                "      node:\n"
+                '        patterns: ["*"]\n'
+                "  - package-ecosystem: uv\n"
+            ),
+        ),
+    ],
+}
+FRONTEND = {
+    "frontend/package.json": web(
+        type="module",
+        packageManager="pnpm@11.2.0",
+        scripts={
+            "format": "prettier --check .",
+            "lint": "eslint .",
+            "typecheck": "tsc --noEmit",
+            "test": "vitest run --coverage",
+        },
+        dependencies={"react": "19.2.0"},
+        devDependencies={
+            "eslint": "10.0.0",
+            "prettier": "3.6.0",
+            "typescript": "6.0.0",
+            "vitest": "4.0.0",
+        },
+    ),
+    "frontend/pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+    "frontend/.nvmrc": "24\n",
+    "frontend/eslint.config.js": (
+        'export default [{ linterOptions: { reportUnusedDisableDirectives: "error" } }];\n'
+    ),
+    "frontend/tsconfig.json": '{"compilerOptions": {"strict": true, "noEmit": true}}\n',
+    "frontend/src/index.ts": "export const one = 1;\n",
+    "frontend/src/index.test.ts": (
+        'import { expect, test } from "vitest";\nimport { one } from "./index";\n\n'
+        'test("one", () => expect(one).toBe(1));\n'
+    ),
+}
+# the lines the reference of a monorepo shows: the model of two projects holds each
+SHOWN = (
+    "uv.lock linguist-generated=true\npnpm-lock.yaml linguist-generated=true\n",
+    "\t$(UV) sync --locked --project backend\n\tcd frontend && pnpm install --frozen-lockfile\n",
+    "$(UV) run --project backend pre-commit",
+    "test: test-backend test-frontend ## Run the test suite of every project\n",
+    "test-backend: ## Run the test suite of backend\n\tcd backend && $(UV) run pytest\n",
+    "test-frontend: ## Run the test suite of frontend\n\tcd frontend && pnpm test\n",
+    "coverage: coverage-backend test-frontend ## Run the test suites",
+    "\tcd backend && $(UV) run pytest --cov $(COVERAGE_ARGS)\n",
+    "entry: uv run --project backend ruff format\n",
+    "entry: uv run --directory backend ty check\n",
+    "entry: uv run --directory backend pytest",
+    "name: eslint (frontend)\n        entry: pnpm --dir frontend run lint\n",
+    "  - package-ecosystem: uv\n    directory: /backend\n",
+)
+
+
+def pinned(workflow: str) -> str:
+    """A template with its actions pinned, as pin_actions.py leaves them."""
+    return re.sub(r"(uses: [\w./-]+)@(v\d+)", rf"\1@{PIN} # \2.0.0", workflow)
+
+
+def two_projects(model: dict[str, str]) -> dict[str, str]:
+    """The model in backend/, a Node.js project in frontend/, and the template of CI by project."""
+    files = below(model, FRONTEND)
+    for name, pairs in BESIDE.items():
+        for old, new in pairs:
+            assert files[name].count(old) == 1, (name, old)
+            files[name] = files[name].replace(old, new)
+    template = SKILL / "assets/github/workflows/ci-projects.yml"
+    files[".github/workflows/ci.yml"] = pinned(template.read_text(encoding="utf-8"))
+    return files
+
+
+def template(name: str) -> dict[str, Any]:
+    text = (SKILL / "assets/github/workflows" / name).read_text(encoding="utf-8")
+    return kanon_reader.as_dict(kanon_reader.YamlReader(text).document())
+
+
+def but(job: dict[str, Any], *names: str) -> dict[str, Any]:
+    """A job without the steps that install, and without the keys named."""
+    steps = [step for step in job["steps"] if not step["name"].startswith("Install ")]
+    return {key: job[key] for key in job if key not in names} | {"steps": steps}
+
+
+def test_ci_by_project_keeps_what_the_template_of_one_project_does():
+    one, each = template("ci.yml"), template("ci-projects.yml")
+    # release.yml calls either: the triggers, the permissions, the environment, the group
+    assert but({**each, "steps": []}, "jobs") == but({**one, "steps": []}, "jobs")
+    kept, jobs = one["jobs"], each["jobs"]
+    assert list(jobs) == ["lint", "backend", "frontend", "dependencies", "ci"]
+    assert jobs["dependencies"] == kept["dependencies"]
+    assert jobs["ci"] == {
+        **kept["ci"],
+        "needs": [name for name in jobs if name != "ci"],
+    }
+    # the hooks run after the installs of every project, in the job of one project
+    assert but(jobs["lint"]) == but(kept["lint"])
+    installed = [step.get("run") or step["uses"] for step in jobs["lint"]["steps"][1:6]]
+    assert installed == [
+        "astral-sh/setup-uv@v10",
+        "uv sync --project backend",
+        "pnpm/action-setup@v6",
+        "actions/setup-node@v7",
+        "pnpm install --frozen-lockfile",
+    ]
+    # the tests of the Python project: the Test job without its matrix, on its own target
+    backend, test = (
+        but(jobs["backend"], "name"),
+        but(kept["test"], "name", "strategy", "env"),
+    )
+    title, tests = (step["run"] for step in test["steps"][1:])
+    test["steps"][1]["run"] = title.replace("with Python $UV_PYTHON", "of backend")
+    test["steps"][2]["run"] = tests.replace("make coverage ", "make coverage-backend ")
+    assert backend == test
+    assert [step.get("run") or step["uses"] for step in jobs["frontend"]["steps"]] == [
+        "actions/checkout@v7",
+        "pnpm/action-setup@v6",
+        "actions/setup-node@v7",
+        "pnpm install --frozen-lockfile",
+        "make test-frontend",
+    ]
+    assert jobs["frontend"]["steps"][0] == test["steps"][0]
+
+
+@pytest.mark.parametrize("profile", ["core", "strict"])
+def test_two_projects_with_the_template_of_ci_are_judged_as_one_at_the_root(
+    make_repo, repo_of, model, profile
+):
+    at_root = repo_of(make_repo(model, message=START), profile=profile)
+    repo = repo_of(make_repo(two_projects(model), message=START), profile=profile)
+    assert repo.homes == {"python": ["backend/"], "node": ["frontend/"]}
+    assert every_rule(repo) == every_rule(at_root)
+
+
+def test_the_template_of_ci_by_project_passes_the_rules_of_its_line(
+    make_repo, repo_of, model
+):
+    table = (SKILL / "references/templates.md").read_text(encoding="utf-8")
+    line = re.search(
+        r"^\| `assets/github/workflows/ci-projects\.yml` \| .+ \| ([A-Z0-9, -]+) \|$",
+        table,
+        re.MULTILINE,
+    )
+    assert line
+    rules = line[1].split(", ")
+    assert len(rules) > 5
+    repo = repo_of(make_repo(two_projects(model), message=START))
+    statuses = {rule: audit.CHECKS[rule](repo)[0] for rule in rules}
+    assert statuses == dict.fromkeys(rules, "pass")
+
+
+def test_ci_by_project_is_followed_into_the_commands_of_each_project(
+    make_repo, repo_of, model
+):
+    repo = repo_of(make_repo(two_projects(model), message=START))
+    assert {
+        "make lint",
+        "make coverage-backend",
+        "make test-frontend",
+        "cd frontend && pnpm run test",
+    } <= set(repo.called_in_ci)
+    lines = [line for line, _ in repo.checking]
+    assert "vitest run --coverage" in lines
+    assert any("uv run pytest --cov" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "pnpm --dir frontend test",
+        "npm --prefix frontend run test",
+        "cd frontend && pnpm test",
+        "pnpm test\n        working-directory: frontend",
+    ],
+)
+def test_a_step_at_the_root_is_followed_into_the_script_of_a_project(
+    make_repo, repo_of, step
+):
+    files = {
+        "frontend/package.json": WEB,
+        ".github/workflows/ci.yml": (
+            "on: push\njobs:\n  web:\n    runs-on: ubuntu-latest\n    steps:\n"
+            f"      - run: {step}\n"
+        ),
+    }
+    lines = [line for line, _ in repo_of(make_repo(files)).checking]
+    assert "vitest run --coverage" in lines
+
+
+def test_the_reference_of_a_monorepo_shows_the_lines_the_model_holds(model):
+    reference = (SKILL / "references/monorepo.md").read_text(encoding="utf-8")
+    # the templates silence uv; the model of the tests does not
+    reference = reference.replace("uv run --quiet ", "uv run ")
+    held = "\n".join(two_projects(model).values())
+    assert [line for line in SHOWN if line not in held] == []
+    assert [line for line in SHOWN if line not in reference] == []
+
+
+def test_a_hook_that_changes_folder_in_a_shell_does_not_run_from_the_lock_file(
+    make_repo, outcome, model
+):
+    files = two_projects(model)
+    old = "entry: uv run --project backend ruff check"
+    assert old in files[".pre-commit-config.yaml"]
+    files[".pre-commit-config.yaml"] = files[".pre-commit-config.yaml"].replace(
+        old, "entry: bash -c 'cd backend && ruff check'"
+    )
+    status, detail = outcome(make_repo(files, message=START), "QA-12")
+    assert (status, detail) == (
+        "fail",
+        "ruff-check runs from local, not from the lock file",
+    )
 
 
 # --------------------------------------------------------------------------- hostile input

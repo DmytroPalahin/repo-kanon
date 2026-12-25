@@ -205,7 +205,7 @@ a project is kept: the `.github` folder, labels, releases, and a weekly routine 
 | --- | --- | --- |
 | Python | uv, ruff, ty, pytest, trusted publishing to PyPI | tried on pilot repositories |
 | TypeScript | pnpm, `tsc`, ESLint or Biome, Vitest, trusted publishing to npm | tried on one library |
-| A monorepo | none yet | the packages of a pnpm, npm, yarn, bun or uv workspace are named, and three rules read each: the versions tested, the built package, the version; a project in a folder of its own is asked a lock file and an entry of Dependabot; where the root has no manifest, such projects are read as the code, each with its own settings |
+| A monorepo | CI by project, for a Python and a Node.js project in folders of their own; a [guide](skills/repo-kanon/references/monorepo.md) to the Makefile, the hooks and Dependabot | the packages of a pnpm, npm, yarn, bun or uv workspace are named, and three rules read each: the versions tested, the built package, the version; a project in a folder of its own is asked a lock file and an entry of Dependabot; where the root has no manifest, such projects are read as the code, each with its own settings |
 | Anything else | the rules that do not depend on the language | the rest is skipped, with the reason |
 
 ## 🚀 Commands
@@ -226,7 +226,7 @@ Talk to your agent as you would to a colleague, or call the skill by name:
 | --- | --- | --- | --- |
 | For | a small project, or one person | a repository that others work on | a maintainer who wants all of it |
 | Rules | 26 | 96 | all 123 |
-| Templates it can draw on | 9 | 31 | all 37 |
+| Templates it can draw on | 10 | 32 | all 38 |
 | Holds | a license, a README, tests in CI, safe workflows, no secrets | and pull requests, hooks, forms, releases, rulesets | and emoji in commit messages, signed commits, an issue before every change, ADRs, tests of the configuration |
 
 Without a name the audit uses `core`, and says so when `starter` would do.

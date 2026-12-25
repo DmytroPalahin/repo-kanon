@@ -124,16 +124,13 @@ Read the report like this:
 - `manual`: the script cannot judge it (a setting without `--github`, a judgement such as small
   commits). Run the **Check** of the rule yourself, or ask the user.
 - "Packages": in a monorepo, the packages the audit found and those built to install; `--json`
-  lists each under `packages`. Compare the list with the repository before you plan. TST-03,
-  TST-06 and FLOW-10 read every member of a workspace that is built to install. Of a project
-  that no workspace holds, the rules of the dependencies read the folder: a lock file (LAY-05),
-  marked as generated (LAY-03), the only source of an install in CI (CI-08), with an entry of
-  Dependabot (SEC-03) and a package manager that waits (SEC-13). Where the root has no
-  manifest, such projects are the code: each is asked its runtime and the settings of its
-  tools, and a problem starts with its folder (`backend: no .python-version`). Beside a
-  manifest at the root, also one of Go, Rust or another stack the audit does not read, they
-  are not read as code, and neither is a site in `docs/` or `website/`; what a project of its
-  own builds to install is not judged. Tell the user what no rule has read.
+  lists each under `packages`. Compare the list with the repository before you plan, and read
+  `references/monorepo.md`: it says which rules read a member of a workspace and which a
+  project in a folder of its own, how the `Makefile`, the hooks and CI reach each folder, and
+  what no rule reads yet. A project below a root without a manifest is read as the code, and
+  a problem starts with its folder (`backend: no .python-version`); beside a manifest at the
+  root it is asked its lock file and its entry of Dependabot only. Tell the user what no
+  rule has read.
 - "Files not read": the globs of `exclude` hide them from every rule. Tell the user, and look at
   them yourself when they are more than templates or copies: a workflow hidden there is a finding.
 - "OSPS Baseline": how many requirements of its level 1 the rules answer. Never call a project
@@ -342,6 +339,7 @@ of a week.
 | `references/templates.md` | | which rules ask for which template, and where each one goes |
 | `references/osps-baseline.md` | | the line of the report on the OpenSSF baseline, or a project that must show it |
 | `references/presentation.md` | | the front page, the `.github` folder, labels, releases, and a routine of upkeep |
+| `references/monorepo.md` | | a workspace, or projects in folders of their own: what is read, the Makefile, the hooks, CI by project |
 | `references/python.md` | | a Python project: uv, ruff, ty, pytest, PyPI |
 | `references/typescript.md` | | a TypeScript project: pnpm, tsc, ESLint, Prettier, Vitest, npm |
 | `scripts/audit.py` | all | the audit; also copied into projects as `tools/kanon_audit.py`, with `kanon_reader.py` |
