@@ -49,7 +49,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter · **Applies:** the project publishes to PyPI or npm
 - **Why:** A registry token stored as a secret is valid until someone revokes it, wherever it leaks. Trusted publishing exchanges a short-lived OIDC token from one named workflow instead.
-- **Check:** No secret named like a registry token exists (`gh secret list`), and the publishing job has `id-token: write`. PyPI: `pypa/gh-action-pypi-publish`, which also uploads attestations by default. npm: `npm publish` with npm 11.5.1 or newer on Node 22.14.0 or newer.
+- **Check:** No secret named like a registry token exists (`gh secret list`), and the publishing job has `id-token: write` and reads no stored token or password; the `GITHUB_TOKEN` of the run is not one. PyPI: `pypa/gh-action-pypi-publish`, which also uploads attestations by default. npm: `npm publish` with npm 11.5.1 or newer on Node 22.14.0 or newer.
 - **Fix:** Register the trusted publisher on the registry (owner, repository, workflow file, environment), then delete the old token there and in GitHub. The registration is done on the registry's website: it goes on the list of manual steps.
 - **Source:** [Trusted publishers of PyPI](https://docs.pypi.org/trusted-publishers/), [of npm](https://docs.npmjs.com/trusted-publishers)
 

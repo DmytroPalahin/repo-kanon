@@ -3491,8 +3491,11 @@ def check_sec_06(repo: Repo) -> Outcome:
         text = json.dumps(job)
         if permissions_of(job).get("id-token") != "write":
             problems.append(f"{name}: {job_id} lacks id-token: write")
+        # GITHUB_TOKEN is made for the run and ends with it: nobody stored it
         if re.search(
-            r"secrets\.\w*(TOKEN|PASSWORD|PYPI|NPM)\w*", text, flags=re.IGNORECASE
+            r"secrets\.(?!GITHUB_TOKEN\b)\w*(TOKEN|PASSWORD|PYPI|NPM)\w*",
+            text,
+            flags=re.IGNORECASE,
         ):
             problems.append(f"{name}: {job_id} uses a stored token")
     if repo.github:
