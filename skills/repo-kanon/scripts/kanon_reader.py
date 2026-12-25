@@ -1214,6 +1214,140 @@ def differs(expected: object, actual: object) -> bool:
     return expected != actual
 
 
+# ---- the packages of a monorepo
+
+MANIFESTS = {"package.json": "node", "pyproject.toml": "python"}
+# what a package is tested or shown with, and the code of others: no package is below one
+NOT_A_PACKAGE = re.compile(
+    r"(\..*|node_modules|vendor|third_party|tests?|__tests__|e2e|fixtures?|__fixtures__"
+    r"|examples?|templates?|playgrounds?|samples?|demos?|bench|benchmarks?)$"
+)
+MANY_PACKAGES = 1000  # the manifests read below the root: the others are counted
+MAX_GLOBS = 50  # of a workspace
+LONGEST_GLOB = 200
+DEEPEST_MEMBER = 6  # folders down to a member of a workspace
+DEEPEST_PROJECT = 3  # folders down to a project that no workspace names
+BRACES = re.compile(r"\{([^{}/]*,[^{}/]*)\}")
+
+
+@dataclass(frozen=True)
+class Package:
+    """A package of the repository: its manifest, and what that says."""
+
+    manifest: str
+    kind: str  # node or python
+    name: str
+    version: str
+    builds: bool  # something to install: not private, or with a build system
+    workspace: str  # the file that names it a member of a workspace, or nothing
+
+    @property
+    def path(self) -> str:
+        """Its folder from the root of the repository, which is the folder "."."""
+        return self.manifest.rpartition("/")[0] or "."
+
+
+@dataclass(frozen=True)
+class Workspace:
+    """A workspace the root declares: where, and the globs of its members."""
+
+    declared: str
+    globs: tuple[str, ...]
+    left_out: tuple[str, ...]
+
+    def holds(self, folder: str) -> bool:
+        """Whether a folder is one of its members."""
+        return any(glob_matches(glob, folder) for glob in self.globs) and not any(
+            glob_matches(glob, folder) for glob in self.left_out
+        )
+
+
+def unbraced(glob: str) -> list[str]:
+    """The globs that a glob with {a,b} stands for; past the limit the rest stay as written."""
+    done: list[str] = []
+    todo = [glob]
+    while todo and len(done) + len(todo) < MAX_GLOBS:
+        text = todo.pop()
+        match = BRACES.search(text)
+        if match is None:
+            done.append(text)
+            continue
+        todo += [
+            text[: match.start()] + choice + text[match.end() :]
+            for choice in match[1].split(",")
+        ]
+    return done + todo
+
+
+def glob_matches(glob: str, folder: str) -> bool:
+    """A folder against a glob of a workspace: * stays inside a name, ** crosses folders."""
+    parts = [part for part in glob.split("/") if part not in ("", ".")]
+    names = folder.split("/")
+    if sum(part != "**" for part in parts) > len(names):
+        return False
+    # reach[n]: the parts read so far match the first n names
+    reach = [True] + [False] * len(names)
+    for part in parts:
+        if part == "**":
+            reach = [True in reach[: count + 1] for count in range(len(reach))]
+        else:
+            reach = [False] + [
+                here and fnmatch.fnmatchcase(name, part)
+                for here, name in zip(reach, names)
+            ]
+        if True not in reach:
+            return False
+    return reach[-1]
+
+
+def workspace_of(declared: str, listed: object, left_out: object = None) -> Workspace:
+    """A workspace from the globs a file lists: a glob that starts with ! takes folders out."""
+    globs = [
+        glob
+        for text in texts(listed)[:MAX_GLOBS]
+        if 0 < len(text) <= LONGEST_GLOB
+        for glob in unbraced(text)
+    ]
+    out = [
+        text for text in texts(left_out)[:MAX_GLOBS] if 0 < len(text) <= LONGEST_GLOB
+    ]
+    out += [glob[1:] for glob in globs if glob.startswith("!")]
+    kept = [glob for glob in globs if not glob.startswith("!")]
+    return Workspace(declared, tuple(kept[:MAX_GLOBS]), tuple(out[:MAX_GLOBS]))
+
+
+def package_of(manifest: str, data: Data, workspace: str) -> Package:
+    """What a manifest says of its package."""
+    kind = MANIFESTS[manifest.rpartition("/")[2]]
+    if kind == "python":
+        poetry: object = dig(data, "tool", "poetry")
+        return Package(
+            manifest,
+            kind,
+            said(data, "project", "name") or said(poetry, "name"),
+            said(data, "project", "version") or said(poetry, "version"),
+            "build-system" in data,
+            workspace,
+        )
+    return Package(
+        manifest,
+        kind,
+        said(data, "name"),
+        said(data, "version"),
+        data.get("private") is not True,
+        workspace,
+    )
+
+
+def a_project(kind: str, data: Data) -> bool:
+    """A manifest of a project: not one that only configures a tool or marks a folder."""
+    if kind == "python":
+        return True  # its name says so
+    return any(
+        key in data for key in ("version", "dependencies", "devDependencies", "scripts")
+    )
+
+
 # ---- the repository
 
 
@@ -1489,6 +1623,98 @@ class Repo:
         if self.python:
             return "build-system" in self.pyproject
         return self.node and self.package_json.get("private") is not True
+
+    # the packages of a monorepo
+
+    @cached_property
+    def workspaces(self) -> dict[str, Workspace]:
+        """{node or python: the workspace the root declares}, for pnpm, npm, yarn, bun and uv."""
+        found: dict[str, Workspace] = {}
+        node: object = self.package_json.get("workspaces")
+        if "pnpm-workspace.yaml" in self.file_set:
+            # pnpm reads its own file, and not the key of package.json
+            listed: object = self.yaml("pnpm-workspace.yaml").get("packages")
+            found["node"] = workspace_of("pnpm-workspace.yaml", listed)
+        elif node:
+            # yarn also takes {packages: [...]}
+            listed = as_dict(node).get("packages") if isinstance(node, dict) else node
+            found["node"] = workspace_of("package.json", listed)
+        uv = as_dict(dig(self.pyproject, "tool", "uv", "workspace"))
+        if uv:
+            found["python"] = workspace_of(
+                "pyproject.toml", uv.get("members"), uv.get("exclude")
+            )
+        return {kind: workspace for kind, workspace in found.items() if workspace.globs}
+
+    @cached_property
+    def nested_manifests(self) -> list[str]:
+        """The manifests below the root that may be of a package, the nearest to the root first."""
+        found: list[str] = []
+        for name in self.files:
+            *above, file = name.split("/")
+            if (
+                file in MANIFESTS
+                and 0 < len(above) <= DEEPEST_MEMBER
+                and not any(map(NOT_A_PACKAGE.match, above[:-1]))
+            ):
+                found.append(name)
+        return sorted(found, key=lambda name: (name.count("/"), name))
+
+    @property
+    def unread_manifests(self) -> int:
+        """How many manifests below the root the audit did not read: there are too many."""
+        return max(0, len(self.nested_manifests) - MANY_PACKAGES)
+
+    def manifest(self, name: str) -> Data:
+        """A manifest below the root; nothing when it cannot be read."""
+        if self.size(name) > MAX_FILE:
+            return {}
+        if name.endswith(".toml"):
+            return load_toml(self.read(name))
+        try:
+            return as_dict(json.loads(self.read(name)))
+        except (ValueError, RecursionError):
+            return {}  # often a broken file that a test needs
+
+    @cached_property
+    def packages(self) -> list[Package]:
+        """The packages: the root, the members of a workspace, and projects of their own below.
+
+        A member is a folder that a workspace of the root names. A project of its own is a
+        manifest with a name near the root, outside every package of its kind. The folders of
+        tests, fixtures and examples hold what a package is tested with, and no package.
+        """
+        found: list[Package] = []
+        below: list[Package] = []
+        for file, kind in MANIFESTS.items():
+            if file in self.file_set:
+                data = self.package_json if kind == "node" else self.pyproject
+                declared = (
+                    self.workspaces[kind].declared if kind in self.workspaces else ""
+                )
+                found.append(package_of(file, data, declared))
+        taken: dict[str, list[str]] = {kind: [] for kind in MANIFESTS.values()}
+        for name in self.nested_manifests[:MANY_PACKAGES]:
+            folder, _, file = name.rpartition("/")
+            kind = MANIFESTS[file]
+            workspace = self.workspaces.get(kind)
+            member = workspace is not None and workspace.holds(folder)
+            if not member and (
+                folder.count("/") >= DEEPEST_PROJECT
+                or any(folder.startswith(f"{other}/") for other in taken[kind])
+            ):
+                continue
+            data = self.manifest(name)
+            package = package_of(
+                name, data, workspace.declared if workspace and member else ""
+            )
+            if not package.name or not (member or a_project(kind, data)):
+                continue
+            if NOT_A_PACKAGE.match(folder.rpartition("/")[2]) and not package.builds:
+                continue
+            taken[kind].append(folder)
+            below.append(package)
+        return found + sorted(below, key=lambda package: (package.path, package.kind))
 
     @cached_property
     def runnable(self) -> bool:
