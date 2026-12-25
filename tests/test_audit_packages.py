@@ -978,3 +978,42 @@ def test_lay_05_names_a_few_lock_files_and_counts_the_others(make_repo, outcome)
         "lock file uv.lock, app0/package-lock.json, app1/package-lock.json, app2/package-lock.json, "
         "app3/package-lock.json, app4/package-lock.json and 3 more; compare"
     )
+
+
+def test_sec_03_judges_every_entry_of_an_ecosystem(make_repo, outcome):
+    files = {"package.json": WEB, "admin/package.json": WEB}
+    both = dependabot(entry("npm", days=3), entry("npm", "directory: /admin"))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == (
+        "fail",
+        "npm of / has no cooldown.default-days of 7 or more",
+    )
+    both = dependabot(entry("npm"), entry("npm", "directory: /admin", days=3))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == (
+        "fail",
+        "npm of /admin has no cooldown.default-days of 7 or more",
+    )
+    both = dependabot(entry("npm"), entry("npm", "directory: /admin"))
+    assert outcome(make_repo({**files, **both}), "SEC-03") == ("pass", "npm")
+
+
+def test_sec_03_names_the_entry_and_keeps_what_its_ecosystem_supports(
+    make_repo, outcome
+):
+    files = {"api/Dockerfile": "FROM python:3.13\n", "web/Dockerfile": "FROM node:24\n"}
+    week = entry("docker", "directory: /web").replace(
+        "default-days: 7\n", "default-days: 7\n      semver-major-days: 30\n"
+    )
+    entries = dependabot(entry("docker", "directory: /api"), week)
+    status, detail = outcome(make_repo({**files, **entries}), "SEC-03")
+    assert (status, detail.split("; ")[-1]) == (
+        "fail",
+        "docker of /web sets semver-*-days, which it does not support",
+    )
+    several = "directories:\n      - /api\n      - /web\n    labels: []"
+    entries = dependabot(
+        entry("docker", several, days=1), entry("docker", "directory: /x")
+    )
+    assert outcome(make_repo({**files, **entries}), "SEC-03") == (
+        "fail",
+        "docker of /api, /web has no cooldown.default-days of 7 or more",
+    )

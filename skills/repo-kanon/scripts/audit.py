@@ -54,6 +54,7 @@ try:
         GIT_HOOKS,
         ISSUE_FORM,
         KNOWN,
+        LONGEST_GLOB,
         LONGEST_LINE,
         MANUAL,
         MAX_FILE,
@@ -3408,32 +3409,39 @@ def check_sec_03(repo: Repo) -> Outcome:
         return renovate_outcome(repo) or failed(
             "no .github/dependabot.yml and no Renovate"
         )
-    updates = {
-        said(item, "package-ecosystem"): as_dict(item)
-        for item in as_list(repo.yaml(name).get("updates"))
-    }
+    updates = [as_dict(item) for item in as_list(repo.yaml(name).get("updates"))]
+    entries: dict[str, int] = {}
+    for update in updates:
+        ecosystem = said(update, "package-ecosystem")
+        entries[ecosystem] = entries.get(ecosystem, 0) + 1
     problems = [
         f"no entry for {ecosystem}"
-        for ecosystem in sorted(repo.ecosystems - set(updates))
+        for ecosystem in sorted(repo.ecosystems - set(entries))
     ]
-    for ecosystem, update in updates.items():
+    for update in updates:
+        ecosystem = said(update, "package-ecosystem")
+        label = ecosystem
+        if entries[ecosystem] > 1:
+            # two entries of one ecosystem differ by their folders
+            where = said(update, "directory") or ", ".join(
+                texts(update.get("directories"))[:MAX_LISTED]
+            )
+            label = plain(f"{ecosystem} of {where or '/'}", LONGEST_GLOB)
         cooldown = as_dict(update.get("cooldown"))
         days: object = cooldown.get("default-days")
         if not update.get("schedule"):
-            problems.append(f"{ecosystem} has no schedule")
+            problems.append(f"{label} has no schedule")
         if not isinstance(days, int) or days < COOLDOWN_DAYS:
             problems.append(
-                f"{ecosystem} has no cooldown.default-days of {COOLDOWN_DAYS} or more"
+                f"{label} has no cooldown.default-days of {COOLDOWN_DAYS} or more"
             )
         if ecosystem in NO_SEMVER_COOLDOWN and any(
             key.startswith("semver-") for key in cooldown
         ):
-            problems.append(
-                f"{ecosystem} sets semver-*-days, which it does not support"
-            )
+            problems.append(f"{label} sets semver-*-days, which it does not support")
         if not update.get("groups"):
-            problems.append(f"{ecosystem} has no group")
-    return verdict(problems, f"{', '.join(sorted(updates))}")
+            problems.append(f"{label} has no group")
+    return verdict(problems, f"{', '.join(sorted(entries))}")
 
 
 @check("SEC-04")
