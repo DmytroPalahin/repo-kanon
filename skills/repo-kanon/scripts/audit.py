@@ -3733,7 +3733,7 @@ def check_sec_14(repo: Repo) -> Outcome:
     jobs = [
         (f"{name}: {job_id}", environment_of(job))
         for name, job_id, job in repo.publishes
-        if "npm stage publish" not in json.dumps(job)
+        if "npm stage publish" not in repo.publishing_of(job)
     ]
     if not jobs:
         return passed("npm stage publish: a maintainer approves each version")

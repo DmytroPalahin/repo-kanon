@@ -49,7 +49,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter · **Applies:** the project publishes to PyPI or npm
 - **Why:** A registry token stored as a secret is valid until someone revokes it, wherever it leaks. Trusted publishing exchanges a short-lived OIDC token from one named workflow instead.
-- **Check:** No secret named like a registry token exists (`gh secret list`), and the publishing job has `id-token: write` and reads no stored token or password; the `GITHUB_TOKEN` of the run is not one. PyPI: `pypa/gh-action-pypi-publish`, which also uploads attestations by default. npm: `npm publish` with npm 11.5.1 or newer on Node 22.14.0 or newer.
+- **Check:** No secret named like a registry token exists (`gh secret list`), and the publishing job has `id-token: write` and reads no stored token or password; the `GITHUB_TOKEN` of the run is not one. A job publishes when it runs a publishing command (`npm publish`, `pnpm publish`, `changeset publish`, `lerna publish`, `uv publish`, `twine upload`, the action of PyPI), itself or through what it calls: a target of the Makefile, a script of `package.json`, a recipe of just or Task, a script file of the repository. A script can publish through a library and hold no such command: one named `publish` counts in a job with `id-token: write` or with a secret named for a registry. PyPI: `pypa/gh-action-pypi-publish`, which also uploads attestations by default. npm: `npm publish` with npm 11.5.1 or newer on Node 22.14.0 or newer.
 - **Fix:** Register the trusted publisher on the registry (owner, repository, workflow file, environment), then delete the old token there and in GitHub. The registration is done on the registry's website: it goes on the list of manual steps.
 - **Source:** [Trusted publishers of PyPI](https://docs.pypi.org/trusted-publishers/), [of npm](https://docs.npmjs.com/trusted-publishers)
 
@@ -124,7 +124,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** a job publishes to a registry; a public repository, or npm's staged publishing
 - **Why:** With trusted publishing nobody steals a token, but whoever can push a tag, or run code in the release workflow, still publishes. A version on PyPI or npm cannot be taken back from those who installed it. One click of a person stands between the two.
-- **Check:** Each publishing job runs in an environment, and `gh api repos/$REPO/environments/<name>` lists `required_reviewers` in `protection_rules`; or the job runs `npm stage publish`, which waits until a maintainer approves the version with a second factor. In a private repository reviewers need GitHub Enterprise.
+- **Check:** Each publishing job runs in an environment, and `gh api repos/$REPO/environments/<name>` lists `required_reviewers` in `protection_rules`; or the job runs `npm stage publish`, itself or in a script it calls, which waits until a maintainer approves the version with a second factor. In a private repository reviewers need GitHub Enterprise.
 - **Fix:** In Settings → Environments, add a required reviewer to the environment that publishes. Or publish with `npm stage publish`, and approve each version on npm. By hand, one call sets the reviewer and keeps the tag policy of SEC-07, for it replaces every protection of the environment:
 
   ```bash

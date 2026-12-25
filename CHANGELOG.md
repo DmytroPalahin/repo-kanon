@@ -19,9 +19,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the root, and a member is not behind the `CHANGELOG.md` in its own folder. The `build` target of QA-02, the
   quick start of DOC-01 and the release notes of DOC-06 are asked of such a project too. A project below the root
   that no workspace holds is named in the report and not judged.
+- The audit follows a job into what it calls to see whether it publishes: a target of the Makefile and those it
+  needs, a script of `package.json`, a recipe of just or Task, and a script file of the repository, as in
+  `bash .github/scripts/publish.sh`. A script that publishes through a library holds no publishing command: one
+  named `publish`, such as `ci-publish`, counts in a job with `id-token: write` or a secret named for a registry.
+  SEC-06, SEC-07, SEC-14 and CI-12 judge such a job, where they said that nothing is published, and SEC-14 finds
+  `npm stage publish` in a script.
 
 ### Changed
 
+- `changeset publish`, `lerna publish` and `pnpm publish` with its options first, as in `pnpm -r publish`, are
+  publishing commands: a job that runs one is judged by the rules of publishing.
 - TST-03 reads a range of Node as npm writes it: `^20.19.0 || >=22.12.0` allows 20.19 at the oldest, and a matrix that
   names the line `20` tests it. A range without `>=`, such as `^20` or `20.x`, was skipped and is now compared.
 - The audit is two files: `scripts/audit.py`, with the rules and the report, and `scripts/kanon_reader.py`, with what
