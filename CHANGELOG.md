@@ -41,6 +41,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - SEC-06 no longer takes the `GITHUB_TOKEN` of the run for a stored token: a job that publishes with trusted
   publishing and passes `secrets.GITHUB_TOKEN` to another step, such as `gh release create`, failed a `must` rule.
+- A dry run is no publishing: a job that runs `npm publish --dry-run`, to see what the package would hold, was
+  taken for a publishing job and its workflow for the release workflow, and five rules failed for it, SEC-06
+  among them, a `must` of the `starter` profile. A job that also publishes, or that passes `--dry-run=false` or
+  takes the option from an expression, is still a publishing job.
 
 ## [0.5.0] - 2026-12-24
 
