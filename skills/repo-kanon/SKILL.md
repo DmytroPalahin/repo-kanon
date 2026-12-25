@@ -125,9 +125,10 @@ Read the report like this:
   commits). Run the **Check** of the rule yourself, or ask the user.
 - "Packages": in a monorepo, the packages the audit found and those built to install; `--json`
   lists each under `packages`. Compare the list with the repository before you plan. TST-03,
-  TST-06 and FLOW-10 read every member of a workspace that is built to install. A project that
-  no workspace holds is only named, and the other rules still judge the manifest at the root:
-  tell the user what no rule has read.
+  TST-06 and FLOW-10 read every member of a workspace that is built to install. Of a project
+  that no workspace holds, LAY-05 asks a lock file in its folder and SEC-03 an entry of
+  Dependabot for it. The other rules still judge the manifest at the root: tell the user what
+  no rule has read.
 - "Files not read": the globs of `exclude` hide them from every rule. Tell the user, and look at
   them yourself when they are more than templates or copies: a workflow hidden there is a finding.
 - "OSPS Baseline": how many requirements of its level 1 the rules answer. Never call a project
