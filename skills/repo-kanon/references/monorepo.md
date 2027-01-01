@@ -125,7 +125,7 @@ One `.pre-commit-config.yaml` at the root. A hook takes its tool from the lock f
 
 **Projects in folders of their own.** `assets/github/workflows/ci-projects.yml` takes the place of `ci.yml`: a job for each project, which installs from its lock file (CI-08) and calls the target of the `Makefile` for it, the hooks in a job that installs both environments (CI-07), the review of the dependencies (SEC-04), and one last job `CI` (CI-05). Replace `backend` and `frontend` by the folders of the projects. One more project is one more job, added to the `needs` of the last one: the ruleset still requires `CI` alone.
 
-A step of CI is followed into the script of a project (TST-01, TST-02, QA-12): `make test-frontend` leads to `cd frontend && pnpm test`, and that to the `test` script of `frontend/package.json`. So are `pnpm test` under `working-directory: frontend`, `pnpm --dir frontend test` and `npm --prefix frontend run test`.
+A step of CI is followed into the script of a project (TST-01, TST-02, QA-12): the target `test-frontend` above leads to `cd frontend && pnpm test`, and that to the `test` script of `frontend/package.json`. So are `pnpm test` under `working-directory: frontend`, `pnpm --dir frontend test` and `npm --prefix frontend run test`.
 
 **A workspace.** Keep `ci.yml`. One install at the root serves every member (`uv sync --all-packages`, `pnpm install --frozen-lockfile`), and a command names the member it runs for: `uv run --package <name> pytest`, `pnpm --filter <name> test`, or `pnpm -r test` for all. The matrix of the Test job lists every version that a member built to install allows (TST-03), and the Build job installs each built package alone (TST-06).
 

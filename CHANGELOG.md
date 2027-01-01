@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-02
+
 ### Added
 
 - The audit finds the packages of a monorepo: the members of a pnpm, npm, yarn, bun or uv workspace, and projects of
@@ -18,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   installed alone in CI, and every member holds its version. One version for all is compared with the changelog at
   the root, and a member is not behind the `CHANGELOG.md` in its own folder. The `build` target of QA-02, the
   quick start of DOC-01 and the release notes of DOC-06 are asked of such a project too. A project below the root
-  that no workspace holds is named in the report and not judged.
+  that no workspace holds is named in the report, and these three rules do not judge it.
 - The audit follows a job into what it calls to see whether it publishes: a target of the Makefile and those it
   needs, a script of `package.json`, a recipe of just or Task, and a script file of the repository, as in
   `bash .github/scripts/publish.sh`. A script that publishes through a library holds no publishing command: one
@@ -315,7 +317,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   request, no open security alert; and the guide `references/presentation.md`, with a template
   of `SUPPORT.md`.
 
-[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.2.0...v0.3.0
