@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   installed alone in CI, and every member holds its version. One version for all is compared with the changelog at
   the root, and a member is not behind the `CHANGELOG.md` in its own folder. The `build` target of QA-02, the
   quick start of DOC-01 and the release notes of DOC-06 are asked of such a project too. A project below the root
-  that no workspace holds is named in the report and not judged.
+  that no workspace holds is named in the report, and these three rules do not judge it.
 - The audit follows a job into what it calls to see whether it publishes: a target of the Makefile and those it
   needs, a script of `package.json`, a recipe of just or Task, and a script file of the repository, as in
   `bash .github/scripts/publish.sh`. A script that publishes through a library holds no publishing command: one
