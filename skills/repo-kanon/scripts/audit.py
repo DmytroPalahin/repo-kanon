@@ -68,6 +68,7 @@ try:
         NOT_FOUND,
         OK,
         PASS,
+        PROVES_IDENTITY,
         RECENT_MAIN,
         RELEASE_STEP,
         SEMVER,
@@ -76,6 +77,7 @@ try:
         VENDORED,
         WORKFLOW_FILE,
         WRITE_SCOPES,
+        WRITES_CODE,
         GitHub,
         Repo,
         SettledError,
@@ -110,6 +112,7 @@ try:
         released_versions,
         rules_of,
         said,
+        searchable,
         skipped,
         slugify,
         step_label,
@@ -327,6 +330,14 @@ TEST_FOLDER = re.compile(
 SECRET_NAME = re.compile(
     r"(^|/)(\.env|\.env\.(?!example$|sample$|template$|dist$)[\w.-]+|id_(rsa|dsa|ecdsa|ed25519)"
     r"|[\w.-]+\.(pem|key|p12|pfx|jks|keystore)|credentials\.json|service[-_]account[\w.-]*\.json)$"
+)
+# a line of a .env that gives something away: a name that says so with a value, a value of letters
+# and digits as long as a key, or an address with a password in it
+ENV_SECRET = re.compile(
+    r"^[^#\n=]*(?:secret|token|passw|pwd|private|credential|key|auth|dsn)\w*[ \t]*="
+    r"[ \t]*['\"]?[^\s'\"#]|^[^#\n=]*=[ \t]*['\"]?(?=[\w+-]*\d)(?=[\w+-]*[a-z])[\w+-]{16,}"
+    r"|://[^/\s:@]*:[^/\s@]+@",
+    flags=re.IGNORECASE | re.MULTILINE,
 )
 # assembled so that this file does not look like a key to the hooks that search for one
 PRIVATE_KEY = re.compile("-----BEGIN " + r"[A-Z ]*" + "PRIVATE KEY-----")
@@ -760,6 +771,15 @@ def check_lay_05(repo: Repo) -> Outcome:
     )
 
 
+def holds_no_secret(repo: Repo, name: str) -> bool:
+    """Whether a tracked .env can be read, and sets nothing that is named or written like a secret."""
+    return (
+        posixpath.basename(name).startswith(".env")
+        and name in repo.text_files
+        and not ENV_SECRET.search(repo.read(name))
+    )
+
+
 @check("LAY-06")
 def check_lay_06(repo: Repo) -> Outcome:
     """No large file, no file named like a secret, no private key; gitleaks when installed."""
@@ -774,7 +794,10 @@ def check_lay_06(repo: Repo) -> Outcome:
     named = [name for name in repo.files if SECRET_NAME.search(name)]
     keys = [name for name in repo.text_files if PRIVATE_KEY.search(repo.read(name))]
     # a test suite holds certificates and .env files of its own: a person looks once
-    samples = sorted({name for name in named + keys if TEST_FOLDER.search(name)})
+    samples = sorted(
+        {name for name in named + keys if TEST_FOLDER.search(name)}
+        | {name for name in named if holds_no_secret(repo, name)}
+    )
     secretish = [name for name in named if name not in samples]
     if secretish:
         problems.append(f"named like a secret: {listing(secretish)}")
@@ -814,9 +837,7 @@ def check_lay_06(repo: Repo) -> Outcome:
             elif result.returncode != 0:
                 note = "gitleaks could not run: gitleaks git --no-banner"
     if samples:
-        note = (
-            f"look once that these belong to the tests only: {listing(samples)}; {note}"
-        )
+        note = f"look once that these open nothing real: {listing(samples)}; {note}"
     return verdict(problems, note)
 
 
@@ -2921,7 +2942,7 @@ def check_ci_01(repo: Repo) -> Outcome:
         problems.append(f"{name} filters the paths of pull requests")
     push = as_dict(on.get("push"))
     branches = texts(push.get("branches"))
-    if "push" not in on or (branches and repo.branch not in branches):
+    if "push" not in on or (branches and not repo.main_branches & {*branches}):
         problems.append(f"{name} does not run on pushes to {repo.branch}")
     if "workflow_dispatch" not in on and repo.profile == "strict":
         problems.append(f"{name} cannot be started by hand (workflow_dispatch)")
@@ -3108,7 +3129,7 @@ def fork_checkouts(workflow: Data) -> list[str]:
         conditions = " ".join(
             said(holder, "if") for holder in (jobs_of(workflow)[job], step)
         )
-        fetched = json.dumps([step.get("run"), step.get("with")])
+        fetched = searchable([step.get("run"), step.get("with")])
         is_checkout = "checkout" in said(step, "uses") or bool(
             re.search(
                 r"\bgh pr checkout\b|\bgit (?:fetch|pull|checkout|clone)\b", fetched
@@ -3116,7 +3137,7 @@ def fork_checkouts(workflow: Data) -> list[str]:
         )
         if (
             is_checkout
-            and PR_HEAD.search(f"{fetched} {json.dumps(step.get('env'))}")
+            and PR_HEAD.search(f"{fetched} {searchable(step.get('env'))}")
             and not OWN_CODE_ONLY.search(conditions)
         ):
             found.append(step_label(job, step))
@@ -3179,7 +3200,7 @@ def release_problems(repo: Repo) -> list[str]:
     if not callers:
         problems.append(f"{name} does not run the jobs of CI first")
     publishers = [
-        job_id for job_id, job in jobs.items() if RELEASE_STEP.search(json.dumps(job))
+        job_id for job_id, job in jobs.items() if RELEASE_STEP.search(searchable(job))
     ]
     problems.extend(
         f"{name}: {job_id} does not wait for the jobs of CI"
@@ -3229,27 +3250,28 @@ def check_ci_12(repo: Repo) -> Outcome:
     if not (repo.makes_releases or repo.publishes):
         return skipped("the project makes no release and publishes nothing")
     problems: list[str] = []
+    publishing = {name for name, _, _ in repo.publishes}
     for name in repo.workflow_files:
         if name == repo.release_workflow:
             continue
         workflow = repo.yaml(name)
-        holders: list[tuple[str, Data]] = [
-            ("the workflow", workflow),
-            *jobs_of(workflow).items(),
-        ]
-        for holder, data in holders:
-            # Scorecard and a deployment of GitHub Pages prove their identity with a token too
-            proves = bool(
-                re.search(
-                    r"ossf/scorecard-action|actions/deploy-pages", json.dumps(data)
-                )
-            )
+        problems.extend(
+            f"{name}: the workflow asks for {scope}: write"
+            for scope, level in permissions_of(workflow).items()
+            if scope in WRITE_SCOPES and level == "write"
+        )
+        for job_id, job in jobs_of(workflow).items():
+            text = searchable(job)
+            needed: set[str] = set()
+            # a trusted publisher names one workflow: in another one the identity publishes nothing
+            if name not in publishing or PROVES_IDENTITY.search(text):
+                needed.add("id-token")
+            if WRITES_CODE.search(text):
+                needed.add("contents")
             problems.extend(
-                f"{name}: {holder} asks for {scope}: write"
-                for scope, level in permissions_of(data).items()
-                if scope in WRITE_SCOPES
-                and level == "write"
-                and not (proves and scope == "id-token")
+                f"{name}: {job_id} asks for {scope}: write"
+                for scope, level in permissions_of(job).items()
+                if scope in WRITE_SCOPES and level == "write" and scope not in needed
             )
     problems.extend(
         f"{name}: {job_id} uploads without an environment"
@@ -3361,7 +3383,7 @@ def is_open(workflow: Data, job: Data, step: Data) -> bool:
     asked += [jobs_of(workflow).get(name) for name in texts(job.get("needs"))]
     for item in as_list(job.get("steps")):
         asked += [said(item, "run"), said(item, "with", "script")]
-    found = json.dumps(asked)
+    found = searchable(asked)
     return not (GUARD.search(found) or OWN_CODE_ONLY.search(found))
 
 

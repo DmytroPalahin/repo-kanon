@@ -67,6 +67,27 @@ DOC-03 = 2
     )
 
 
+@pytest.mark.parametrize("mark", ['"""', "'''"])
+def test_a_text_of_several_lines_is_one_value(reader, mark):
+    lines = ["[tool.a]", f"text = {mark}", "[not.a.table]", "key = 1  # kept", mark]
+    lines += [f"one = {mark}of one # line{mark}", "after = 2", "[tool.b]", "c = true"]
+    assert kanon_reader.parse_toml("\n".join(lines)) == {
+        "tool": {
+            "a": {
+                "text": "[not.a.table]\nkey = 1  # kept\n",
+                "one": "of one # line",
+                "after": 2,
+            },
+            "b": {"c": True},
+        }
+    }
+
+
+def test_a_text_that_never_ends_takes_the_rest_of_the_file():
+    read = kanon_reader.toml_fallback('a = 1\nb = """\n[c]\nd = 2')
+    assert read == {"a": 1, "b": "[c]\nd = 2"}
+
+
 def test_an_empty_file_changes_nothing(reader):
     assert audit.read_config("# nothing yet\n") == audit.Config()
 

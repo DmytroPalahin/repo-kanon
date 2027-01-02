@@ -416,7 +416,15 @@ def test_ci_11_release_on_other_events_without_ci_first(make_repo, outcome):
     assert "does not run the jobs of CI first" in detail
 
 
-def test_ci_11_a_publisher_that_does_not_wait_for_ci(make_repo, repo_of):
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh release create $GITHUB_REF_NAME",
+        "|\n          set -e\n          gh release create $GITHUB_REF_NAME",
+    ],
+    ids=["one line", "several lines"],
+)
+def test_ci_11_a_publisher_that_does_not_wait_for_ci(make_repo, repo_of, command):
     steps = "      - run: make release-check\n" + ATTEST
     root = make_repo(
         {
@@ -424,7 +432,7 @@ def test_ci_11_a_publisher_that_does_not_wait_for_ci(make_repo, repo_of):
             ".github/workflows/release.yml": RELEASE.format(steps=steps).replace(
                 "    needs: [ci]\n", ""
             )
-            + "      - run: gh release create $GITHUB_REF_NAME\n",
+            + f"      - run: {command}\n",
         }
     )
     assert (

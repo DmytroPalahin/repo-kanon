@@ -111,6 +111,8 @@ def test_ci_10_fails_a_privileged_checkout_of_a_pull_request(
     [
         "gh pr checkout ${{ github.event.number }}",
         "git fetch origin pull/${{ github.event.number }}/head",
+        "|\n          set -e\n          gh pr checkout ${{ github.event.number }}",
+        "|\n          set -e\n          git fetch origin pull/${{ github.event.number }}/head",
     ],
 )
 def test_ci_10_fails_a_privileged_fetch_by_command(make_repo, outcome, command):
