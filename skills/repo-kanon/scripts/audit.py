@@ -384,7 +384,7 @@ TOX_ENVIRONMENT = re.compile(r"\[(?:testenv:|(?:tool\.tox\.)?env\.)")
 # a source archive that CI builds, unpacks and installs: all of it is in the archive, or it fails
 BUILDS_ARCHIVE = re.compile(r"-m build\b|\b(?:uv|hatch|poetry|flit|pdm) build\b")
 UNPACKS_ARCHIVE = re.compile(
-    r"\btar\s+-?[a-z]*x[a-z]*\s+(?:dist/|[\w.-]*\*)\S*\.tar\.gz\b"
+    r"\btar\s+-?(?=[a-z]*x)[a-z]+\s+(?:dist/|[\w.-]*\*)\S*\.tar\.gz\b"
 )
 INSTALLS = re.compile(r"\b(?:pip3? install|uv sync)\b")
 # coverage that is measured, and coverage that somebody sees
@@ -3208,7 +3208,7 @@ def check_ci_04(repo: Repo) -> Outcome:
 # a job that reads how the jobs before it ended, and a command that can end red
 READS_RESULTS = re.compile(r"needs\.[\w*-]+\.result|tojson\(\s*needs\s*\)")
 ENDS_RED = re.compile(
-    r"alls-green|\bexit [1-9$]|\bsetFailed\b|\bjq (?:-\w+ )*-e|^\s*(?:false|test)\b|\[\[? ",
+    r"alls-green|\bexit [1-9$]|\bsetFailed\b|\bjq (?:-\w+ )*-e|^[ \t]*(?:false|test)\b|\[\[? ",
     re.MULTILINE,
 )
 
@@ -3270,6 +3270,7 @@ OF_A_PULL_REQUEST = re.compile(
     r"github\.(?:ref\b|ref_name\b|head_ref\b|event\.number\b|event\.pull_request\.(?:number|head\.ref)\b)"
 )
 OF_ONE_RUN = re.compile(r"\|\|\s*github\.(?:sha|run_id|run_number)\b")
+EXPRESSION = re.compile(r"\$\{\{[^{}]*\}\}")
 # a condition that keeps the runs of the default branch: github.ref != 'refs/heads/main'
 SPARES_THE_BRANCH = re.compile(
     r"github\.ref(?:_name)?\s*!=|github\.event_name\s*!=\s*'push'|github\.head_ref"
@@ -3284,7 +3285,7 @@ def cancel_problems(repo: Repo) -> list[str]:
     if repo.profile != "strict":
         # two workflows in one group cancel each other: the group names its own in some way
         own = "github.workflow" in group or re.search(
-            r"[a-z]", re.sub(r"\$\{\{[^}]*\}\}", "", group), re.IGNORECASE
+            r"[a-z]", EXPRESSION.sub("", group), re.IGNORECASE
         )
         grouped = bool(own and OF_A_PULL_REQUEST.search(group))
         limited = (

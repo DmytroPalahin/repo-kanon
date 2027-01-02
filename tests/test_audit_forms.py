@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
+
+import audit
 
 WORKFLOW = ".github/workflows/tests.yml"
 TESTS = (
@@ -427,3 +430,32 @@ def test_tst_06_accepts_a_source_archive_unpacked_and_installed(
     ci = f"on: push\njobs:\n  a:\n    steps:\n{steps}"
     root = make_repo({"pyproject.toml": PACKAGE, ".github/workflows/ci.yml": ci})
     assert outcome(root, "TST-06")[0] == status
+
+
+# --------------------------------------------------------------------------- hostile input
+
+MANY = 200_000
+
+
+def test_long_texts_cost_no_time(make_repo, outcome):
+    """A pattern that reads a text again from each of its letters takes minutes here."""
+    runs = ("\n" * MANY, " \n" * MANY, "jq " + "-a " * MANY, "[" * MANY)
+    commands = (
+        "tar " + "x" * MANY,
+        "tar x " + "a*" * MANY,
+        "tar x *" + ".tar.gz" * MANY,
+    )
+    images = ("![" * MANY, "![a][" * MANY, "[a" * MANY, "github.com/" * MANY)
+    workflow = (
+        f"concurrency: {{group: '{'${{' * MANY}'}}\non: pull_request\njobs: {{}}\n"
+    )
+    root = make_repo({".github/workflows/ci.yml": workflow})
+    start = time.perf_counter()
+    for text in runs:
+        audit.gathers({"steps": [{"run": text}], "env": "needs.a.result"})
+    for text in commands:
+        assert not audit.tests_the_archive(f"uv build\n{text}\n")
+    for text in images:
+        audit.front_of(f"# demo\n{text}\n")
+    assert outcome(root, "CI-06")[0] == "fail"
+    assert time.perf_counter() - start < 30
