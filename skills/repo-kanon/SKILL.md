@@ -102,7 +102,8 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --profile core --github
 
 `${CLAUDE_SKILL_DIR}` is the folder of this file; in an agent that does not set it, use that
 folder's path. Leave out `--github` when gh is missing, not signed in, or the repository is
-not on GitHub: the settings then show as `manual`. `--github` only reads.
+not on GitHub: the settings then show as `manual`. `--github` only reads. To name the repository,
+write `--github OWNER/REPO`; the path of a folder goes before the option.
 
 Leave out `--profile` when the repository has a `.kanon.toml`: the option would win over it.
 
@@ -123,6 +124,9 @@ Read the report like this:
   the report, but do not plan them unless the user asks.
 - `manual`: the script cannot judge it (a setting without `--github`, a judgement such as small
   commits). Run the **Check** of the rule yourself, or ask the user.
+- "as a visitor" beside the name of the repository: the account is no admin there, and GitHub
+  hides settings from it, often with the 404 it gives an admin for "off". Plan none of the
+  settings that are `manual` for this reason; name them, for an admin to read.
 - "Packages": in a monorepo, the packages the audit found and those built to install; `--json`
   lists each under `packages`. Compare the list with the repository before you plan, and read
   `references/monorepo.md`: it says which rules read a member of a workspace and which a

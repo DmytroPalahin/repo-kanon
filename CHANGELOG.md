@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The audit no longer takes what GitHub hides for what is off. GitHub shows most settings to an admin of the
+  repository only, and answers 404 to everybody else, so somebody without these rights got failures that were not
+  there: GH-07 (a must: "Dependabot alerts are off"), GH-03, FLOW-09, and GH-04 and GH-05 for a ruleset that equals its
+  file. These are `manual` now, and the report says "as a visitor" beside the name of the repository.
+- A repository that GitHub does not show at all, for a wrong name or a missing right, gets no failure for its settings
+  either, and the audit says so on stderr and at the top of the report (GH-07, GH-20, SEC-07, SEC-12).
+- `--github .` took the path for the name of the repository and read nothing. The audit now stops with exit 2 and says
+  that the option takes `OWNER/REPO` and that the path goes before it.
+
 ## [0.6.0] - 2027-01-02
 
 ### Added

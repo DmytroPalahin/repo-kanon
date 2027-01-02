@@ -4,6 +4,8 @@ What lives on GitHub rather than in the files: the settings of the repository, i
 
 Every check here only reads, with `gh api`. Every fix changes the repository for everyone who uses it: show the user the list of changes first, apply them only after they agree, then read each value back. `$REPO` is `OWNER/NAME`.
 
+GitHub shows most of these settings to an admin of the repository only. For everybody else it leaves the field out, or answers 404, the same as an admin gets for a setting that is off. So the audit gives `manual` there and never "off": an admin has to read these settings.
+
 Each rule gives its level (`must`, `should`, `nice`), the smallest profile that holds it (`starter` ⊂ `core` ⊂ `strict`), the reason, a check that can be run, and the fix. `Applies` is given only when a rule does not concern every repository.
 
 ## GH-01 · Description, topics and homepage are set
@@ -59,7 +61,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter
 - **Why:** Version updates follow a schedule; a security update is opened as soon as an advisory names a dependency.
-- **Check:** `gh api repos/$REPO/vulnerability-alerts` answers 204 (404 means off), and `gh api repos/$REPO/automated-security-fixes --jq .enabled` is `true`.
+- **Check:** `gh api repos/$REPO/vulnerability-alerts` answers 204 (404 means off, but only to an admin), and `gh api repos/$REPO/automated-security-fixes --jq .enabled` is `true`.
 - **Fix:** `gh api --method PUT repos/$REPO/vulnerability-alerts`, then `gh api --method PUT repos/$REPO/automated-security-fixes`.
 - **Source:** [Dependabot security updates](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-security-updates)
 

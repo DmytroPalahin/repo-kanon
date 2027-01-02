@@ -1256,6 +1256,11 @@ class GitHub:
         return self.run("api", "--method", "GET", path)
 
 
+def is_repository_name(name: str) -> bool:
+    """Whether this is OWNER/REPO, and not a path or an address."""
+    return bool(re.fullmatch(r"[\w-]+/(?!\.{1,2}$)[\w.-]+", name))
+
+
 def detect_repository(root: Path) -> str | None:
     """OWNER/REPO of the repository gh sees in this folder."""
     status, name = GitHub("", root).run(
@@ -2710,6 +2715,25 @@ class Repo:
                 )
             )
         return self.gh_repo or {}
+
+    @property
+    def visiting(self) -> bool:
+        """Whether GitHub says that this account is no admin of the repository.
+
+        It then hides settings: a field is missing, or the answer is the 404 an admin gets for
+        what is off. Where GitHub says nothing of the rights, its answers are taken as they are.
+        """
+        return dig(self.described, "permissions", "admin") is False
+
+    def is_off(self, status: int, what: str) -> bool:
+        """Whether an answer says that a setting is off, and not that nobody may see it."""
+        if status != NOT_FOUND:
+            return False
+        if self.visiting:
+            raise SettledError(
+                manual(f"GitHub shows {what} only to an admin of the repository")
+            )
+        return True
 
     @cached_property
     def public(self) -> bool | None:
