@@ -1302,14 +1302,26 @@ def check_qa_09(repo: Repo) -> Outcome:
     return verdict(problems, note)
 
 
+# folders of data: what is in them is read by a test, and nobody runs it
+TEST_DATA = re.compile(
+    r"(?:fixtures?|__fixtures__|test[-_]?data|snapshots?|__snapshots__)$"
+)
+
+
+def is_shell_script(repo: Repo, name: str) -> bool:
+    """A script of the shell by its ending, or by its first line when it has none."""
+    *folders, base = name.split("/")
+    if any(map(TEST_DATA.match, folders)):
+        return False
+    ending = base.lstrip(".").rpartition(".")[1]
+    return base.endswith((".sh", ".bash")) or bool(
+        not ending and re.match(r"#!.*\b(ba)?sh\b", repo.read(name)[:80])
+    )
+
+
 @check("QA-10")
 def check_qa_10(repo: Repo) -> Outcome:
-    scripts = [
-        name
-        for name in repo.text_files
-        if name.endswith((".sh", ".bash"))
-        or re.match(r"#!.*\b(ba)?sh\b", repo.read(name)[:80])
-    ]
+    scripts = [name for name in repo.text_files if is_shell_script(repo, name)]
     if not scripts:
         return skipped("no shell script")
     if not repo.runs("shellcheck"):
@@ -1428,6 +1440,10 @@ def check_qa_14(repo: Repo) -> Outcome:
         ".",
         ":!vendor",
         ":!third_party",
+        # an example in a document switches nothing off
+        ":!*.md",
+        ":!*.mdx",
+        ":!*.rst",
     )
     ignores = [
         line

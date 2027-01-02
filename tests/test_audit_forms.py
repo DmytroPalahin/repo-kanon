@@ -234,3 +234,36 @@ def test_ci_06_a_workflow_that_tests_and_releases_has_one_group(make_repo, outco
     )
     root = make_repo({".github/workflows/all.yml": workflow})
     assert outcome(root, "CI-06") == ("pass", "")
+
+
+# --------------------------------------------------------------------------- QA-10: samples
+
+
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("spec/fixtures/preserve/script.sh", "skip"),
+        ("tests/testdata/run", "skip"),
+        ("tests/examples/issue_2745.txt", "skip"),
+        ("tests/run.sh", "fail"),
+        ("tests/mocks/more", "fail"),
+        (".githooks/pre-commit", "fail"),
+        ("fixtures.sh", "fail"),
+        # the folder says what is data, not the name of a file
+        ("scripts/snapshot", "fail"),
+        ("scripts/.start", "fail"),
+    ],
+)
+def test_qa_10_leaves_out_what_nobody_runs(make_repo, outcome, name, status):
+    root = make_repo({name: "#!/usr/bin/env bash\necho\n"})
+    assert outcome(root, "QA-10")[0] == status
+
+
+def test_qa_14_an_example_in_a_document_switches_nothing_off(make_repo, outcome):
+    line = "x = f()  # type: ignore\n"
+    documents = {"docs/errors.md": line, "docs/a/b.rst": line, "docs/c.mdx": line}
+    assert outcome(make_repo(documents, message="docs: x"), "QA-14") == ("pass", "")
+    status, detail = outcome(
+        make_repo({"docs/conf.py": line}, message="docs: x"), "QA-14"
+    )
+    assert (status, detail) == ("fail", f"blanket ignores: docs/conf.py:1:{line[:-1]}")
