@@ -145,7 +145,7 @@ if TYPE_CHECKING:
 
     CheckFn = Callable[["Repo"], Outcome]
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 PAGES = "https://dmytropalahin.github.io/repo-kanon/"
 
 # ID level profile title: the catalogue of references/*.md
