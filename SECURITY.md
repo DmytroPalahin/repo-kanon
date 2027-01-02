@@ -29,9 +29,9 @@ the changelog, unless you prefer otherwise.
 
 ## Verifying a release
 
-`repo-kanon.zip` (the skill) and, in the releases after 0.6.1, `repo-kanon.pyz` (the audit in one file) are
-packed by the *Release* workflow from the tagged commit, and carry a signed build-provenance attestation. For
-a downloaded copy:
+`repo-kanon.zip` (the skill) and, since 0.6.2, `repo-kanon.pyz` (the audit in one file) are packed by the
+*Release* workflow from the tagged commit, and carry a signed build-provenance attestation. For a
+downloaded copy:
 
 ```bash
 gh attestation verify repo-kanon.pyz --repo DmytroPalahin/repo-kanon
