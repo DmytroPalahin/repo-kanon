@@ -85,11 +85,11 @@ You need `git` and Python 3.9 or newer; for the settings that live on GitHub, al
 
 ### Look first, without installing
 
-The audit is a script that runs without an agent. It reads your files, sends nothing anywhere and changes nothing:
+The audit also runs without an agent, from one file. It reads your files, sends nothing anywhere and changes nothing:
 
 ```bash
-git clone --depth 1 https://github.com/DmytroPalahin/repo-kanon
-python3 repo-kanon/skills/repo-kanon/scripts/audit.py path/to/your/repository
+curl -fsSLO https://github.com/DmytroPalahin/repo-kanon/releases/latest/download/repo-kanon.pyz
+python3 repo-kanon.pyz path/to/your/repository
 ```
 
 One screen says what to do first. This is the project of the picture above, in the profile `starter`, shortened:
@@ -112,6 +112,9 @@ Then 8 more: 5 must (CI-12, SEC-01, DOC-04, CI-01, SEC-03), 3 should. By section
 docs 1, structure 1.
 Every rule: --full. One section: --only ci. The settings on GitHub: --github.
 ```
+
+The file is an archive of [these scripts](skills/repo-kanon/scripts) and the texts of the rules, half a megabyte. To see
+which commit it was built from: `gh attestation verify repo-kanon.pyz --repo DmytroPalahin/repo-kanon`.
 
 <details>
 <summary><b>As a Claude Code plugin</b></summary>
