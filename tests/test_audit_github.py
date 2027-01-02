@@ -596,6 +596,162 @@ def test_gh_07_reads_only_404_as_alerts_off(outcome, model_root, fake_github):
     )
 
 
+# what GitHub leaves out of its answer about a repository for an account without admin rights
+ADMIN_FIELDS = {
+    *("allow_merge_commit", "allow_squash_merge", "allow_rebase_merge"),
+    *("delete_branch_on_merge", "allow_update_branch", "security_and_analysis"),
+}
+NO_ACTIONS = "gh: You must have repository read permissions (HTTP 403)"
+NOT_THERE = (404, "gh: Not Found (HTTP 404)")
+# what it answers about a public repository of somebody else, as read on 2027-01-02
+VISITOR_ANSWERS: dict[str, tuple[int, object]] = {
+    **GOOD_ANSWERS,
+    "": (
+        200,
+        {
+            **{k: v for k, v in GOOD_REPOSITORY.items() if k not in ADMIN_FIELDS},
+            "permissions": {"admin": False, "push": False, "pull": True},
+        },
+    ),
+    "vulnerability-alerts": NOT_THERE,
+    "automated-security-fixes": NOT_THERE,
+    "immutable-releases": NOT_THERE,
+    "actions/policies": NOT_THERE,
+    "actions/permissions": (403, NO_ACTIONS),
+    "actions/permissions/workflow": (403, NO_ACTIONS),
+    "actions/permissions/fork-pr-contributor-approval": (403, NO_ACTIONS),
+    "code-scanning/default-setup": (403, "gh: You are not authorized (HTTP 403)"),
+    "interaction-limits/pulls/creation-cap": (
+        403,
+        "gh: Must have admin rights to Repository. (HTTP 403)",
+    ),
+    "dependabot/alerts?state=open&per_page=100": (
+        403,
+        "gh: You are not authorized to perform this operation. (HTTP 403)",
+    ),
+    "code-scanning/alerts?state=open&per_page=100": (
+        403,
+        "gh: You are not authorized to read code scanning alerts. (HTTP 403)",
+    ),
+    "secret-scanning/alerts?state=open&per_page=100": NOT_THERE,
+}
+HIDDEN_FROM_A_VISITOR = [
+    *("GH-03", "GH-06", "GH-07", "GH-09", "GH-10", "GH-11", "GH-12", "GH-13"),
+    *("GH-21", "SEC-12"),
+]
+
+
+@pytest.mark.parametrize("rule", GITHUB_RULES)
+def test_what_github_hides_from_a_visitor_is_manual(
+    outcome, model_root, fake_github, rule
+):
+    github = fake_github(VISITOR_ANSWERS)
+    status, detail = outcome(model_root, rule, profile="strict", github=github)
+    expected = "manual" if rule in HIDDEN_FROM_A_VISITOR else "pass"
+    assert status == expected, detail
+
+
+@pytest.mark.parametrize("rule", sorted({*GITHUB_RULES, "GH-04", "GH-14", "SEC-07"}))
+def test_a_repository_github_does_not_show_has_nothing_off(
+    model_with, outcome, fake_github, rule
+):
+    """A name that is wrong, or a private repository: 404 to every question."""
+    workflow = (
+        "on: workflow_dispatch\njobs:\n  publish:\n    environment: npm\n"
+        "    steps:\n      - run: npm publish\n"
+    )
+    root = model_with({".github/workflows/npm.yml": workflow})
+    status, detail = outcome(root, rule, profile="strict", github=fake_github({}))
+    # the files answer a part of these rules; the detail names the part that was not read
+    from_files = {"FLOW-09", "GH-04"}
+    assert status == ("pass" if rule in from_files else "manual"), detail
+    assert "GitHub" in detail or rule == "FLOW-03"  # it reads the history of git then
+
+
+def test_the_report_names_the_visitor(repo_of, model_root, fake_github):
+    def line(answers: dict[str, tuple[int, object]]) -> str:
+        repo = repo_of(model_root, github=fake_github(answers))
+        return audit.markdown_report(repo, []).split("Profile ")[1].splitlines()[0]
+
+    version = f"audit {audit.VERSION}."
+    assert line(GOOD_ANSWERS) == f"**core**, GitHub `owner/demo`, {version}"
+    assert line({}) == f"**core**, GitHub `owner/demo` not read, {version}"
+    assert line(VISITOR_ANSWERS) == (
+        "**core**, GitHub `owner/demo` as a visitor: it shows some settings to an admin "
+        f"only, {version}"
+    )
+
+
+def test_gh_07_names_who_sees_the_setting(outcome, model_root, fake_github):
+    assert outcome(model_root, "GH-07", github=fake_github(VISITOR_ANSWERS)) == (
+        "manual",
+        "GitHub shows the settings of Dependabot only to an admin of the repository",
+    )
+
+
+def test_gh_07_updates_that_are_not_read_are_not_off(outcome, model_root, fake_github):
+    answers = {**GOOD_ANSWERS, "automated-security-fixes": (500, "gh: HTTP 500")}
+    assert outcome(model_root, "GH-07", github=fake_github(answers)) == (
+        "manual",
+        "GitHub answered 500 to automated-security-fixes: gh: HTTP 500",
+    )
+
+
+def test_an_admin_gets_404_for_what_is_off(outcome, model_root, fake_github):
+    repository = {**GOOD_REPOSITORY, "permissions": {"admin": True}}
+    answers = {
+        **GOOD_ANSWERS,
+        "": (200, repository),
+        "vulnerability-alerts": NOT_THERE,
+    }
+    assert outcome(model_root, "GH-07", github=fake_github(answers)) == (
+        "fail",
+        "Dependabot alerts are off",
+    )
+
+
+def test_gh_04_leaves_out_who_may_bypass_when_github_hides_it(
+    outcome, model_root, fake_github, main_ruleset
+):
+    answers = ruleset_answers(main_ruleset)
+    shown = {key: main_ruleset[key] for key in main_ruleset if key != "bypass_actors"}
+    github = fake_github({**VISITOR_ANSWERS, **answers, "rulesets/7": (200, shown)})
+    assert outcome(model_root, "GH-04", github=github) == ("pass", "")
+    github = fake_github(
+        {**GOOD_ANSWERS, **answers, "rulesets/7": (200, {**shown, "bypass_actors": []})}
+    )
+    assert outcome(model_root, "GH-04", github=github) == (
+        "fail",
+        ".github/rulesets/main.json differs from GitHub in bypass_actors: make rulesets",
+    )
+
+
+def test_flow_09_says_what_github_does_not_show(outcome, model_root, fake_github):
+    assert outcome(model_root, "FLOW-09", github=fake_github(VISITOR_ANSWERS)) == (
+        "pass",
+        "GitHub does not show delete_branch_on_merge to this account",
+    )
+
+
+def test_sec_12_names_the_alerts_it_could_not_read(outcome, model_root, fake_github):
+    readable = {
+        "dependabot/alerts?state=open&per_page=100": (200, []),
+        "code-scanning/alerts?state=open&per_page=100": (404, "gh: no analysis found"),
+    }
+    github = fake_github({**VISITOR_ANSWERS, **readable})
+    assert outcome(model_root, "SEC-12", github=github) == (
+        "manual",
+        (
+            "GitHub shows the alerts of secret scanning only to an admin of the repository; "
+            "read: Dependabot"
+        ),
+    )
+    old = [{"number": 3, "created_at": OLD}]
+    readable["dependabot/alerts?state=open&per_page=100"] = (200, old)
+    github = fake_github({**VISITOR_ANSWERS, **readable})
+    assert outcome(model_root, "SEC-12", github=github)[0] == "fail"
+
+
 def test_gh_02_features_on_are_manual(outcome, model_root, fake_github):
     answers = {**GOOD_ANSWERS, "": (200, {**GOOD_REPOSITORY, "has_wiki": True})}
     assert outcome(model_root, "GH-02", github=fake_github(answers)) == (
@@ -669,7 +825,8 @@ def test_sec_07_the_environment_accepts_version_tags_only(
         )
     }
     assert outcome(root, "SEC-07", github=fake_github(good)) == ("pass", "")
-    assert outcome(root, "SEC-07", github=fake_github({})) == (
+    # 404 where the repository can be read: the environment, or its policy, is not there
+    assert outcome(root, "SEC-07", github=fake_github(GOOD_ANSWERS)) == (
         "fail",
         "the environment npm does not limit itself to tags v*",
     )

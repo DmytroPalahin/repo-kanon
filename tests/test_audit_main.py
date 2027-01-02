@@ -428,6 +428,18 @@ def test_a_path_after_github_is_not_taken_for_a_repository(capsys, model_root, n
     )
 
 
+@pytest.mark.parametrize("name", ["owner/demo", "Some-One/.github", "a_b/x.y-z_1"])
+def test_the_names_github_allows_are_taken(capsys, model_root, name):
+    code, out, err = run(capsys, str(model_root), "--github", name, "--only", "GH-07")
+    assert code == 0
+    # no gh in the tests: the report and the errors both say that nothing was read
+    assert f"GitHub `{name}` not read, audit" in out
+    assert err == (
+        f"warning: GitHub shows no repository {name} to this account (gh auth status); "
+        "its settings are not read\n"
+    )
+
+
 def test_github_named_without_gh_reports_what_gh_did_not_answer(capsys, model_root):
     code, out, _ = run(
         capsys,

@@ -2622,13 +2622,15 @@ def check_flow_09(repo: Repo) -> Outcome:
         problems.append(
             "main.json does not require an up-to-date branch (strict_required_status_checks_policy)"
         )
-    if (
-        repo.gh_repo is not None
-        and repo.gh_repo.get("delete_branch_on_merge") is not True
-    ):
-        problems.append("merged branches are not deleted (delete_branch_on_merge)")
-    note = "" if repo.github else "delete_branch_on_merge not read (--github)"
-    return verdict(problems, note)
+    setting = "delete_branch_on_merge"
+    if repo.github is None:
+        return verdict(problems, f"{setting} not read (--github)")
+    shown = repo.gh_repo or {}
+    if setting not in shown:
+        return verdict(problems, f"GitHub does not show {setting} to this account")
+    if shown[setting] is not True:
+        problems.append(f"merged branches are not deleted ({setting})")
+    return verdict(problems)
 
 
 def latest_tag(repo: Repo) -> str:
@@ -3701,7 +3703,14 @@ def check_sec_07(repo: Repo) -> Outcome:
     problems: list[str] = []
     for environment in environments:
         path = f"environments/{environment}/deployment-branch-policies"
-        policies = dicts(dig(repo.api(path)[1], "branch_policies"))
+        status, data = repo.online.get(path)
+        # 404: no such environment, or one without a policy; who reads the code sees both
+        missing = status == NOT_FOUND and bool(repo.described)
+        policies = (
+            []
+            if missing
+            else dicts(dig(answered(path, status, data), "branch_policies"))
+        )
         if not any(
             said(item, "name") == "v*" and said(item, "type") == "tag"
             for item in policies
@@ -3817,12 +3826,17 @@ def check_sec_12(repo: Repo) -> Outcome:
     """No alert of Dependabot, code scanning or secret scanning is open for more than a week."""
     problems: list[str] = []
     read: list[str] = []
+    hidden: list[str] = []
     for kind, path in ALERTS.items():
         status, data = repo.online.get(f"{path}?state=open&per_page=100")
-        if status == NOT_FOUND or (
-            status == FORBIDDEN and "disabled" in text_of(data).lower()
+        if status in {FORBIDDEN, NOT_FOUND} and re.search(
+            "disabled|no analysis", text_of(data).lower()
         ):
             continue  # the feature is off: GH-06, GH-07 and GH-09 say so
+        if status == NOT_FOUND:
+            if repo.visiting:
+                hidden.append(kind)
+            continue
         read.append(kind)
         old: list[str] = []
         for alert in dicts(answered(path, status, data)):
@@ -3833,6 +3847,12 @@ def check_sec_12(repo: Repo) -> Outcome:
             problems.append(
                 f"{kind} alerts open for more than {ALERT_DAYS} days: {listing(old)}"
             )
+    if hidden and not problems:
+        seen = f"; read: {', '.join(read)}" if read else ""
+        return manual(
+            f"GitHub shows the alerts of {' and '.join(hidden)} only to an admin of the "
+            f"repository{seen}"
+        )
     if not read:
         return skipped("GitHub keeps no alert: its security features are off")
     return verdict(problems, f"read: {', '.join(read)}")
@@ -4045,6 +4065,8 @@ def check_gh_02(repo: Repo) -> Outcome:
 def check_gh_03(repo: Repo) -> Outcome:
     """Merge commits or squashes, no rebase, branches deleted, branches can be updated."""
     data = repo.described
+    if "allow_merge_commit" not in data:
+        return manual("GitHub does not show the merge methods to this account")
     problems: list[str] = []
     if not (data.get("allow_merge_commit") or data.get("allow_squash_merge")):
         problems.append("neither merge commits nor squashes are allowed")
@@ -4130,11 +4152,14 @@ def live_ruleset_problems(repo: Repo, name: str, data: Data) -> list[str] | None
     status, live = repo.api(f"rulesets/{match.get('id')}")
     if status != OK:
         return None
-    keys = ("target", "enforcement", "conditions", "rules", "bypass_actors")
+    held = as_dict(live)
+    keys = ["target", "enforcement", "conditions", "rules"]
+    # who may bypass it is left out for an account that may not change the ruleset
+    keys += ["bypass_actors"] if "bypass_actors" in held else []
     return [
         f"{name} differs from GitHub in {key}: make rulesets"
         for key in keys
-        if differs(data.get(key), as_dict(live).get(key))
+        if differs(data.get(key), held.get(key))
     ]
 
 
@@ -4187,13 +4212,18 @@ def check_gh_06(repo: Repo) -> Outcome:
 @check("GH-07")
 def check_gh_07(repo: Repo) -> Outcome:
     problems: list[str] = []
-    status, data = repo.online.get("vulnerability-alerts")
-    if status == NOT_FOUND:
+    path = "vulnerability-alerts"
+    status, data = repo.online.get(path)
+    if repo.is_off(status, what="the settings of Dependabot"):
         problems.append("Dependabot alerts are off")
     elif status != NO_CONTENT:
-        answered("vulnerability-alerts", status, data)
-    status, data = repo.api("automated-security-fixes")
-    if status != OK or as_dict(data).get("enabled") is not True:
+        answered(path, status, data)
+    path = "automated-security-fixes"
+    status, data = repo.online.get(path)
+    if (
+        repo.is_off(status, what="the settings of Dependabot")
+        or as_dict(answered(path, status, data)).get("enabled") is not True
+    ):
         problems.append("Dependabot security updates are off")
     return verdict(problems)
 
@@ -4282,7 +4312,7 @@ def check_gh_12(repo: Repo) -> Outcome:
 @check("GH-13")
 def check_gh_13(repo: Repo) -> Outcome:
     status, data = repo.online.get("actions/policies")
-    if status != OK:
+    if repo.is_off(status, what="the policies of Actions") or status != OK:
         return manual(
             "no policy readable at actions/policies: Settings > Actions > Policies"
         )
@@ -4428,7 +4458,7 @@ def check_gh_20(repo: Repo) -> Outcome:
     owner = repo.online.owner
     path = f"repos/{owner}/.github"
     status, data = repo.online.run("api", "--method", "GET", path)
-    if status == NOT_FOUND:
+    if status == NOT_FOUND and repo.described:
         return failed(f"no repository {owner}/.github with the defaults of the owner")
     if dig(answered(path, status, data), "private") is not False:
         return failed(
@@ -4883,11 +4913,13 @@ def packages_line(repo: Repo) -> list[str]:
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read: what matters first, then every rule."""
     totals = counts(results)
-    source = (
-        f"GitHub `{repo.github.name}`"
-        if repo.github
-        else "GitHub not read (add --github)"
-    )
+    source = "GitHub not read (add --github)"
+    if repo.github:
+        source = f"GitHub `{repo.github.name}`"
+        if repo.gh_repo is None:
+            source += " not read"
+        elif repo.visiting:
+            source += " as a visitor: it shows some settings to an admin only"
     lines = [
         f"# repo-kanon audit of `{repo.root.name}`",
         *must_line(results),
@@ -5122,6 +5154,11 @@ def main(argv: list[str] | None = None) -> int:
     if since and repo.is_git and (since[0] == "-" or repo.git(*known_commit) is None):
         err(f"error: --commits-since: {since} is no commit here; in CI, fetch-depth: 0")
         return 2
+    if github and repo.gh_repo is None:
+        err(
+            f"warning: GitHub shows no repository {github.name} to this account (gh auth "
+            "status); its settings are not read"
+        )
     only = [item.lower() for item in names_in(options.only)]
     skip = {**config.skip, **skip_reasons(options.skip)}
     levels = set(names_in([options.fail_on])) - {"none"}
