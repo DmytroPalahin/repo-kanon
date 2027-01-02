@@ -249,3 +249,14 @@ def test_the_build_needs_git(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda _name: None)
     with pytest.raises(SystemExit, match="error: git is not installed"):
         one_file.contents("HEAD")
+
+
+def test_a_release_attests_every_file_it_publishes():
+    """Both lists name the two files that `make package` builds."""
+    workflow = ROOT / ".github" / "workflows" / "release.yml"
+    text = workflow.read_text(encoding="utf-8")
+    attested = text.partition("subject-path:")[2].partition("- name:")[0]
+    published = text.partition('gh release create "$TAG"')[2].partition("--repo")[0]
+    files = {"dist/repo-kanon.zip", "dist/repo-kanon.pyz"}
+    assert set(re.findall(r"dist/[\w.-]+", attested)) == files
+    assert set(re.findall(r"dist/[\w.-]+", published)) == files
