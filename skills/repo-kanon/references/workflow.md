@@ -87,8 +87,8 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** core
 - **Why:** The check then tested exactly what the merge gives.
-- **Check:** The ruleset requires the status check with `strict_required_status_checks_policy: true`, and merged branches are deleted (`delete_branch_on_merge`).
-- **Fix:** Bring a branch up to date with `gh pr update-branch`, wait for CI, then `gh pr merge --merge --delete-branch` (or `--squash`).
+- **Check:** GitHub requires a status check on the default branch, and a branch that is up to date: `gh api repos/$REPO/rules/branches/<branch>` names `required_status_checks` with `strict_required_status_checks_policy: true`, or the older branch protection does the same. A merge queue counts as up to date, because it tests what each merge gives. The strict profile asks for the same in `.github/rulesets/main.json`, and a file that exists is judged in every profile. Merged branches are deleted (`delete_branch_on_merge`).
+- **Fix:** On GitHub, in the ruleset of the default branch (GH-04): "Require status checks to pass" with "Require branches to be up to date before merging". Then bring a branch up to date with `gh pr update-branch`, wait for CI, then `gh pr merge --merge --delete-branch` (or `--squash`).
 - **Source:** [Rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
 
 ## FLOW-10 · Versions follow Semantic Versioning, from one place
@@ -111,8 +111,8 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** core · **Applies:** the project makes releases
 - **Why:** Someone already downloaded what the tag named. A tag that moves makes every earlier download unverifiable.
-- **Check:** The ruleset of release tags is active (`github-settings.md`).
-- **Fix:** A release that went wrong is fixed by the next patch version.
+- **Check:** GitHub stops whoever moves or deletes a release tag: an active ruleset for these tags, or immutable releases (GH-05, `github-settings.md`).
+- **Fix:** Protect the tags (GH-05). A release that went wrong is fixed by the next patch version.
 - **Source:** [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
 
 ## FLOW-13 · An agent follows the same path, and asks before what cannot be undone

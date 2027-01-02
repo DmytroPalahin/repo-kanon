@@ -848,6 +848,222 @@ def test_gh_04_judges_a_file_that_exists_also_on_a_guarded_branch(
         assert detail.startswith("main.json is not active")
 
 
+def checks(*, strict: bool, count: int = 1) -> dict[str, object]:
+    """A rule of GitHub that requires status checks."""
+    return {
+        "type": "required_status_checks",
+        "parameters": {
+            "strict_required_status_checks_policy": strict,
+            "required_status_checks": [{"context": "CI"}] * count,
+        },
+    }
+
+
+def older_checks(*, strict: bool) -> dict[str, tuple[int, object]]:
+    """Checks that the older protection of the branch requires."""
+    shown = {"enforcement_level": "non_admins", "contexts": ["CI"]}
+    return {
+        **branch_protection(required_status_checks={"strict": strict}),
+        "branches/main": (
+            200,
+            {"protection": {"enabled": True, "required_status_checks": shown}},
+        ),
+    }
+
+
+NOT_CURRENT = "GitHub does not require an up-to-date main"
+NO_CHECK = "GitHub requires no status check on main"
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        pytest.param([checks(strict=True)], "", id="a ruleset"),
+        pytest.param(
+            [checks(strict=True), checks(strict=False)], "", id="two rulesets"
+        ),
+        pytest.param(
+            [checks(strict=False), {"type": "merge_queue"}], "", id="a merge queue"
+        ),
+        pytest.param([checks(strict=False)], NOT_CURRENT, id="an old branch may merge"),
+        pytest.param([checks(strict=True, count=0)], NO_CHECK, id="a rule of no check"),
+        pytest.param([{"type": "merge_queue"}], NO_CHECK, id="a queue of no check"),
+        pytest.param([], NO_CHECK, id="nothing"),
+        pytest.param(older_checks(strict=True), "", id="the older protection"),
+        pytest.param(
+            older_checks(strict=False), NOT_CURRENT, id="the older one, not up to date"
+        ),
+    ],
+)
+def test_flow_09_without_its_file_reads_which_checks_github_requires(
+    model_with, outcome, fake_github, answers, expected
+):
+    root = model_with({".github/rulesets/main.json": None})
+    if isinstance(answers, list):
+        answers = {
+            "rules/branches/main": (200, answers),
+            "branches/main": (200, OPEN_BRANCH),
+        }
+    github = fake_github({**GOOD_ANSWERS, **answers})
+    status, detail = outcome(root, "FLOW-09", github=github)
+    assert (status, detail) == ("fail" if expected else "pass", expected)
+    strict = outcome(root, "FLOW-09", github=github, profile="strict")
+    assert strict == ("fail", NO_MAIN_JSON)
+
+
+def test_flow_09_leaves_to_a_person_what_github_does_not_show(
+    model_with, outcome, fake_github
+):
+    root = model_with({".github/rulesets/main.json": None})
+    hidden = {**older_checks(strict=True), "branches/main/protection": NOT_THERE}
+    github = fake_github({**VISITOR_ANSWERS, **hidden})
+    assert outcome(root, "FLOW-09", github=github) == (
+        "manual",
+        "main is protected; GitHub shows how only to an admin of the repository",
+    )
+
+
+TAGS_FILE = ".github/rulesets/release-tags.json"
+NO_TAGS_JSON = f"no {TAGS_FILE}"
+RELEASES = {".github/workflows/release.yml": "on:\n  push:\n    tags: [v*]\njobs: {}\n"}
+
+
+def tag_ruleset(
+    *kinds: str, include: str = "~ALL", exclude: tuple[str, ...] = (), **keys: str
+) -> dict[str, tuple[int, object]]:
+    """GitHub with one ruleset, for tags if nothing else is said."""
+    head = {"id": 7, "name": "tags", "target": "tag", "enforcement": "active", **keys}
+    names = {"include": [include], "exclude": list(exclude)}
+    return {
+        "rulesets?per_page=100": (200, [head]),
+        "rulesets/7": (
+            200,
+            {
+                **head,
+                "conditions": {"ref_name": names},
+                "rules": [{"type": kind} for kind in kinds],
+            },
+        ),
+    }
+
+
+LOCKED = ("deletion", "update")
+NOT_STOPPED = "GitHub does not stop on a release tag:"
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        pytest.param(tag_ruleset(*LOCKED), "", id="every tag"),
+        pytest.param(tag_ruleset(*LOCKED, include="refs/tags/v*"), "", id="v tags"),
+        pytest.param(
+            {
+                **tag_ruleset(*LOCKED, include="refs/tags/8.*"),
+                "releases/latest": (200, {"tag_name": "8.1.7"}),
+            },
+            "",
+            id="the tags this project makes",
+        ),
+        pytest.param(
+            {
+                **tag_ruleset(*LOCKED, include="refs/tags/nightly-*"),
+                "releases/latest": (200, {"tag_name": "8.1.7"}),
+            },
+            "a deletion, a move",
+            id="other tags",
+        ),
+        pytest.param(
+            tag_ruleset(*LOCKED, exclude=("refs/tags/v*", "refs/tags/[0-9]*")),
+            "a deletion, a move",
+            id="release tags are left out",
+        ),
+        pytest.param(
+            tag_ruleset(*LOCKED, enforcement="evaluate"),
+            "a deletion, a move",
+            id="a ruleset that only reports",
+        ),
+        pytest.param(
+            tag_ruleset(*LOCKED, target="branch"),
+            "a deletion, a move",
+            id="a ruleset of branches",
+        ),
+        pytest.param(
+            tag_ruleset("deletion", "non_fast_forward"),
+            "a move",
+            id="a tag can still move forward",
+        ),
+        pytest.param(
+            {"rulesets?per_page=100": (200, [])}, "a deletion, a move", id="nothing"
+        ),
+    ],
+)
+@pytest.mark.parametrize("rule", ["GH-05", "FLOW-12"])
+def test_the_rules_of_tags_without_their_file_read_the_rulesets_of_github(
+    model_with, outcome, fake_github, rule, answers, expected
+):
+    root = model_with({TAGS_FILE: None, **RELEASES})
+    github = fake_github({**GOOD_ANSWERS, **answers})
+    assert outcome(root, rule, github=github) == (
+        ("fail", f"{NOT_STOPPED} {expected}")
+        if expected
+        else ("pass", f"GitHub protects the release tags; {NO_TAGS_JSON}")
+    )
+    strict = outcome(root, rule, github=github, profile="strict")
+    assert strict == ("fail", NO_TAGS_JSON)
+
+
+def test_the_newest_tag_says_which_tags_are_releases(
+    model_with, outcome, fake_github, git
+):
+    """Where GitHub has no release, git knows the form of a release tag."""
+    root = model_with({TAGS_FILE: None, **RELEASES})
+    git(root, "commit", "--quiet", "--allow-empty", "-m", "feat: x")
+    for tag in ("nightly", "9.0.0", "10.0.0"):
+        git(root, "tag", tag)
+    for include, status in (("refs/tags/1?.*", "pass"), ("refs/tags/v*", "fail")):
+        answers = {**GOOD_ANSWERS, **tag_ruleset(*LOCKED, include=include)}
+        assert outcome(root, "GH-05", github=fake_github(answers))[0] == status
+
+
+@pytest.mark.parametrize("rule", ["GH-05", "FLOW-12"])
+def test_the_rules_of_tags_take_immutable_releases(
+    model_with, outcome, fake_github, rule
+):
+    root = model_with({TAGS_FILE: None, **RELEASES})
+    latest = {"tag_name": "v1.0.0", "immutable": True}
+    github = fake_github({**GOOD_ANSWERS, "releases/latest": (200, latest)})
+    assert outcome(root, rule, github=github) == (
+        "pass",
+        f"releases are immutable, so GitHub locks their tags; {NO_TAGS_JSON}",
+    )
+    # a repository that GitHub does not show
+    status, detail = outcome(root, rule, github=fake_github({}))
+    assert status == "manual"
+    assert detail.startswith("GitHub answered 404 to rulesets")
+
+
+@pytest.mark.parametrize(
+    ("rule", "missing", "question"),
+    [
+        ("FLOW-09", NO_MAIN_JSON, "requires the checks"),
+        ("FLOW-12", NO_TAGS_JSON, "protects the release tags"),
+        ("GH-05", NO_TAGS_JSON, "protects the release tags"),
+    ],
+)
+def test_the_rules_beside_gh_04_without_their_file_and_without_github(
+    model_with, outcome, rule, missing, question
+):
+    root = model_with({missing.removeprefix("no "): None, **RELEASES})
+    assert outcome(root, rule) == ("fail", missing)
+    address = "https://github.com/owner/demo.git"
+    subprocess.run(["git", "remote", "add", "origin", address], cwd=root, check=True)
+    assert outcome(root, rule) == (
+        "manual",
+        f"{missing}; whether GitHub {question}: --github",
+    )
+    assert outcome(root, rule, profile="strict") == ("fail", missing)
+
+
 def test_flow_09_says_what_github_does_not_show(outcome, model_root, fake_github):
     assert outcome(model_root, "FLOW-09", github=fake_github(VISITOR_ANSWERS)) == (
         "pass",

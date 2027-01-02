@@ -2729,13 +2729,72 @@ def check_flow_08(repo: Repo) -> Outcome:
     )
 
 
+def only_on_github(repo: Repo, name: str, question: str) -> bool:
+    """Whether GitHub has to say what a ruleset kept as a file would (ADR-0008).
+
+    It ends the check for a person when GitHub was not read; a repository that is on no
+    server is guarded by nothing, and is judged without the file.
+    """
+    if repo.profile == "strict" or repo.has(name):
+        return False
+    if repo.github is None and repo.out("remote").strip():
+        raise SettledError(manual(f"no {name}; whether GitHub {question}: --github"))
+    return repo.github is not None
+
+
+def older_protection(repo: Repo) -> Data:
+    """The older kind of protection of the default branch, which GitHub shows to an admin."""
+    path = f"branches/{repo.branch}/protection"
+    status, data = repo.online.get(path)
+    if repo.visiting and status != OK:
+        raise SettledError(
+            manual(
+                f"{repo.branch} is protected; GitHub shows how only to an admin of the repository"
+            )
+        )
+    return as_dict(answered(path, status, data))
+
+
+def unchecked_branch(repo: Repo) -> list[str]:
+    """What GitHub lets into the default branch without a green check on its tip."""
+    branch = repo.branch
+    rules = dicts(repo.ask(f"rules/branches/{branch}"))
+    checks = [
+        as_dict(rule.get("parameters"))
+        for rule in rules
+        if said(rule, "type") == "required_status_checks"
+    ]
+    required = any(as_list(item.get("required_status_checks")) for item in checks)
+    # a merge queue tests the result of each merge, which is what an up-to-date branch is for
+    current = any(
+        item.get("strict_required_status_checks_policy") is True for item in checks
+    ) or any(said(rule, "type") == "merge_queue" for rule in rules)
+    if not (required and current):
+        older = as_dict(
+            dig(repo.ask(f"branches/{branch}"), "protection", "required_status_checks")
+        )
+        if as_list(older.get("contexts")) or as_list(older.get("checks")):
+            required = True
+            current = current or (
+                dig(older_protection(repo), "required_status_checks", "strict") is True
+            )
+    if not required:
+        return [f"GitHub requires no status check on {branch}"]
+    return [] if current else [f"GitHub does not require an up-to-date {branch}"]
+
+
 @check("FLOW-09")
 def check_flow_09(repo: Repo) -> Outcome:
     """The required check must pass on an up-to-date branch, and merged branches go."""
-    main = repo.read_json(".github/rulesets/main.json")
+    name = ".github/rulesets/main.json"
+    main = repo.read_json(name)
     problems: list[str] = []
     rules = rules_of(main.get("rules"))
-    if "required_status_checks" not in rules:
+    if only_on_github(repo, name, "requires the checks"):
+        problems += unchecked_branch(repo)
+    elif not main:
+        problems.append(f"no {name}")
+    elif "required_status_checks" not in rules:
         problems.append("main.json requires no status check")
     elif (
         rules["required_status_checks"].get("strict_required_status_checks_policy")
@@ -2934,8 +2993,49 @@ def tag_ruleset_problems(repo: Repo) -> list[str]:
     return problems
 
 
+def covers(ruleset: Data, tags: list[str]) -> bool:
+    """Whether a ruleset of GitHub is about one of these tags."""
+
+    def named(key: str, tag: str) -> bool:
+        patterns = texts(dig(ruleset, "conditions", "ref_name", key))
+        return any(
+            pattern == "~ALL" or fnmatch.fnmatchcase(f"refs/tags/{tag}", pattern)
+            for pattern in patterns
+        )
+
+    return any(named("include", tag) and not named("exclude", tag) for tag in tags)
+
+
+def tag_guard_outcome(repo: Repo, missing: str) -> Outcome:
+    """GH-05 and FLOW-12 without their file: whether GitHub itself guards the release tags."""
+    status, data = repo.online.get("releases/latest")
+    latest = as_dict(data) if status == OK else {}
+    if latest.get("immutable") is True:
+        return passed(f"releases are immutable, so GitHub locks their tags; {missing}")
+    # the form of a tag of this project decides which ruleset is about it
+    newest = ("tag", "--sort=-v:refname", "--list", "v[0-9]*", "[0-9]*")
+    tags = [said(latest, "tag_name") or next(iter(repo.out(*newest).split()), "")]
+    held: set[str] = set()
+    for item in dicts(repo.ask("rulesets?per_page=100")):
+        if item.get("target") == "tag" and item.get("enforcement") == "active":
+            ruleset = as_dict(repo.ask(f"rulesets/{item.get('id')}"))
+            if covers(ruleset, tags if tags[0] else ["v1.0.0", "1.0.0"]):
+                held |= rules_of(ruleset.get("rules")).keys()
+    guards = {"deletion": "a deletion", "update": "a move"}
+    problems = naming(
+        "GitHub does not stop on a release tag:",
+        [what for kind, what in guards.items() if kind not in held],
+    )
+    return verdict(problems, f"GitHub protects the release tags; {missing}")
+
+
+TAGS_FILE = ".github/rulesets/release-tags.json"
+
+
 @check("FLOW-12", "makes_releases")
 def check_flow_12(repo: Repo) -> Outcome:
+    if only_on_github(repo, TAGS_FILE, "protects the release tags"):
+        return tag_guard_outcome(repo, f"no {TAGS_FILE}")
     return verdict(tag_ruleset_problems(repo))
 
 
@@ -4388,13 +4488,7 @@ def guard_outcome(repo: Repo, missing: str) -> Outcome:
     lacking = [kind for kind in GUARDS if kind not in rules]
     # a branch may have the older kind of protection, which has its own address
     if lacking and dig(repo.ask(f"branches/{branch}"), "protection", "enabled") is True:
-        path = f"branches/{branch}/protection"
-        status, data = repo.online.get(path)
-        if repo.visiting and status != OK:
-            return manual(
-                f"{branch} is protected; GitHub shows how only to an admin of the repository"
-            )
-        held = as_dict(answered(path, status, data))
+        held = older_protection(repo)
         forbidden = {
             "deletion": dig(held, "allow_deletions", "enabled") is False,
             "non_fast_forward": dig(held, "allow_force_pushes", "enabled") is False,
@@ -4411,12 +4505,8 @@ def guard_outcome(repo: Repo, missing: str) -> Outcome:
 def check_gh_04(repo: Repo) -> Outcome:
     """GitHub guards the default branch; in strict, and where the file exists, as main.json says."""
     name = ".github/rulesets/main.json"
-    if repo.profile != "strict" and not repo.has(name):
-        missing = f"no {name}"
-        if repo.github is not None:
-            return guard_outcome(repo, missing)
-        if repo.out("remote").strip():
-            return manual(f"{missing}; whether GitHub protects the branch: --github")
+    if only_on_github(repo, name, "protects the branch"):
+        return guard_outcome(repo, f"no {name}")
     return ruleset_outcome(
         repo, name, main_ruleset_problems(repo, repo.read_json(name))
     )
@@ -4424,11 +4514,9 @@ def check_gh_04(repo: Repo) -> Outcome:
 
 @check("GH-05", "makes_releases")
 def check_gh_05(repo: Repo) -> Outcome:
-    return ruleset_outcome(
-        repo,
-        name=".github/rulesets/release-tags.json",
-        problems=tag_ruleset_problems(repo),
-    )
+    if only_on_github(repo, TAGS_FILE, "protects the release tags"):
+        return tag_guard_outcome(repo, f"no {TAGS_FILE}")
+    return ruleset_outcome(repo, TAGS_FILE, tag_ruleset_problems(repo))
 
 
 @check("GH-06")

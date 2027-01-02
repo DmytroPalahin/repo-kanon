@@ -721,8 +721,19 @@ FAILING = [
     pytest.param(
         "FLOW-09",
         {".github/rulesets/main.json": None},
-        "main.json requires no status check",
+        "no .github/rulesets/main.json",
         id="FLOW-09 missing",
+    ),
+    pytest.param(
+        "FLOW-09",
+        {
+            ".github/rulesets/main.json": (
+                '"type": "required_status_checks"',
+                '"type": "required_linear_history"',
+            )
+        },
+        "main.json requires no status check",
+        id="FLOW-09 no check",
     ),
     pytest.param(
         "FLOW-13",
