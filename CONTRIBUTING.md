@@ -70,6 +70,8 @@ again. `git commit --no-verify` skips the hooks, never the checks of CI.
 1. **The catalogue**: the rule in `references/<section>.md`, with its level, its profile, **Why**,
    **Check**, **Fix** and **Source**. The **Why** is for a person who has never heard of the problem. The
    **Source** is a page you opened that says so, or the words "a choice of this project".
+   A must rule of `core` asks for the guard and not for our form of it
+   ([ADR-0008](docs/adr/0008-what-a-must-rule-of-core-asks-for.md)); the form is for `strict`.
    `make site` builds its page in `dist/site/`. It knows paragraphs, tables, code in a fence of backticks,
    links, bold and italic with stars; it stops at a list, a quote, a heading, an image or a link by
    reference, and a test says so. An italic of underscores and a bare address stay as they are written.

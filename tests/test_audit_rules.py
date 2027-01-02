@@ -1228,6 +1228,30 @@ def test_lay_06_leaves_the_secrets_of_the_tests_to_a_person(make_repo, outcome):
     assert detail == "named like a secret: .env"
 
 
+MB = kanon_reader.MAX_FILE
+
+
+@pytest.mark.parametrize(
+    ("profile", "sizes", "status", "detail"),
+    [
+        ("core", {"a.bin": MB}, "pass", ""),
+        ("core", {"a.bin": MB + 1}, "pass", "files over 1 MB: a.bin (1024 KB); "),
+        ("core", {"a.bin": 10 * MB}, "pass", "files over 1 MB: a.bin (10240 KB); "),
+        ("core", {"a.bin": 10 * MB + 1}, "fail", "over 10 MB: a.bin (10240 KB)"),
+        ("starter", {"a.bin": 2 * MB, "b.bin": 11 * MB}, "fail", "over 10 MB: b.bin"),
+        ("strict", {"a.bin": MB + 1}, "fail", "over 1 MB: a.bin (1024 KB)"),
+    ],
+)
+def test_lay_06_names_a_file_over_1_mb_and_refuses_one_over_10(
+    make_repo, outcome, profile, sizes, status, detail
+):
+    root = make_repo({name: b"\0" * size for name, size in sizes.items()})
+    found, said = outcome(root, "LAY-06", profile=profile)
+    assert found == status
+    assert detail in said
+    assert ("over" in said) == bool(detail)
+
+
 @pytest.mark.parametrize(
     ("text", "status"),
     [
@@ -2100,6 +2124,25 @@ def test_sec_03_ecosystems_of_docker_and_npm(make_repo, repo_of):
         )
     )
     assert repo.ecosystems == {"npm", "pip", "docker", "docker-compose"}
+
+
+@pytest.mark.parametrize(
+    ("name", "ecosystems"),
+    [
+        ("Dockerfile", {"docker"}),
+        ("docker/api.Dockerfile", {"docker"}),
+        (".devcontainer/Dockerfile", {"docker"}),
+        ("deploy/docker-compose.prod.yml", {"docker-compose"}),
+        ("latest/Dockerfile", {"docker"}),
+        ("tests/syntax/source/Dockerfile", set()),
+        ("examples/shop/Dockerfile", set()),
+        ("pkg/fixtures/compose.yaml", set()),
+    ],
+)
+def test_sec_03_asks_no_update_of_a_sample_of_docker(
+    make_repo, repo_of, name, ecosystems
+):
+    assert repo_of(make_repo({name: "x\n"})).ecosystems == ecosystems
 
 
 def test_rules_that_need_github_are_manual_without_it(outcome, model_root):

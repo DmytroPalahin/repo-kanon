@@ -726,6 +726,128 @@ def test_gh_04_leaves_out_who_may_bypass_when_github_hides_it(
     )
 
 
+NO_MAIN_JSON = "no .github/rulesets/main.json"
+GUARDED = [{"type": name} for name in ("deletion", "non_fast_forward", "pull_request")]
+
+
+def branch_protection(**settings: object) -> dict[str, tuple[int, object]]:
+    """GitHub with no ruleset for main and the older protection of a branch."""
+    held = {
+        "allow_deletions": {"enabled": False},
+        "allow_force_pushes": {"enabled": False},
+        "required_pull_request_reviews": {"required_approving_review_count": 0},
+        **settings,
+    }
+    return {
+        "rules/branches/main": (200, []),
+        "branches/main": (200, {"protected": True, "protection": {"enabled": True}}),
+        "branches/main/protection": (
+            200,
+            {name: value for name, value in held.items() if value is not None},
+        ),
+    }
+
+
+OPEN_BRANCH = {"protected": True, "protection": {"enabled": False}}
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected"),
+    [
+        pytest.param({"rules/branches/main": (200, GUARDED)}, "", id="rulesets"),
+        pytest.param(branch_protection(), "", id="the older protection"),
+        pytest.param(
+            {
+                **branch_protection(required_pull_request_reviews=None),
+                "rules/branches/main": (200, GUARDED[2:]),
+            },
+            "",
+            id="both together",
+        ),
+        pytest.param(
+            {
+                "rules/branches/main": (200, GUARDED[:1]),
+                "branches/main": (200, OPEN_BRANCH),
+            },
+            "a force push, a change without a pull request",
+            id="a ruleset with one rule",
+        ),
+        pytest.param(
+            {"rules/branches/main": (200, []), "branches/main": (200, OPEN_BRANCH)},
+            "a deletion, a force push, a change without a pull request",
+            id="nothing",
+        ),
+        pytest.param(
+            branch_protection(required_pull_request_reviews=None),
+            "a change without a pull request",
+            id="pushes are allowed",
+        ),
+        pytest.param(
+            branch_protection(
+                allow_deletions={"enabled": True}, allow_force_pushes={"enabled": True}
+            ),
+            "a deletion, a force push",
+            id="deletions and force pushes are allowed",
+        ),
+    ],
+)
+def test_gh_04_without_its_file_reads_how_github_protects_the_branch(
+    model_with, outcome, fake_github, answers, expected
+):
+    root = model_with({".github/rulesets/main.json": None})
+    github = fake_github({**GOOD_ANSWERS, **answers})
+    assert outcome(root, "GH-04", github=github) == (
+        ("fail", f"GitHub does not stop on main: {expected}")
+        if expected
+        else ("pass", f"GitHub protects main; {NO_MAIN_JSON}")
+    )
+    # strict keeps the rules of the branch in the repository
+    strict = outcome(root, "GH-04", github=github, profile="strict")
+    assert strict == ("fail", NO_MAIN_JSON)
+
+
+def test_gh_04_leaves_to_a_person_what_github_does_not_show(
+    model_with, outcome, fake_github
+):
+    root = model_with({".github/rulesets/main.json": None})
+    hidden = {**branch_protection(), "branches/main/protection": NOT_THERE}
+    github = fake_github({**VISITOR_ANSWERS, **hidden})
+    assert outcome(root, "GH-04", github=github) == (
+        "manual",
+        "main is protected; GitHub shows how only to an admin of the repository",
+    )
+    status, detail = outcome(root, "GH-04", github=fake_github({}))
+    assert status == "manual"
+    assert detail.startswith("GitHub answered 404 to rules/branches/main")
+
+
+def test_gh_04_without_its_file_and_without_github(model_with, outcome):
+    root = model_with({".github/rulesets/main.json": None})
+    # on no server nothing protects the branch
+    assert outcome(root, "GH-04") == ("fail", NO_MAIN_JSON)
+    address = "https://github.com/owner/demo.git"
+    subprocess.run(["git", "remote", "add", "origin", address], cwd=root, check=True)
+    assert outcome(root, "GH-04") == (
+        "manual",
+        f"{NO_MAIN_JSON}; whether GitHub protects the branch: --github",
+    )
+    assert outcome(root, "GH-04", profile="strict") == ("fail", NO_MAIN_JSON)
+
+
+def test_gh_04_judges_a_file_that_exists_also_on_a_guarded_branch(
+    model_with, outcome, fake_github
+):
+    name = ".github/rulesets/main.json"
+    root = model_with({name: ('"enforcement": "active"', '"enforcement": "disabled"')})
+    github = fake_github({**GOOD_ANSWERS, "rules/branches/main": (200, GUARDED)})
+    for status, detail in (
+        outcome(root, "GH-04"),
+        outcome(root, "GH-04", github=github),
+    ):
+        assert status == "fail"
+        assert detail.startswith("main.json is not active")
+
+
 def test_flow_09_says_what_github_does_not_show(outcome, model_root, fake_github):
     assert outcome(model_root, "FLOW-09", github=fake_github(VISITOR_ANSWERS)) == (
         "pass",

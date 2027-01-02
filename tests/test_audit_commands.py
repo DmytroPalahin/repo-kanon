@@ -218,7 +218,7 @@ def test_just_recipes_reads_the_public_ones():
             '{"packageRules": [{"minimumReleaseAge": "1440 minutes"}]}',
             (
                 "fail",
-                'Renovate waits 1 of 7 days: set minimumReleaseAge: "7 days" in .renovaterc',
+                'Renovate waits 1 of 3 days: set minimumReleaseAge: "3 days" in .renovaterc',
             ),
             id="a day",
         ),
@@ -227,7 +227,7 @@ def test_just_recipes_reads_the_public_ones():
             '{"extends": ["config:recommended", ":semanticCommits"]}',
             (
                 "fail",
-                'Renovate takes a release at once: set minimumReleaseAge: "7 days" in renovate.json',
+                'Renovate takes a release at once: set minimumReleaseAge: "3 days" in renovate.json',
             ),
             id="no waiting time",
         ),
@@ -236,7 +236,7 @@ def test_just_recipes_reads_the_public_ones():
             '{"extends": ["github>acme/renovate-config"]}',
             (
                 "manual",
-                'renovate.json takes its rules from github>acme/renovate-config: read that it sets minimumReleaseAge: "7 days"',
+                'renovate.json takes its rules from github>acme/renovate-config: read that it sets minimumReleaseAge: "3 days"',
             ),
             id="a preset of another repository",
         ),
@@ -252,6 +252,15 @@ def test_sec_03_accepts_renovate_with_a_waiting_time(
     make_repo, outcome, name, text, expected
 ):
     assert outcome(make_repo({name: text}), "SEC-03") == expected
+
+
+def test_sec_03_asks_renovate_for_a_week_in_strict(make_repo, outcome):
+    root = make_repo({"renovate.json": '{"minimumReleaseAge": "3 days"}'})
+    assert outcome(root, "SEC-03") == ("pass", "Renovate waits 3 days (renovate.json)")
+    assert outcome(root, "SEC-03", profile="strict") == (
+        "fail",
+        'Renovate waits 3 of 7 days: set minimumReleaseAge: "7 days" in renovate.json',
+    )
 
 
 def test_sec_03_without_dependabot_and_renovate(make_repo, outcome):

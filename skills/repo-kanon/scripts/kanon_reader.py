@@ -1648,6 +1648,17 @@ class Repo:
         """The files whose path this pattern matches."""
         return [name for name in self.files if pattern.match(name)]
 
+    def in_use(self, pattern: re.Pattern[str]) -> list[str]:
+        """The files of this pattern that are no sample: not in a folder of tests or examples."""
+        return [
+            name
+            for name in self.matching(pattern)
+            if not any(
+                NOT_A_PACKAGE.match(folder) and not folder.startswith(".")
+                for folder in name.split("/")[:-1]
+            )
+        ]
+
     def read(self, name: str | None) -> str:
         """The text of a file, or an empty text."""
         if not name:
@@ -1971,8 +1982,8 @@ class Repo:
             "pip": "python" in self.at_root and "uv.lock" not in self.file_set,
             "npm": "node" in self.at_root,
             "pre-commit": self.precommit is not None,
-            "docker": self.matching(re.compile(docker)),
-            "docker-compose": self.matching(re.compile(compose)),
+            "docker": self.in_use(re.compile(docker)),
+            "docker-compose": self.in_use(re.compile(compose)),
         }
         return {name for name, used in uses.items() if used}
 

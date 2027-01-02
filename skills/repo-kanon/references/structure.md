@@ -48,9 +48,9 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** must · **Profile:** starter
 - **Why:** Everything pushed to a public repository is public for ever, and a large file is paid for at every clone.
-- **Check:** `gitleaks git --no-banner` reports nothing in the history, and no tracked file is over 1 MB: `git ls-files -z | xargs -0 ls -l | awk '$5 > 1048576'` prints nothing. Some files are listed, not refused, and a person looks once that they open nothing real: the certificates and `.env` files of a test suite, and a `.env` that sets no value named or written like a secret.
-- **Fix:** Revoke a secret at its service first, then remove it. Move a large binary to Git LFS or to the files of a release.
-- **Source:** [Removing sensitive data](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository), [About large files](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github); the limit of 1 MB is a choice of this project
+- **Check:** `gitleaks git --no-banner` reports nothing in the history, and no tracked file is over 10 MB, or 1 MB with the strict profile: `git ls-files -z | xargs -0 ls -l | awk '$5 > 10485760'` prints nothing. Files between the two are named, not refused. Some files are listed, not refused, and a person looks once that they open nothing real: the certificates and `.env` files of a test suite, and a `.env` that sets no value named or written like a secret.
+- **Fix:** Revoke a secret at its service first, then remove it. Move a large binary to Git LFS or to the files of a release. The hook `check-added-large-files` of the template refuses a new file over 1 MB before it is in the history for good.
+- **Source:** [Removing sensitive data](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository), [About large files](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github); GitHub warns from 50 MB and refuses a file over 100 MB; the limits of 1 and 10 MB are a choice of this project
 
 ## LAY-07 · Local configuration has a committed example
 
