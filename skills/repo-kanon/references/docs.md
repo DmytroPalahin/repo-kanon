@@ -120,7 +120,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** nice · **Profile:** core
 - **Why:** A visitor looks before they read. A picture and the badges of its state say in a second what the project is and whether it is alive; a wall of text first sends most of them away.
-- **Check:** Before the first `##` heading, `README.md` has an image with alt text (a logo, a banner, a screenshot or a recording of a terminal), and, when the repository has a CI workflow, its badge (`actions/workflows/<file>/badge.svg` of a workflow that exists).
+- **Check:** Before the first `##` heading, `README.md` has an image with alt text (a logo, a banner, a screenshot or a recording of a terminal), and, when the repository has a CI workflow, its badge (`actions/workflows/<file>/badge.svg` of a workflow that exists, the same from shields.io, or the older address with the name of the workflow).
 - **Fix:** Follow `assets/docs/README.md`: the title, the badges (CI, the latest release, the license), one sentence on what the project does, then the picture. Save images under `docs/assets/`; record a terminal session with [asciinema](https://github.com/asciinema/asciinema) or [VHS](https://github.com/charmbracelet/vhs) when the project is a command line. `references/presentation.md` shows the whole front page.
 - **Source:** a choice of this project
 

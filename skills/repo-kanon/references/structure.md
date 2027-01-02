@@ -56,7 +56,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** the project reads environment variables or private files
 - **Why:** A newcomer learns what to configure from the repository, and the real values never enter it.
-- **Check:** `.env.example` (or `conf/example/`) is tracked and names every variable the code reads; `git check-ignore .env` confirms the real file is ignored.
+- **Check:** `.env.example` (or `conf/example/`) is tracked and names every variable the code reads, without those that the system, the shell or CI sets (`PATH`, `TERM`, `NODE_ENV`, `GITHUB_SHA`); `git check-ignore .env` confirms the real file is ignored.
 - **Fix:** Write the example with invented values, ignore the real file, and add a test that compares the example with what the settings read.
 - **Source:** a choice of this project; see also [Config in the environment](https://12factor.net/config)
 

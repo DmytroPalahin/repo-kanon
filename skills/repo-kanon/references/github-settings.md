@@ -44,8 +44,8 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should (must in strict) · **Profile:** core · **Applies:** the project makes releases
 - **Why:** See FLOW-12: a moved tag makes every earlier download unverifiable.
-- **Check:** `.github/rulesets/release-tags.json` targets tags `refs/tags/v*`, is `active`, has no bypass, and has the rules `deletion`, `non_fast_forward` and `update`. Creating a tag stays allowed.
-- **Fix:** Copy `assets/github/rulesets/release-tags.json`, then `make rulesets`.
+- **Check:** GitHub refuses to move and to delete a release tag: an active ruleset for tags (`gh api repos/$REPO/rulesets`) includes the tags of the releases and has the rules `deletion` and `update`, or the latest release is immutable, which locks its tag. That is enough for the profile core. The strict profile asks for the file, and a file that exists is judged in every profile: `.github/rulesets/release-tags.json` targets tags `refs/tags/v*`, is `active`, has no bypass, and has the rules `deletion`, `non_fast_forward` and `update`. Creating a tag stays allowed.
+- **Fix:** On GitHub, Settings → Rules → Rulesets: a tag ruleset for `v*` with "Restrict updates" and "Restrict deletions". Better, and asked in strict, as a file: copy `assets/github/rulesets/release-tags.json`, then `make rulesets`.
 - **Source:** [Rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
 
 ## GH-06 · Secret scanning and push protection are on

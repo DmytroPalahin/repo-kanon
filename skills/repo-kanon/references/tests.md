@@ -48,7 +48,7 @@ Each rule gives its level (`must`, `should`, `nice`), the smallest profile that 
 
 - **Level:** should · **Profile:** core · **Applies:** the project builds a package, at the root or in a workspace
 - **Why:** The tests import the code from the folder; a file the package leaves out breaks an installed copy only.
-- **Check:** The Build job of CI builds the package, installs it alone in a fresh environment and runs its command or imports it. In `core`, `tox` counts: it builds the package and installs it before the tests, unless it is told to use the source tree.
+- **Check:** The Build job of CI builds the package, installs it alone in a fresh environment and runs its command or imports it. In `core`, `tox` counts: it builds the package and installs it before the tests, unless an environment that tests is told to use the source tree. So does a job that builds the source archive, unpacks it and installs what was in it.
 - **Fix:** Add the step to the Build job (`uvx --from dist/*.whl <command> --version`, `npm pack` then install the tarball).
 - **Source:** [src layout and flat layout](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)
 

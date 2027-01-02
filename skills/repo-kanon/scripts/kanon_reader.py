@@ -69,6 +69,22 @@ ENV_READ = re.compile(
     r"""|os\.getenv\(\s*["']([A-Z][A-Z0-9_]*)["']"""
     r"""|process\.env\.([A-Z][A-Z0-9_]*)|process\.env\[\s*["']([A-Z][A-Z0-9_]*)["']"""
 )
+# what the system, the shell, a runner of CI or a tool sets, which no .env file of a project holds
+SYSTEM_ENV = re.compile(
+    r"PATH|HOME|USER|LOGNAME|SHELL|PWD|TMPDIR|TE?MP|LANG|LANGUAGE|LC_[A-Z]+|TZ|HOSTNAME|DISPLAY"
+    r"|WAYLAND_DISPLAY|BROWSER|EDITOR|VISUAL|PAGER|LESS|MANPAGER|XDG_[A-Z_]+|SSH_(?:AUTH_SOCK|CLIENT|CONNECTION|TTY)"
+    r"|TERM|TERM_PROGRAM|COLORTERM|COLUMNS|LINES|NO_COLOR|FORCE_COLOR|CLICOLOR(?:_FORCE)?|TMUX|STY"
+    r"|COMP_(?:WORDS|CWORD|LINE|POINT)|COMSPEC|WINDIR|SYSTEMROOT|SYSTEMDRIVE|(?:LOCAL)?APPDATA|PROGRAMFILES"
+    r"|PROGRAMDATA|USERPROFILE|PATHEXT|WSL_DISTRO_NAME|WSL_INTEROP|(?:HTTPS?|ALL|NO|FTP)_PROXY"
+    r"|SSL_CERT_(?:FILE|DIR)|SSLKEYLOGFILE|(?:CURL|REQUESTS)_CA_BUNDLE|NETRC|VIRTUAL_ENV|CONDA_PREFIX"
+    r"|PYTHON[A-Z0-9]+|PYTEST_[A-Z_]+|NODE_(?:ENV|OPTIONS|PATH|V8_COVERAGE|EXTRA_CA_CERTS)|NPM_CONFIG_[A-Z_]+"
+    r"|VITEST(?:_[A-Z_]+)?|JEST_WORKER_ID|CI|CONTINUOUS_INTEGRATION|RUNNER_[A-Z]+"
+    r"|GITHUB_(?:ACTIONS?|ACTOR|(?:API|SERVER|GRAPHQL)_URL|(?:BASE|HEAD)_REF|ENV|EVENT_(?:NAME|PATH)|JOB|OUTPUT"
+    r"|PATH|REF(?:_NAME|_TYPE)?|REPOSITORY(?:_OWNER)?|RUN_(?:ID|NUMBER|ATTEMPT)|SHA|STATE|STEP_SUMMARY"
+    r"|WORKFLOW|WORKSPACE)"
+    r"|VERCEL(?:_(?:ENV|TARGET_ENV|REGION|(?:BRANCH_|PROJECT_PRODUCTION_)?URL|GIT_[A-Z_]+))?"
+    r"|NETLIFY|NEXT_(?:RUNTIME|PHASE)"
+)
 ENV_ANY = re.compile(
     r"\bos\.environ\b|\bos\.getenv\b|\bprocess\.env\b|import\.meta\.env\b"
 )
@@ -1998,18 +2014,29 @@ class Repo:
         ]
 
     @cached_property
-    def env_names(self) -> set[str]:
-        """The environment variables the code (not its tests or tools) reads."""
+    def env_read(self) -> set[str]:
+        """Every environment variable the code (not its tests or tools) reads by name."""
         found: list[tuple[str, ...]] = []
         for text in self.product_code:
             found += ENV_READ.findall(text)
         return {name for groups in found for name in groups if name}
 
     @cached_property
+    def env_names(self) -> set[str]:
+        """Those a person sets for this project: not PATH, TERM or what CI sets."""
+        return {name for name in self.env_read if not SYSTEM_ENV.fullmatch(name)}
+
+    @cached_property
     def reads_environment(self) -> bool:
-        """The code reads the environment, by name or through a mapping."""
+        """The code reads a setting from the environment, by name or through a mapping."""
+
+        def unless_of_the_system(match: re.Match[str]) -> str:
+            name = next(filter(None, match.groups()), "")
+            return "" if SYSTEM_ENV.fullmatch(name) else match[0]
+
         return any(
-            ENV_ANY.search(ENV_PASSED.sub("", text)) for text in self.product_code
+            ENV_ANY.search(ENV_READ.sub(unless_of_the_system, ENV_PASSED.sub("", text)))
+            for text in self.product_code
         )
 
     # workflows
@@ -2460,7 +2487,14 @@ class Repo:
         """The configuration of tox, when CI runs every environment of it."""
         if not any(TOX_ALL.search(line) for line, _ in self.checking):
             return ""
-        return self.read("tox.ini") or self.read("tox.toml")
+        kept = self.read("tox.ini") or self.read("tox.toml")
+        if kept:
+            return kept
+        legacy = dig(self.pyproject, "tool", "tox", "legacy_tox_ini")
+        if isinstance(legacy, str):
+            return legacy
+        tables = re.split(r"^(?=\[)", self.read("pyproject.toml"), flags=re.MULTILINE)
+        return "".join(part for part in tables if re.match(r"\[tool\.tox[].]", part))
 
     def unfold(self, text: str) -> list[tuple[str, bool]]:
         """The lines of a script and of all it calls; True when the tools come from the lock file."""

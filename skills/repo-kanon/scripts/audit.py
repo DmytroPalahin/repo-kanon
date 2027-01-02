@@ -379,6 +379,14 @@ TOX_SOURCE = re.compile(
     r"|^[ \t]*package\s*=\s*[\"']?(?:editable|skip|external)\b",
     re.IGNORECASE | re.MULTILINE,
 )
+# one environment of tox, beside the one the others start from
+TOX_ENVIRONMENT = re.compile(r"\[(?:testenv:|(?:tool\.tox\.)?env\.)")
+# a source archive that CI builds, unpacks and installs: all of it is in the archive, or it fails
+BUILDS_ARCHIVE = re.compile(r"-m build\b|\b(?:uv|hatch|poetry|flit|pdm) build\b")
+UNPACKS_ARCHIVE = re.compile(
+    r"\btar\s+-?(?=[a-z]*x)[a-z]+\s+(?:dist/|[\w.-]*\*)\S*\.tar\.gz\b"
+)
+INSTALLS = re.compile(r"\b(?:pip3? install|uv sync)\b")
 # coverage that is measured, and coverage that somebody sees
 MEASURED = re.compile(
     r"--cov\b|--coverage\b|\bcoverage (?:run|report|xml)\b|\b(?:c8|nyc)\b"
@@ -852,9 +860,19 @@ def check_lay_06(repo: Repo) -> Outcome:
 @check("LAY-07")
 def check_lay_07(repo: Repo) -> Outcome:
     names = repo.env_names
+    usual = sorted(repo.env_read - names)
     if not names and not repo.reads_environment:
-        return skipped("the code reads no environment variable")
+        return skipped(
+            f"the code reads only what the system sets: {listing(usual)}"
+            if usual
+            else "the code reads no environment variable"
+        )
     example = repo.has(".env.example", ".env.sample", ".env.template")
+    if not names and usual and not example:
+        return manual(
+            f"by name the code reads only what the system sets ({listing(usual)}): see by hand "
+            "whether what it reads through a mapping is a setting of the project"
+        )
     examples = repo.read(example) + "".join(
         repo.read(name) for name in repo.files if name.startswith("conf/example/")
     )
@@ -1302,14 +1320,26 @@ def check_qa_09(repo: Repo) -> Outcome:
     return verdict(problems, note)
 
 
+# folders of data: what is in them is read by a test, and nobody runs it
+TEST_DATA = re.compile(
+    r"(?:fixtures?|__fixtures__|test[-_]?data|snapshots?|__snapshots__)$"
+)
+
+
+def is_shell_script(repo: Repo, name: str) -> bool:
+    """A script of the shell by its ending, or by its first line when it has none."""
+    *folders, base = name.split("/")
+    if any(map(TEST_DATA.match, folders)):
+        return False
+    ending = base.lstrip(".").rpartition(".")[1]
+    return base.endswith((".sh", ".bash")) or bool(
+        not ending and re.match(r"#!.*\b(ba)?sh\b", repo.read(name)[:80])
+    )
+
+
 @check("QA-10")
 def check_qa_10(repo: Repo) -> Outcome:
-    scripts = [
-        name
-        for name in repo.text_files
-        if name.endswith((".sh", ".bash"))
-        or re.match(r"#!.*\b(ba)?sh\b", repo.read(name)[:80])
-    ]
+    scripts = [name for name in repo.text_files if is_shell_script(repo, name)]
     if not scripts:
         return skipped("no shell script")
     if not repo.runs("shellcheck"):
@@ -1428,6 +1458,10 @@ def check_qa_14(repo: Repo) -> Outcome:
         ".",
         ":!vendor",
         ":!third_party",
+        # an example in a document switches nothing off
+        ":!*.md",
+        ":!*.mdx",
+        ":!*.rst",
     )
     ignores = [
         line
@@ -1774,6 +1808,27 @@ def check_tst_04(repo: Repo) -> Outcome:
     return passed("each fix: its pull request changes a test (by hand)")
 
 
+def tests_the_archive(commands: str) -> bool:
+    """Whether CI builds a source archive, unpacks it and installs what was in it."""
+    start = 0
+    for step in (BUILDS_ARCHIVE, UNPACKS_ARCHIVE, INSTALLS):
+        match = step.search(commands, start)
+        if match is None:
+            return False
+        start = match.end()
+    return True
+
+
+def tox_installs_the_package(text: str) -> bool:
+    """Whether the environments of tox that test install the package, not the source tree."""
+    for part in re.split(r"^(?=\[)", text, flags=re.MULTILINE):
+        # an environment that checks the style installs nothing, and tests nothing
+        tests = not TOX_ENVIRONMENT.match(part) or TEST_RUNNER.search(part)
+        if tests and TOX_SOURCE.search(part):
+            return False
+    return bool(text)
+
+
 @check("TST-06")
 def check_tst_06(repo: Repo) -> Outcome:
     """CI installs the built package alone and runs it."""
@@ -1784,8 +1839,11 @@ def check_tst_06(repo: Repo) -> Outcome:
     )
     if pattern.search(repo.ci_commands):
         return passed()
-    if repo.profile != "strict" and repo.tox and not TOX_SOURCE.search(repo.tox):
-        return passed("tox builds the package and installs it before the tests")
+    if repo.profile != "strict":
+        if tests_the_archive(repo.ci_commands):
+            return passed("CI unpacks the source archive it built and installs that")
+        if tox_installs_the_package(repo.tox):
+            return passed("tox builds the package and installs it before the tests")
     return failed("CI does not install the built package alone to run it")
 
 
@@ -2324,7 +2382,17 @@ IMAGE = re.compile(
     flags=re.IGNORECASE,
 )
 BADGE_SOURCE = re.compile(r"badge|shields\.io", flags=re.IGNORECASE)
-CI_BADGE = re.compile(r"actions/workflows/(?P<file>[\w.-]+\.ya?ml)/badge\.svg")
+# the badge of a workflow by its file, the same from shields.io, and the older one by its name
+CI_BADGE = re.compile(
+    r"/actions/workflows/([\w.-]+\.ya?ml)/badge\.svg"
+    r"|/actions/workflow/status/[\w.-]+/[\w.-]+/([\w.-]+\.ya?ml)"
+)
+NAMED_BADGE = re.compile(
+    r"github\.com/[\w.-]+/[\w.-]+/workflows/(?P<name>[^/\s\"'()<>]+)/badge\.svg"
+)
+# ![alt][label], ![alt][] and ![alt]: the address is where the label is defined
+REFERENCE_IMAGE = re.compile(r"!\[([^\[\]]*)\](?:\[([^\[\]]*)\])?(?!\()")
+REFERENCE = re.compile(r"^ {0,3}\[([^\[\]]+)\]:[ \t]*<?([^\s>]+)", re.MULTILINE)
 COMMUNITY_FILES = words(
     "CONTRIBUTING.md SECURITY.md SUPPORT.md CODE_OF_CONDUCT.md GOVERNANCE.md "
     "CODEOWNERS PULL_REQUEST_TEMPLATE.md"
@@ -2344,14 +2412,38 @@ def pictures(text: str) -> list[tuple[str, str]]:
     return [(alt, source) for alt, source in found if not BADGE_SOURCE.search(source)]
 
 
+def front_of(text: str) -> str:
+    """What a README shows before its first section, with the addresses of its pictures."""
+    found = headings(text)
+    lines = text.splitlines()
+    # a title may be underlined like a section: it is the one nothing stands before
+    titled = found and not "".join(lines[: found[0][0] - 1]).strip()
+    sections = [line for line, level, _ in found[1 if titled else 0 :] if level > 1]
+    top = without_comments("\n".join(lines[: sections[0] - 1]) if sections else text)
+    addresses = {label.casefold(): url for label, url in REFERENCE.findall(text)}
+
+    def with_address(match: re.Match[str]) -> str:
+        url = addresses.get((match[2] or match[1]).casefold())
+        return f"![{match[1]}]({url})" if url else match[0]
+
+    return REFERENCE_IMAGE.sub(with_address, top)
+
+
+def shows_ci(repo: Repo, text: str) -> bool:
+    """Whether a text has the badge of a workflow of this repository."""
+    files = {name for names in CI_BADGE.findall(text) for name in names if name}
+    if any(f".github/workflows/{name}" in repo.workflow_files for name in files):
+        return True
+    names = {text_of(repo.yaml(name).get("name")) for name in repo.workflow_files}
+    shown = {urllib.parse.unquote(name) for name in NAMED_BADGE.findall(text)}
+    return bool(shown & names)
+
+
 @check("DOC-15")
 def check_doc_15(repo: Repo) -> Outcome:
-    text = repo.readme
-    if not text:
+    if not repo.readme:
         return failed("README.md is missing")
-    sections = [line for line, level, _ in headings(text) if level > 1]
-    top = "\n".join(text.splitlines()[: sections[0] - 1]) if sections else text
-    top = without_comments(top)
+    top = front_of(repo.readme)
     problems: list[str] = []
     images = pictures(top)
     if not images:
@@ -2363,10 +2455,7 @@ def check_doc_15(repo: Repo) -> Outcome:
         for alt, source in images
         if not alt.strip()
     ]
-    if repo.ci_workflow and not any(
-        f".github/workflows/{name}" in repo.workflow_files
-        for name in CI_BADGE.findall(top)
-    ):
+    if repo.ci_workflow and not shows_ci(repo, top):
         problems.append(
             "no badge of a workflow before the first ## heading "
             "(actions/workflows/<file>/badge.svg)"
@@ -2640,13 +2729,72 @@ def check_flow_08(repo: Repo) -> Outcome:
     )
 
 
+def only_on_github(repo: Repo, name: str, question: str) -> bool:
+    """Whether GitHub has to say what a ruleset kept as a file would (ADR-0008).
+
+    It ends the check for a person when GitHub was not read; a repository that is on no
+    server is guarded by nothing, and is judged without the file.
+    """
+    if repo.profile == "strict" or repo.has(name):
+        return False
+    if repo.github is None and repo.out("remote").strip():
+        raise SettledError(manual(f"no {name}; whether GitHub {question}: --github"))
+    return repo.github is not None
+
+
+def older_protection(repo: Repo) -> Data:
+    """The older kind of protection of the default branch, which GitHub shows to an admin."""
+    path = f"branches/{repo.branch}/protection"
+    status, data = repo.online.get(path)
+    if repo.visiting and status != OK:
+        raise SettledError(
+            manual(
+                f"{repo.branch} is protected; GitHub shows how only to an admin of the repository"
+            )
+        )
+    return as_dict(answered(path, status, data))
+
+
+def unchecked_branch(repo: Repo) -> list[str]:
+    """What GitHub lets into the default branch without a green check on its tip."""
+    branch = repo.branch
+    rules = dicts(repo.ask(f"rules/branches/{branch}"))
+    checks = [
+        as_dict(rule.get("parameters"))
+        for rule in rules
+        if said(rule, "type") == "required_status_checks"
+    ]
+    required = any(as_list(item.get("required_status_checks")) for item in checks)
+    # a merge queue tests the result of each merge, which is what an up-to-date branch is for
+    current = any(
+        item.get("strict_required_status_checks_policy") is True for item in checks
+    ) or any(said(rule, "type") == "merge_queue" for rule in rules)
+    if not (required and current):
+        older = as_dict(
+            dig(repo.ask(f"branches/{branch}"), "protection", "required_status_checks")
+        )
+        if as_list(older.get("contexts")) or as_list(older.get("checks")):
+            required = True
+            current = current or (
+                dig(older_protection(repo), "required_status_checks", "strict") is True
+            )
+    if not required:
+        return [f"GitHub requires no status check on {branch}"]
+    return [] if current else [f"GitHub does not require an up-to-date {branch}"]
+
+
 @check("FLOW-09")
 def check_flow_09(repo: Repo) -> Outcome:
     """The required check must pass on an up-to-date branch, and merged branches go."""
-    main = repo.read_json(".github/rulesets/main.json")
+    name = ".github/rulesets/main.json"
+    main = repo.read_json(name)
     problems: list[str] = []
     rules = rules_of(main.get("rules"))
-    if "required_status_checks" not in rules:
+    if only_on_github(repo, name, "requires the checks"):
+        problems += unchecked_branch(repo)
+    elif not main:
+        problems.append(f"no {name}")
+    elif "required_status_checks" not in rules:
         problems.append("main.json requires no status check")
     elif (
         rules["required_status_checks"].get("strict_required_status_checks_policy")
@@ -2845,8 +2993,49 @@ def tag_ruleset_problems(repo: Repo) -> list[str]:
     return problems
 
 
+def covers(ruleset: Data, tags: list[str]) -> bool:
+    """Whether a ruleset of GitHub is about one of these tags."""
+
+    def named(key: str, tag: str) -> bool:
+        patterns = texts(dig(ruleset, "conditions", "ref_name", key))
+        return any(
+            pattern == "~ALL" or fnmatch.fnmatchcase(f"refs/tags/{tag}", pattern)
+            for pattern in patterns
+        )
+
+    return any(named("include", tag) and not named("exclude", tag) for tag in tags)
+
+
+def tag_guard_outcome(repo: Repo, missing: str) -> Outcome:
+    """GH-05 and FLOW-12 without their file: whether GitHub itself guards the release tags."""
+    status, data = repo.online.get("releases/latest")
+    latest = as_dict(data) if status == OK else {}
+    if latest.get("immutable") is True:
+        return passed(f"releases are immutable, so GitHub locks their tags; {missing}")
+    # the form of a tag of this project decides which ruleset is about it
+    newest = ("tag", "--sort=-v:refname", "--list", "v[0-9]*", "[0-9]*")
+    tags = [said(latest, "tag_name") or next(iter(repo.out(*newest).split()), "")]
+    held: set[str] = set()
+    for item in dicts(repo.ask("rulesets?per_page=100")):
+        if item.get("target") == "tag" and item.get("enforcement") == "active":
+            ruleset = as_dict(repo.ask(f"rulesets/{item.get('id')}"))
+            if covers(ruleset, tags if tags[0] else ["v1.0.0", "1.0.0"]):
+                held |= rules_of(ruleset.get("rules")).keys()
+    guards = {"deletion": "a deletion", "update": "a move"}
+    problems = naming(
+        "GitHub does not stop on a release tag:",
+        [what for kind, what in guards.items() if kind not in held],
+    )
+    return verdict(problems, f"GitHub protects the release tags; {missing}")
+
+
+TAGS_FILE = ".github/rulesets/release-tags.json"
+
+
 @check("FLOW-12", "makes_releases")
 def check_flow_12(repo: Repo) -> Outcome:
+    if only_on_github(repo, TAGS_FILE, "protects the release tags"):
+        return tag_guard_outcome(repo, f"no {TAGS_FILE}")
     return verdict(tag_ruleset_problems(repo))
 
 
@@ -3016,23 +3205,43 @@ def check_ci_04(repo: Repo) -> Outcome:
     return verdict(problems, about="checkout keeps the token: ")
 
 
+# a job that reads how the jobs before it ended, and a command that can end red
+READS_RESULTS = re.compile(r"needs\.[\w*-]+\.result|tojson\(\s*needs\s*\)")
+ENDS_RED = re.compile(
+    r"alls-green|\bexit [1-9$]|\bsetFailed\b|\bjq (?:-\w+ )*-e|^[ \t]*(?:false|test)\b|\[\[? ",
+    re.MULTILINE,
+)
+
+
+def gathers(job: Data) -> bool:
+    """Whether a job is there to fail when one before it did, whatever its name."""
+    steps = dicts(job.get("steps"))
+    does = "\n".join(said(step, key) for step in steps for key in ("uses", "run"))
+    return bool(READS_RESULTS.search(searchable(job).lower()) and ENDS_RED.search(does))
+
+
 def gate_problems(repo: Repo) -> list[str]:
     """What the last job of CI lacks to gather the others."""
     jobs = jobs_of(repo.yaml(repo.ci_workflow))
-    gate = next(
-        (job_id for job_id, job in jobs.items() if job_name(job_id, job) == "CI"), None
-    )
-    if gate is None:
-        return ["no job named CI gathers the others"]
+    gates = [job_id for job_id, job in jobs.items() if job_name(job_id, job) == "CI"]
+    if not gates and repo.profile != "strict":
+        gates = [job_id for job_id, job in jobs.items() if gathers(job)]
+    if not gates:
+        named = " named CI" if repo.profile == "strict" else ""
+        return [f"no job{named} gathers the others"]
+    gate = max(gates, key=lambda job_id: len(texts(jobs[job_id].get("needs"))))
     job: Data = jobs[gate]
+    name = plain(job_name(gate, job), LONGEST_VERSION)
     problems: list[str] = []
     missing = sorted(set(jobs) - {gate} - set(texts(job.get("needs"))))
     if missing:
-        problems.append(f"the job CI does not need {', '.join(missing)}")
+        problems.append(f"the job {name} does not need {', '.join(missing)}")
     if "always()" not in said(job, "if"):
-        problems.append("the job CI does not run with if: always()")
-    if "result" not in json.dumps(job):
-        problems.append("the job CI does not read needs.*.result")
+        problems.append(f"the job {name} does not run with if: always()")
+    if "result" not in json.dumps(job) and not READS_RESULTS.search(
+        searchable(job).lower()
+    ):
+        problems.append(f"the job {name} does not read needs.*.result")
     return problems
 
 
@@ -3040,6 +3249,11 @@ def gate_problems(repo: Repo) -> list[str]:
 def check_ci_05(repo: Repo) -> Outcome:
     if repo.ci_workflow is None:
         return failed("no CI workflow")
+    jobs = list(jobs_of(repo.yaml(repo.ci_workflow)).values())
+    # a matrix and a called workflow are several checks
+    alone = len(jobs) == 1 and not {"strategy", "uses"} & jobs[0].keys()
+    if alone and repo.profile != "strict":
+        return skipped("CI has one job: there is nothing to gather")
     return verdict(gate_problems(repo))
 
 
@@ -3051,18 +3265,51 @@ def concurrency_of(workflow: Data) -> tuple[str, object]:
     return said(value, "group"), as_dict(value).get("cancel-in-progress")
 
 
+# what is the same for two pushes to a pull request, and what no two runs share
+OF_A_PULL_REQUEST = re.compile(
+    r"github\.(?:ref\b|ref_name\b|head_ref\b|event\.number\b|event\.pull_request\.(?:number|head\.ref)\b)"
+)
+OF_ONE_RUN = re.compile(r"\|\|\s*github\.(?:sha|run_id|run_number)\b")
+EXPRESSION = re.compile(r"\$\{\{[^{}]*\}\}")
+# a condition that keeps the runs of the default branch: github.ref != 'refs/heads/main'
+SPARES_THE_BRANCH = re.compile(
+    r"github\.ref(?:_name)?\s*!=|github\.event_name\s*!=\s*'push'|github\.head_ref"
+)
+
+
+def cancel_problems(repo: Repo) -> list[str]:
+    """How the concurrency of CI fails to cancel the outdated run of a pull request, and only that."""
+    group, cancel = concurrency_of(repo.yaml(repo.ci_workflow))
+    grouped = "github.workflow" in group and "github.ref" in group
+    limited = "pull_request" in text_of(cancel)
+    if repo.profile != "strict":
+        # two workflows in one group cancel each other: the group names its own in some way
+        own = "github.workflow" in group or re.search(
+            r"[a-z]", EXPRESSION.sub("", group), re.IGNORECASE
+        )
+        grouped = bool(own and OF_A_PULL_REQUEST.search(group))
+        limited = (
+            limited
+            or bool(SPARES_THE_BRANCH.search(text_of(cancel)))
+            or (cancel is True and bool(OF_ONE_RUN.search(group)))
+        )
+    problems: list[str] = []
+    if not grouped:
+        problems.append("CI has no concurrency group of github.workflow and github.ref")
+    if not limited:
+        problems.append("cancel-in-progress is not limited to pull requests")
+    return problems
+
+
 @check("CI-06")
 def check_ci_06(repo: Repo) -> Outcome:
     """CI cancels an outdated run of a pull request; the release has its own group and never cancels."""
     if repo.ci_workflow is None:
         return failed("no CI workflow")
-    group, cancel = concurrency_of(repo.yaml(repo.ci_workflow))
-    problems: list[str] = []
-    if "github.workflow" not in group or "github.ref" not in group:
-        problems.append("CI has no concurrency group of github.workflow and github.ref")
-    if "pull_request" not in text_of(cancel):
-        problems.append("cancel-in-progress is not limited to pull requests")
-    if repo.release_workflow:
+    group, _ = concurrency_of(repo.yaml(repo.ci_workflow))
+    problems = cancel_problems(repo)
+    # a workflow that tests and releases has one group, and a tag is no pull request
+    if repo.release_workflow and repo.release_workflow != repo.ci_workflow:
         release_group, release_cancel = concurrency_of(repo.yaml(repo.release_workflow))
         if release_group and release_group == group:
             problems.append("the release shares the concurrency group of CI")
@@ -4242,13 +4489,7 @@ def guard_outcome(repo: Repo, missing: str) -> Outcome:
     lacking = [kind for kind in GUARDS if kind not in rules]
     # a branch may have the older kind of protection, which has its own address
     if lacking and dig(repo.ask(f"branches/{branch}"), "protection", "enabled") is True:
-        path = f"branches/{branch}/protection"
-        status, data = repo.online.get(path)
-        if repo.visiting and status != OK:
-            return manual(
-                f"{branch} is protected; GitHub shows how only to an admin of the repository"
-            )
-        held = as_dict(answered(path, status, data))
+        held = older_protection(repo)
         forbidden = {
             "deletion": dig(held, "allow_deletions", "enabled") is False,
             "non_fast_forward": dig(held, "allow_force_pushes", "enabled") is False,
@@ -4265,12 +4506,8 @@ def guard_outcome(repo: Repo, missing: str) -> Outcome:
 def check_gh_04(repo: Repo) -> Outcome:
     """GitHub guards the default branch; in strict, and where the file exists, as main.json says."""
     name = ".github/rulesets/main.json"
-    if repo.profile != "strict" and not repo.has(name):
-        missing = f"no {name}"
-        if repo.github is not None:
-            return guard_outcome(repo, missing)
-        if repo.out("remote").strip():
-            return manual(f"{missing}; whether GitHub protects the branch: --github")
+    if only_on_github(repo, name, "protects the branch"):
+        return guard_outcome(repo, f"no {name}")
     return ruleset_outcome(
         repo, name, main_ruleset_problems(repo, repo.read_json(name))
     )
@@ -4278,11 +4515,9 @@ def check_gh_04(repo: Repo) -> Outcome:
 
 @check("GH-05", "makes_releases")
 def check_gh_05(repo: Repo) -> Outcome:
-    return ruleset_outcome(
-        repo,
-        name=".github/rulesets/release-tags.json",
-        problems=tag_ruleset_problems(repo),
-    )
+    if only_on_github(repo, TAGS_FILE, "protects the release tags"):
+        return tag_guard_outcome(repo, f"no {TAGS_FILE}")
+    return ruleset_outcome(repo, TAGS_FILE, tag_ruleset_problems(repo))
 
 
 @check("GH-06")
