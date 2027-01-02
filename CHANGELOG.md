@@ -35,6 +35,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   project has `master`.
 - LAY-06 (a must) reads a tracked `.env`: one that sets no value named or written like a secret is listed for a person
   to look at, and does not fail.
+- With Python 3.9 and 3.10 a text of several lines in a TOML file is read as one value. What looked like a table inside
+  it, such as the `[testenv]` of a `legacy_tox_ini`, was taken for a table of `pyproject.toml`.
 
 ## [0.6.0] - 2027-01-02
 
