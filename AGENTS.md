@@ -15,7 +15,7 @@ request.
 | `make check` | what CI runs: the hooks on every file, the commit messages, the tests |
 | `make test` | the tests only |
 | `make audit` | the skill's own audit of this repository, in the strict profile |
-| `make package` | the skill packed as a release ships it, in `dist/repo-kanon.zip` |
+| `make package` | what a release ships, in `dist/`: the skill (`repo-kanon.zip`) and the audit in one file (`repo-kanon.pyz`) |
 | `make site` | the site of the rules, a page for each, in `dist/site/` |
 | `make field` | the audit against the one of the last release, on 16 real repositories |
 | `make validate` | the manifests of the plugin and of the marketplace, checked by Claude Code |

@@ -119,8 +119,10 @@ of development, not something that is published.
 | minor | a new rule, template, stack or mode of the skill |
 | patch | a fix, a clearer text, or an improvement of what is there: a check, the report, a template |
 
-A release is `repo-kanon.zip`, the skill folder packed from the tagged commit, with a provenance
-attestation. Claude Code and `npx skills` install from the repository itself.
+A release is two files made from the tagged commit, each with a provenance attestation: `repo-kanon.zip`, the
+skill folder, and `repo-kanon.pyz`, the audit alone, which Python runs as it is
+([ADR-0009](adr/0009-the-audit-also-ships-as-one-file.md)). Claude Code and `npx skills` install from the
+repository itself.
 
 ## 🧭 Design decisions
 

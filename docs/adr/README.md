@@ -13,6 +13,7 @@ status and a date, then three parts: **Context**, **Decision** and **Consequence
 | [ADR-0006: What the audit takes for a package of a monorepo](0006-what-the-audit-takes-for-a-package.md) | Accepted |
 | [ADR-0007: Where the audit finds the code of a repository](0007-where-the-code-of-a-repository-is.md) | Accepted |
 | [ADR-0008: What a must rule of the core profile asks for](0008-what-a-must-rule-of-core-asks-for.md) | Accepted |
+| [ADR-0009: The audit also ships as one file that Python runs](0009-the-audit-also-ships-as-one-file.md) | Accepted |
 
 ## 📝 Add a record
 
