@@ -89,20 +89,21 @@ def test_each_item_has_what_was_found_why_and_the_fix(report):
     assert "x" * 400 in "\n".join(lines)
 
 
-def test_the_sample_of_the_readme_is_a_real_run(tmp_path, git, repo_of):
+def test_the_sample_of_the_readme_is_a_real_run(tmp_path, git, repo_of, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "100")
     root = tmp_path / "webhooks"
     shutil.copytree(ROOT / "evals" / "harden-ci-keep-tools" / "files", root)
     git(root, "init", "-q", "-b", "main")
     git(root, "add", "-A")
     repo = repo_of(root, profile="starter")
     rules = [rule for rule in audit.RULES if rule.profile == "starter"]
-    text = audit.markdown_report(repo, audit.run_checks(repo, rules))
+    rows = audit.terminal_report(repo, audit.run_checks(repo, rules)).splitlines()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    sample = re.search(r"```text\n(\*\*.+?)```", readme, re.DOTALL)
+    sample = re.search(r"```text\n(repo-kanon on .+?)```", readme, re.DOTALL)
     assert sample
-    lines = [line.rstrip(" …") for line in sample[1].splitlines() if line]
+    lines = [line for line in sample[1].splitlines() if line.strip(" …")]
     assert len(lines) > 8
-    assert [line for line in lines if line not in text] == []
+    assert [line for line in lines if line not in rows] == []
 
 
 @pytest.mark.parametrize("rule", audit.RULES, ids=lambda rule: rule.rule_id)
