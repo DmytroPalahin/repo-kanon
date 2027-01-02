@@ -302,6 +302,7 @@ MARKS: dict[str, str] = {
 }
 SMALL_HISTORY = 3
 SMALL_PROJECT = 20
+LARGE_FILE = 10 * MAX_FILE
 COOLDOWN_DAYS = 7
 MIN_TOPICS, MAX_TOPICS = 3, 20
 MAX_DESCRIPTION = 350
@@ -780,17 +781,20 @@ def holds_no_secret(repo: Repo, name: str) -> bool:
     )
 
 
+def sized(repo: Repo, names: list[str]) -> str:
+    """The names of some files, each with its size."""
+    return listing([f"{name} ({repo.size(name) // 1024} KB)" for name in names])
+
+
 @check("LAY-06")
 def check_lay_06(repo: Repo) -> Outcome:
     """No large file, no file named like a secret, no private key; gitleaks when installed."""
     problems: list[str] = []
-    large = [
-        f"{name} ({repo.size(name) // 1024} KB)"
-        for name in repo.files
-        if repo.size(name) > MAX_FILE
-    ]
+    limit = MAX_FILE if repo.profile == "strict" else LARGE_FILE
+    over = [name for name in repo.files if repo.size(name) > MAX_FILE]
+    large = [name for name in over if repo.size(name) > limit]
     if large:
-        problems.append(f"over 1 MB: {listing(large)}")
+        problems.append(f"over {limit // MAX_FILE} MB: {sized(repo, large)}")
     named = [name for name in repo.files if SECRET_NAME.search(name)]
     keys = [name for name in repo.text_files if PRIVATE_KEY.search(repo.read(name))]
     # a test suite holds certificates and .env files of its own: a person looks once
@@ -838,6 +842,9 @@ def check_lay_06(repo: Repo) -> Outcome:
                 note = "gitleaks could not run: gitleaks git --no-banner"
     if samples:
         note = f"look once that these open nothing real: {listing(samples)}; {note}"
+    if len(over) > len(large):
+        heavy = [name for name in over if repo.size(name) <= limit]
+        note = f"every clone pays for the files over 1 MB: {sized(repo, heavy)}; {note}"
     return verdict(problems, note)
 
 

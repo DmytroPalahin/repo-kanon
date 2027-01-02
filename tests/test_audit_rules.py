@@ -1228,6 +1228,30 @@ def test_lay_06_leaves_the_secrets_of_the_tests_to_a_person(make_repo, outcome):
     assert detail == "named like a secret: .env"
 
 
+MB = kanon_reader.MAX_FILE
+
+
+@pytest.mark.parametrize(
+    ("profile", "sizes", "status", "detail"),
+    [
+        ("core", {"a.bin": MB}, "pass", ""),
+        ("core", {"a.bin": MB + 1}, "pass", "files over 1 MB: a.bin (1024 KB); "),
+        ("core", {"a.bin": 10 * MB}, "pass", "files over 1 MB: a.bin (10240 KB); "),
+        ("core", {"a.bin": 10 * MB + 1}, "fail", "over 10 MB: a.bin (10240 KB)"),
+        ("starter", {"a.bin": 2 * MB, "b.bin": 11 * MB}, "fail", "over 10 MB: b.bin"),
+        ("strict", {"a.bin": MB + 1}, "fail", "over 1 MB: a.bin (1024 KB)"),
+    ],
+)
+def test_lay_06_names_a_file_over_1_mb_and_refuses_one_over_10(
+    make_repo, outcome, profile, sizes, status, detail
+):
+    root = make_repo({name: b"\0" * size for name, size in sizes.items()})
+    found, said = outcome(root, "LAY-06", profile=profile)
+    assert found == status
+    assert detail in said
+    assert ("over" in said) == bool(detail)
+
+
 @pytest.mark.parametrize(
     ("text", "status"),
     [
