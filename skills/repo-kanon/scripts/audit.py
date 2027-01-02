@@ -2324,7 +2324,17 @@ IMAGE = re.compile(
     flags=re.IGNORECASE,
 )
 BADGE_SOURCE = re.compile(r"badge|shields\.io", flags=re.IGNORECASE)
-CI_BADGE = re.compile(r"actions/workflows/(?P<file>[\w.-]+\.ya?ml)/badge\.svg")
+# the badge of a workflow by its file, the same from shields.io, and the older one by its name
+CI_BADGE = re.compile(
+    r"/actions/workflows/([\w.-]+\.ya?ml)/badge\.svg"
+    r"|/actions/workflow/status/[\w.-]+/[\w.-]+/([\w.-]+\.ya?ml)"
+)
+NAMED_BADGE = re.compile(
+    r"github\.com/[\w.-]+/[\w.-]+/workflows/(?P<name>[^/\s\"'()<>]+)/badge\.svg"
+)
+# ![alt][label], ![alt][] and ![alt]: the address is where the label is defined
+REFERENCE_IMAGE = re.compile(r"!\[([^\[\]]*)\](?:\[([^\[\]]*)\])?(?!\()")
+REFERENCE = re.compile(r"^ {0,3}\[([^\[\]]+)\]:[ \t]*<?([^\s>]+)", re.MULTILINE)
 COMMUNITY_FILES = words(
     "CONTRIBUTING.md SECURITY.md SUPPORT.md CODE_OF_CONDUCT.md GOVERNANCE.md "
     "CODEOWNERS PULL_REQUEST_TEMPLATE.md"
@@ -2344,14 +2354,38 @@ def pictures(text: str) -> list[tuple[str, str]]:
     return [(alt, source) for alt, source in found if not BADGE_SOURCE.search(source)]
 
 
+def front_of(text: str) -> str:
+    """What a README shows before its first section, with the addresses of its pictures."""
+    found = headings(text)
+    lines = text.splitlines()
+    # a title may be underlined like a section: it is the one nothing stands before
+    titled = found and not "".join(lines[: found[0][0] - 1]).strip()
+    sections = [line for line, level, _ in found[1 if titled else 0 :] if level > 1]
+    top = without_comments("\n".join(lines[: sections[0] - 1]) if sections else text)
+    addresses = {label.casefold(): url for label, url in REFERENCE.findall(text)}
+
+    def with_address(match: re.Match[str]) -> str:
+        url = addresses.get((match[2] or match[1]).casefold())
+        return f"![{match[1]}]({url})" if url else match[0]
+
+    return REFERENCE_IMAGE.sub(with_address, top)
+
+
+def shows_ci(repo: Repo, text: str) -> bool:
+    """Whether a text has the badge of a workflow of this repository."""
+    files = {name for names in CI_BADGE.findall(text) for name in names if name}
+    if any(f".github/workflows/{name}" in repo.workflow_files for name in files):
+        return True
+    names = {text_of(repo.yaml(name).get("name")) for name in repo.workflow_files}
+    shown = {urllib.parse.unquote(name) for name in NAMED_BADGE.findall(text)}
+    return bool(shown & names)
+
+
 @check("DOC-15")
 def check_doc_15(repo: Repo) -> Outcome:
-    text = repo.readme
-    if not text:
+    if not repo.readme:
         return failed("README.md is missing")
-    sections = [line for line, level, _ in headings(text) if level > 1]
-    top = "\n".join(text.splitlines()[: sections[0] - 1]) if sections else text
-    top = without_comments(top)
+    top = front_of(repo.readme)
     problems: list[str] = []
     images = pictures(top)
     if not images:
@@ -2363,10 +2397,7 @@ def check_doc_15(repo: Repo) -> Outcome:
         for alt, source in images
         if not alt.strip()
     ]
-    if repo.ci_workflow and not any(
-        f".github/workflows/{name}" in repo.workflow_files
-        for name in CI_BADGE.findall(top)
-    ):
+    if repo.ci_workflow and not shows_ci(repo, top):
         problems.append(
             "no badge of a workflow before the first ## heading "
             "(actions/workflows/<file>/badge.svg)"
