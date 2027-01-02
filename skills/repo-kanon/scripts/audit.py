@@ -3137,7 +3137,7 @@ def fork_checkouts(workflow: Data) -> list[str]:
         )
         if (
             is_checkout
-            and PR_HEAD.search(f"{fetched} {json.dumps(step.get('env'))}")
+            and PR_HEAD.search(f"{fetched} {searchable(step.get('env'))}")
             and not OWN_CODE_ONLY.search(conditions)
         ):
             found.append(step_label(job, step))

@@ -661,7 +661,8 @@ def toml_fallback(text: str) -> Data:
     """The tables and simple keys of a TOML file, for Python 3.9 and 3.10, which lack tomllib."""
     root: Data = {}
     table: Data = root
-    lines = [toml_uncomment(line).strip() for line in text.splitlines()]
+    raw = text.splitlines()
+    lines = [toml_uncomment(line).strip() for line in raw]
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -673,14 +674,21 @@ def toml_fallback(text: str) -> Data:
             table = toml_path(root, header[1])
         elif match := TOML_KEY.match(line):
             value = match[2]
+            keys = [key.strip().strip("\"'") for key in match[1].split(".")]
+            target = toml_path(table, ".".join(keys[:-1]))
+            if value[:3] in {'"""', "'''"}:
+                # a text of several lines: what looks like a table in it is none
+                rest = "\n".join([raw[index - 1].split(value[:3], 1)[1], *raw[index:]])
+                held = rest.partition(value[:3])[0]
+                index += held.count("\n")
+                target[keys[-1]] = held.removeprefix("\n")
+                continue
             rows = [value]
             depth = value.count("[") - value.count("]")
             while value[:1] in {"[", "{"} and depth > 0 and index < len(lines):
                 rows.append(lines[index])
                 depth += rows[-1].count("[") - rows[-1].count("]")
                 index += 1
-            keys = [key.strip().strip("\"'") for key in match[1].split(".")]
-            target = toml_path(table, ".".join(keys[:-1]))
             target[keys[-1]] = toml_value(" ".join(rows))
     return root
 
