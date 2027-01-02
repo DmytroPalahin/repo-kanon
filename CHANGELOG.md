@@ -15,6 +15,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the report is the same as before. An agent whose shell is a terminal needs `--full`: `SKILL.md` asks for it.
 - The README says how to run the audit without installing anything, with git and Python.
 
+### Changed
+
+- Three must rules ask for the guard and not for the form this project gives it, in `starter` and `core`. `strict`, the
+  templates and the setup stay as they are, and nothing that passed fails now. On 16 well-known repositories that alone
+  takes the must rules that fail from 4.6 to 3.3 on average:
+  - GH-04 accepts a default branch that GitHub protects, by a ruleset or by the older branch protection, where
+    `.github/rulesets/main.json` is missing. It fails when the branch can be deleted, force-pushed to or changed without
+    a pull request. Without `--github` it is for a person to look at. Its title is "The default branch is protected".
+  - SEC-03 accepts the 3 days Dependabot waits by itself, as long as the entry does not shorten them, and an entry
+    without a group. Renovate has to wait 3 days too. Before, it was 7 days and a group.
+  - LAY-06 refuses a tracked file from 10 MB instead of 1 MB, and names those between the two.
+
 ### Fixed
 
 - The audit no longer takes what GitHub hides for what is off. GitHub shows most settings to an admin of the
@@ -35,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   project has `master`.
 - LAY-06 (a must) reads a tracked `.env`: one that sets no value named or written like a secret is listed for a person
   to look at, and does not fail.
+- SEC-03 (a must) no longer asks to update a `Dockerfile` or a compose file in a folder of tests, fixtures or examples.
 - With Python 3.9 and 3.10 a text of several lines in a TOML file is read as one value. What looked like a table inside
   it, such as the `[testenv]` of a `legacy_tox_ini`, was taken for a table of `pyproject.toml`.
 
