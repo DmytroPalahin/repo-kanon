@@ -987,6 +987,11 @@ def uploads(text: str) -> bool:
         at = match.end() + len(after)
 
 
+def searchable(value: object) -> str:
+    """A piece of YAML or TOML as JSON with its line breaks: a pattern finds the start of a line."""
+    return json.dumps(value).replace("\\n", "\n")
+
+
 def texts_in(value: object) -> list[str]:
     """Every text that a piece of YAML holds, at any depth: the names and the commands of a job."""
     found: list[str] = []
@@ -2215,7 +2220,7 @@ class Repo:
         def add(runner: str, call: str, tool: str, bodies: Data) -> None:
             for name, body in bodies.items():
                 words = rf"\b(?:{tool})\b[^\n;|&]*?\s{re.escape(name)}(?![\w:-])"
-                text = body if isinstance(body, str) else json.dumps(body)
+                text = body if isinstance(body, str) else searchable(body)
                 found.append(Command(runner, name, f"{call} {name}", words, text))
 
         targets: dict[str, MakeTarget] = self.makefile.targets
@@ -2249,7 +2254,7 @@ class Repo:
         tasks = self.has("Taskfile.yml", "Taskfile.yaml")
         add("Taskfile", "task", "task", as_dict(self.yaml(tasks).get("tasks")))
         tox = self.read(self.has("tox.ini", "tox.toml")) + (
-            json.dumps(dig(self.pyproject, "tool", "tox") or "").strip('"')
+            searchable(dig(self.pyproject, "tool", "tox") or "").strip('"')
         )
         if tox:
             found.append(Command("tox", "test", "tox", r"\btox\b", tox))

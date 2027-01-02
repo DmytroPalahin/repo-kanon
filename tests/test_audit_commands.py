@@ -67,6 +67,17 @@ RUNNERS = [
     ),
     pytest.param(
         {
+            "pyproject.toml": PYPROJECT,
+            "Taskfile.yml": "version: '3'\ntasks:\n  style:\n    cmd: |\n      set -e\n      ruff check\n"
+            "  suite:\n    cmds:\n      - |\n        set -e\n        pytest\n",
+            **TESTS,
+        },
+        ("task style", "task suite"),
+        "task suite",
+        id="Task, several lines",
+    ),
+    pytest.param(
+        {
             "pyproject.toml": PYPROJECT
             + "[tool.tox.env_run_base]\ncommands = [['pytest']]\n[tool.tox.env.style]\ncommands = [['pre-commit', 'run']]\n",
             **TESTS,
@@ -352,3 +363,12 @@ def test_doc_06_waits_for_the_first_release(make_repo, outcome, git):
     assert outcome(root, "DOC-06", profile="strict")[0] == "fail"
     git(root, "tag", "v1.0.0")
     assert outcome(root, "DOC-06")[0] == "manual"
+
+
+def test_the_environments_of_a_tox_ini_inside_pyproject_are_commands(
+    make_repo, repo_of
+):
+    ini = "[testenv]\ncommands = pytest\n[testenv:style]\ncommands = ruff check\n"
+    text = f'{PYPROJECT}[tool.tox]\nlegacy_tox_ini = """\n{ini}"""\n'
+    commands = repo_of(make_repo({"pyproject.toml": text})).commands
+    assert [item.how for item in commands] == ["tox", "tox run -e style"]

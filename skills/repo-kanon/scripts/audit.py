@@ -110,6 +110,7 @@ try:
         released_versions,
         rules_of,
         said,
+        searchable,
         skipped,
         slugify,
         step_label,
@@ -3108,7 +3109,7 @@ def fork_checkouts(workflow: Data) -> list[str]:
         conditions = " ".join(
             said(holder, "if") for holder in (jobs_of(workflow)[job], step)
         )
-        fetched = json.dumps([step.get("run"), step.get("with")])
+        fetched = searchable([step.get("run"), step.get("with")])
         is_checkout = "checkout" in said(step, "uses") or bool(
             re.search(
                 r"\bgh pr checkout\b|\bgit (?:fetch|pull|checkout|clone)\b", fetched
@@ -3179,7 +3180,7 @@ def release_problems(repo: Repo) -> list[str]:
     if not callers:
         problems.append(f"{name} does not run the jobs of CI first")
     publishers = [
-        job_id for job_id, job in jobs.items() if RELEASE_STEP.search(json.dumps(job))
+        job_id for job_id, job in jobs.items() if RELEASE_STEP.search(searchable(job))
     ]
     problems.extend(
         f"{name}: {job_id} does not wait for the jobs of CI"
@@ -3361,7 +3362,7 @@ def is_open(workflow: Data, job: Data, step: Data) -> bool:
     asked += [jobs_of(workflow).get(name) for name in texts(job.get("needs"))]
     for item in as_list(job.get("steps")):
         asked += [said(item, "run"), said(item, "with", "script")]
-    found = json.dumps(asked)
+    found = searchable(asked)
     return not (GUARD.search(found) or OWN_CODE_ONLY.search(found))
 
 
