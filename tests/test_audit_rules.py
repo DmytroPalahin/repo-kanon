@@ -2126,6 +2126,25 @@ def test_sec_03_ecosystems_of_docker_and_npm(make_repo, repo_of):
     assert repo.ecosystems == {"npm", "pip", "docker", "docker-compose"}
 
 
+@pytest.mark.parametrize(
+    ("name", "ecosystems"),
+    [
+        ("Dockerfile", {"docker"}),
+        ("docker/api.Dockerfile", {"docker"}),
+        (".devcontainer/Dockerfile", {"docker"}),
+        ("deploy/docker-compose.prod.yml", {"docker-compose"}),
+        ("latest/Dockerfile", {"docker"}),
+        ("tests/syntax/source/Dockerfile", set()),
+        ("examples/shop/Dockerfile", set()),
+        ("pkg/fixtures/compose.yaml", set()),
+    ],
+)
+def test_sec_03_asks_no_update_of_a_sample_of_docker(
+    make_repo, repo_of, name, ecosystems
+):
+    assert repo_of(make_repo({name: "x\n"})).ecosystems == ecosystems
+
+
 def test_rules_that_need_github_are_manual_without_it(outcome, model_root):
     for rule in (
         "GH-01",
