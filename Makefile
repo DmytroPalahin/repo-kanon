@@ -68,10 +68,11 @@ changelog: ## Check the format of CHANGELOG.md
 
 check: lint commits test ## The Lint and Test jobs of CI: the hooks on every file, the commit messages, the tests
 
-package: ## Pack the skill as a release ships it, into dist/repo-kanon.zip: the committed files of HEAD
+package: ## Pack what a release ships, from the committed files of HEAD: the skill (dist/repo-kanon.zip) and the audit in one file (dist/repo-kanon.pyz)
 	@mkdir -p dist
 	git archive --format=zip --prefix=repo-kanon/ --output=dist/repo-kanon.zip HEAD:$(SKILL)
 	@echo "dist/repo-kanon.zip: $$(unzip -Z1 dist/repo-kanon.zip | grep -vc '/$$') files"
+	python3 tools/one_file.py
 
 validate: ## Check the manifests of the plugin and of the marketplace, as Claude Code reads them (needs jq)
 	$(CLAUDE) plugin validate --strict .claude-plugin/marketplace.json
