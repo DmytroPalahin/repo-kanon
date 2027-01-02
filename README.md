@@ -412,7 +412,7 @@ jobs:
           fetch-depth: 0 # the audit reads the commits after origin/main
           persist-credentials: false
       - name: Audit the repository
-        uses: DmytroPalahin/repo-kanon@v0.6.1
+        uses: DmytroPalahin/repo-kanon@v0.6.2
         with:
           commits-since: origin/main
 ```

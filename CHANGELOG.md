@@ -7,12 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.2] - 2027-01-02
+
 ### Added
 
 - A release also ships `repo-kanon.pyz`, the audit in one file: `python3 repo-kanon.pyz path/to/your/repository` gives
   the report of the script, with the reason and the fix of each rule, and nothing has to be installed or cloned. It
   needs Python 3.9 and git. It is attested like `repo-kanon.zip`, and the same commit gives the same bytes on every
-  machine, so you can build it yourself and compare.
+  machine, so you can build it yourself and compare. The README shows the two lines to get and run it.
 
 ### Changed
 
@@ -30,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     job. CI-06 reads what the concurrency group does: a group by the number of the pull request, a condition on the
     branch, one workflow that tests and releases. `strict` keeps the form of the templates.
   - LAY-07 no longer asks for an example of variables that the system, the shell or CI sets, such as `PATH`, `TERM`,
-    `NODE_ENV` or `GITHUB_SHA`.
+    `NODE_ENV` or `GITHUB_SHA`. In `strict`, DOC-01 asks for no section on the configuration for them.
   - TST-06 reads tox in `pyproject.toml`, and a `skip_install` in an environment that tests nothing no longer hides the
     others. A source archive that CI builds, unpacks and installs counts as well.
   - QA-10 leaves out samples in folders of test data, and QA-14 examples in documents.
@@ -391,7 +393,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   request, no open security alert; and the guide `references/presentation.md`, with a template
   of `SUPPORT.md`.
 
-[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/DmytroPalahin/repo-kanon/compare/v0.4.0...v0.5.0
