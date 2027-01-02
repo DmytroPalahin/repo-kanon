@@ -2487,7 +2487,14 @@ class Repo:
         """The configuration of tox, when CI runs every environment of it."""
         if not any(TOX_ALL.search(line) for line, _ in self.checking):
             return ""
-        return self.read("tox.ini") or self.read("tox.toml")
+        kept = self.read("tox.ini") or self.read("tox.toml")
+        if kept:
+            return kept
+        legacy = dig(self.pyproject, "tool", "tox", "legacy_tox_ini")
+        if isinstance(legacy, str):
+            return legacy
+        tables = re.split(r"^(?=\[)", self.read("pyproject.toml"), flags=re.MULTILINE)
+        return "".join(part for part in tables if re.match(r"\[tool\.tox[].]", part))
 
     def unfold(self, text: str) -> list[tuple[str, bool]]:
         """The lines of a script and of all it calls; True when the tools come from the lock file."""

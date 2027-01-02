@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 WORKFLOW = ".github/workflows/tests.yml"
@@ -325,3 +327,103 @@ def test_lay_07_the_example_need_not_name_what_the_system_sets(make_repo, outcom
         }
     )
     assert outcome(root, "LAY-07") == ("pass", "")
+
+
+# --------------------------------------------------------------------------- TST-06: what is built
+
+PACKAGE = '[build-system]\n[project]\nname = "demo"\n'
+LINT = "skip_install = true\ncommands = ruff check\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "status"),
+    [
+        pytest.param(
+            {"tox.ini": f"[tox]\n[testenv]\ncommands = pytest\n[testenv:lint]\n{LINT}"},
+            "pass",
+            id="an environment that checks the style",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[testenv]\ncommands = pytest\n[testenv:dev]\nskip_install = true\ncommands = pytest\n"
+            },
+            "fail",
+            id="an environment that tests the source tree",
+        ),
+        pytest.param(
+            {
+                "tox.toml": '[env_run_base]\nskip_install = true\ncommands = [["pytest"]]\n'
+            },
+            "fail",
+            id="the base of all of them",
+        ),
+        pytest.param(
+            {
+                "pyproject.toml": PACKAGE
+                + '[tool.tox.env_run_base]\npackage = "wheel"\ncommands = [[\n    "pytest",\n]]\n'
+                "[tool.tox.env.style]\nskip_install = true\n[tool.other]\nno_package = true\n"
+            },
+            "pass",
+            id="tables of pyproject.toml",
+        ),
+        pytest.param(
+            {
+                "pyproject.toml": PACKAGE
+                + '[tool.tox.env_run_base]\npackage = "editable"\n'
+            },
+            "fail",
+            id="tables that take the source tree",
+        ),
+        pytest.param(
+            {
+                "pyproject.toml": PACKAGE
+                + '[tool.tox]\nlegacy_tox_ini = """\n[testenv]\ncommands = pytest\n"""\n'
+            },
+            "pass",
+            id="a tox.ini inside pyproject.toml",
+        ),
+        pytest.param(
+            {
+                "pyproject.toml": PACKAGE
+                + '[tool.tox]\nlegacy_tox_ini = """\n[testenv]\nskip_install = true\n"""\n'
+            },
+            "fail",
+            id="a tox.ini inside that takes the source tree",
+        ),
+        pytest.param({"pyproject.toml": PACKAGE}, "fail", id="no tox"),
+    ],
+)
+def test_tst_06_reads_which_environments_of_tox_test(make_repo, outcome, files, status):
+    ci = "on: push\njobs:\n  a:\n    steps:\n      - run: uv run tox run\n"
+    root = make_repo(
+        {"pyproject.toml": PACKAGE, ".github/workflows/ci.yml": ci, **files}
+    )
+    assert outcome(root, "TST-06")[0] == status
+
+
+@pytest.mark.parametrize(
+    ("commands", "status"),
+    [
+        (
+            [
+                "python -m build --sdist",
+                "cd dist && tar xvf demo*.tar.gz",
+                "pip install .",
+            ],
+            "pass",
+        ),
+        (["uv build", "tar -xzf dist/demo-1.0.tar.gz", "uv sync"], "pass"),
+        (["uv build", "tar -xzf dist/demo-1.0.tar.gz"], "fail"),
+        (["tar -xzf dist/demo-1.0.tar.gz", "pip install ."], "fail"),
+        (["pip install build", "uv build", "tar -xzf dist/demo-1.0.tar.gz"], "fail"),
+        # a tool that CI downloads is not the package
+        (["uv build", "tar -xzf gitleaks.tar.gz", "pip install ."], "fail"),
+    ],
+)
+def test_tst_06_accepts_a_source_archive_unpacked_and_installed(
+    make_repo, outcome, commands, status
+):
+    steps = "".join(f"      - run: {json.dumps(line)}\n" for line in commands)
+    ci = f"on: push\njobs:\n  a:\n    steps:\n{steps}"
+    root = make_repo({"pyproject.toml": PACKAGE, ".github/workflows/ci.yml": ci})
+    assert outcome(root, "TST-06")[0] == status

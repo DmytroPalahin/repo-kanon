@@ -379,6 +379,14 @@ TOX_SOURCE = re.compile(
     r"|^[ \t]*package\s*=\s*[\"']?(?:editable|skip|external)\b",
     re.IGNORECASE | re.MULTILINE,
 )
+# one environment of tox, beside the one the others start from
+TOX_ENVIRONMENT = re.compile(r"\[(?:testenv:|(?:tool\.tox\.)?env\.)")
+# a source archive that CI builds, unpacks and installs: all of it is in the archive, or it fails
+BUILDS_ARCHIVE = re.compile(r"-m build\b|\b(?:uv|hatch|poetry|flit|pdm) build\b")
+UNPACKS_ARCHIVE = re.compile(
+    r"\btar\s+-?[a-z]*x[a-z]*\s+(?:dist/|[\w.-]*\*)\S*\.tar\.gz\b"
+)
+INSTALLS = re.compile(r"\b(?:pip3? install|uv sync)\b")
 # coverage that is measured, and coverage that somebody sees
 MEASURED = re.compile(
     r"--cov\b|--coverage\b|\bcoverage (?:run|report|xml)\b|\b(?:c8|nyc)\b"
@@ -1800,6 +1808,27 @@ def check_tst_04(repo: Repo) -> Outcome:
     return passed("each fix: its pull request changes a test (by hand)")
 
 
+def tests_the_archive(commands: str) -> bool:
+    """Whether CI builds a source archive, unpacks it and installs what was in it."""
+    start = 0
+    for step in (BUILDS_ARCHIVE, UNPACKS_ARCHIVE, INSTALLS):
+        match = step.search(commands, start)
+        if match is None:
+            return False
+        start = match.end()
+    return True
+
+
+def tox_installs_the_package(text: str) -> bool:
+    """Whether the environments of tox that test install the package, not the source tree."""
+    for part in re.split(r"^(?=\[)", text, flags=re.MULTILINE):
+        # an environment that checks the style installs nothing, and tests nothing
+        tests = not TOX_ENVIRONMENT.match(part) or TEST_RUNNER.search(part)
+        if tests and TOX_SOURCE.search(part):
+            return False
+    return bool(text)
+
+
 @check("TST-06")
 def check_tst_06(repo: Repo) -> Outcome:
     """CI installs the built package alone and runs it."""
@@ -1810,8 +1839,11 @@ def check_tst_06(repo: Repo) -> Outcome:
     )
     if pattern.search(repo.ci_commands):
         return passed()
-    if repo.profile != "strict" and repo.tox and not TOX_SOURCE.search(repo.tox):
-        return passed("tox builds the package and installs it before the tests")
+    if repo.profile != "strict":
+        if tests_the_archive(repo.ci_commands):
+            return passed("CI unpacks the source archive it built and installs that")
+        if tox_installs_the_package(repo.tox):
+            return passed("tox builds the package and installs it before the tests")
     return failed("CI does not install the built package alone to run it")
 
 
