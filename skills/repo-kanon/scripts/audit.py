@@ -255,7 +255,7 @@ SEC-15 should core The files that steer agents have an owner and hide nothing
 GH-01 should starter Description, topics and homepage are set
 GH-02 nice core Features nobody uses are off
 GH-03 should core The merge methods give the history the project wants
-GH-04 must core A ruleset kept in the repository protects the default branch
+GH-04 must core The default branch is protected
 GH-05 should/must core A ruleset protects the release tags
 GH-06 must starter Secret scanning and push protection are on
 GH-07 must starter Dependabot alerts and security updates are on
@@ -4227,9 +4227,50 @@ def ruleset_outcome(repo: Repo, name: str, problems: list[str]) -> Outcome:
     return verdict(problems + live)
 
 
+# the rules that guard a branch, and what happens without each
+GUARDS: dict[str, str] = {
+    "deletion": "a deletion",
+    "non_fast_forward": "a force push",
+    "pull_request": "a change without a pull request",
+}
+
+
+def guard_outcome(repo: Repo, missing: str) -> Outcome:
+    """GH-04 without its file: whether GitHub itself guards the default branch."""
+    branch = repo.branch
+    rules = rules_of(repo.ask(f"rules/branches/{branch}"))
+    lacking = [kind for kind in GUARDS if kind not in rules]
+    # a branch may have the older kind of protection, which has its own address
+    if lacking and dig(repo.ask(f"branches/{branch}"), "protection", "enabled") is True:
+        path = f"branches/{branch}/protection"
+        status, data = repo.online.get(path)
+        if repo.visiting and status != OK:
+            return manual(
+                f"{branch} is protected; GitHub shows how only to an admin of the repository"
+            )
+        held = as_dict(answered(path, status, data))
+        forbidden = {
+            "deletion": dig(held, "allow_deletions", "enabled") is False,
+            "non_fast_forward": dig(held, "allow_force_pushes", "enabled") is False,
+            "pull_request": "required_pull_request_reviews" in held,
+        }
+        lacking = [kind for kind in lacking if not forbidden[kind]]
+    problems = naming(
+        f"GitHub does not stop on {branch}:", [GUARDS[kind] for kind in lacking]
+    )
+    return verdict(problems, f"GitHub protects {branch}; {missing}")
+
+
 @check("GH-04")
 def check_gh_04(repo: Repo) -> Outcome:
+    """GitHub guards the default branch; in strict, and where the file exists, as main.json says."""
     name = ".github/rulesets/main.json"
+    if repo.profile != "strict" and not repo.has(name):
+        missing = f"no {name}"
+        if repo.github is not None:
+            return guard_outcome(repo, missing)
+        if repo.out("remote").strip():
+            return manual(f"{missing}; whether GitHub protects the branch: --github")
     return ruleset_outcome(
         repo, name, main_ruleset_problems(repo, repo.read_json(name))
     )
