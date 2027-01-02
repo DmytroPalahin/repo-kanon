@@ -42,7 +42,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** should · **Profile:** core
 - **Why:** The ruleset requires one check by name. Jobs can then be added, renamed or put in a matrix without touching the ruleset, and a skipped or cancelled job does not pass silently.
-- **Check:** The last job of CI is named `CI`, needs every other job, runs with `if: always()`, and fails unless every result in `needs.*.result` is `success`. The ruleset requires the context `CI` from the GitHub Actions app (`integration_id: 15368`).
+- **Check:** The last job of CI is named `CI`, needs every other job, runs with `if: always()`, and fails unless every result in `needs.*.result` is `success`. In `core` the job may have another name, and a CI of one job without a matrix needs none: that job is the check. In `strict` the ruleset requires the context `CI` from the GitHub Actions app (`integration_id: 15368`).
 - **Fix:** Copy the job from `assets/github/workflows/ci.yml`. A test keeps its `needs` complete (`tests.md`, TST-09).
 - **Source:** [Troubleshooting required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 
@@ -50,7 +50,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** should · **Profile:** core
 - **Why:** Three pushes to a pull request should give one result, not three queued runs.
-- **Check:** CI has `concurrency` with a group built from `github.workflow` and `github.ref`, cancelling in progress for pull requests only. The release workflow has its own group and never cancels.
+- **Check:** CI has `concurrency` with a group built from `github.workflow` and `github.ref`, cancelling in progress for pull requests only. In `core` any group counts that names the workflow or a text of its own and is the same for two pushes to one pull request (`github.head_ref`, `github.event.pull_request.number`), and so does `cancel-in-progress: true` when the group falls back to `|| github.sha` or `|| github.run_id`, which no two pushes share. The release workflow has its own group and never cancels; one workflow for both is fine while it cancels for pull requests only.
 - **Fix:** When the release workflow calls CI as a reusable workflow, `github.workflow` inside CI is the name of the caller. Give the release job a group with another prefix (`publish-…`), or the two wait for each other.
 - **Source:** [Concurrency of workflows](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 

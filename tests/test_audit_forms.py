@@ -97,3 +97,140 @@ BADGE = "https://github.com/o/r/actions/workflows/tests.yml/badge.svg"
 def test_doc_15_reads_the_front_of_a_readme(make_repo, outcome, readme, status):
     root = make_repo({WORKFLOW: TESTS, "README.md": readme})
     assert outcome(root, "DOC-15")[0] == status
+
+
+# --------------------------------------------------------------------------- CI-05: the last job
+
+
+def gate(name: str = "check", needs: str = "[lint, test]", **keys: str) -> str:
+    """CI of two jobs, and a last one."""
+    last = {
+        "if": "always()",
+        "uses": "re-actors/alls-green@v1",
+        "jobs": "${{ toJSON(needs) }}",
+        **keys,
+    }
+    return (
+        "name: CI\non: pull_request\njobs:\n"
+        "  lint:\n    steps:\n      - run: ruff check\n"
+        "  test:\n    steps:\n      - run: pytest\n"
+        f"  {name}:\n    needs: {needs}\n    if: {last['if']}\n    steps:\n"
+        f"      - uses: {last['uses']}\n        with:\n          jobs: {last['jobs']}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("workflow", "expected"),
+    [
+        pytest.param(gate(), ("pass", ""), id="another name"),
+        pytest.param(
+            gate(uses="actions/checkout@v5").replace(
+                "      - uses",
+                "      - if: contains(needs.*.result, 'failure')\n        run: exit 1\n      - uses",
+            ),
+            ("pass", ""),
+            id="its own command",
+        ),
+        pytest.param(
+            gate(needs="[test]"),
+            ("fail", "the job check does not need lint"),
+            id="a job is left out",
+        ),
+        pytest.param(
+            gate(**{"if": "success()"}),
+            ("fail", "the job check does not run with if: always()"),
+            id="skipped when a job fails",
+        ),
+        pytest.param(
+            gate(uses="slackapi/slack-github-action@v2"),
+            ("fail", "no job gathers the others"),
+            id="a message about the result ends green",
+        ),
+        pytest.param(
+            gate(jobs="all"),
+            ("fail", "no job gathers the others"),
+            id="reads no result",
+        ),
+    ],
+)
+def test_ci_05_finds_the_last_job_by_what_it_does(
+    make_repo, outcome, workflow, expected
+):
+    root = make_repo({".github/workflows/ci.yml": workflow})
+    assert outcome(root, "CI-05") == expected
+    # the ruleset of the templates requires a check named CI
+    assert outcome(root, "CI-05", profile="strict") == (
+        "fail",
+        "no job named CI gathers the others",
+    )
+
+
+@pytest.mark.parametrize(
+    ("job", "status"),
+    [
+        ("steps:\n      - run: pytest\n", "skip"),
+        ("strategy: {matrix: {python: [1, 2]}}\n    steps: []\n", "fail"),
+        ("uses: ./.github/workflows/all.yml\n", "fail"),
+    ],
+)
+def test_ci_05_one_job_has_nothing_to_gather(make_repo, outcome, job, status):
+    workflow = f"on: pull_request\njobs:\n  test:\n    {job}"
+    root = make_repo({".github/workflows/ci.yml": workflow})
+    assert outcome(root, "CI-05")[0] == status
+    assert outcome(root, "CI-05", profile="strict")[0] == "fail"
+
+
+# --------------------------------------------------------------------------- CI-06: outdated runs
+
+NO_GROUP = "CI has no concurrency group of github.workflow and github.ref"
+NOT_LIMITED = "cancel-in-progress is not limited to pull requests"
+PULL = "github.event.pull_request.number"
+
+
+@pytest.mark.parametrize(
+    ("group", "cancel", "problem"),
+    [
+        (f"${{{{ github.workflow }}}}-${{{{ {PULL} || github.sha }}}}", "true", ""),
+        ("ci-${{ github.head_ref || github.run_id }}", "true", ""),
+        (
+            "${{ github.workflow }}-${{ github.ref }}",
+            "${{ github.ref != 'refs/heads/main' }}",
+            "",
+        ),
+        ("ci-${{ github.ref_name }}", "${{ github.ref_name != 'main' }}", ""),
+        # a push to the default branch cancels the one before it
+        (
+            f"${{{{ github.workflow }}}}-${{{{ {PULL} || github.ref }}}}",
+            "true",
+            NOT_LIMITED,
+        ),
+        ("ci-${{ github.ref }}", "${{ github.ref == 'refs/heads/main' }}", NOT_LIMITED),
+        # another workflow with the same group is cancelled
+        ("${{ github.ref }}", "${{ github.event_name == 'pull_request' }}", NO_GROUP),
+        # every push has a group of its own
+        (
+            "ci-${{ github.sha }}",
+            "${{ github.event_name == 'pull_request' }}",
+            NO_GROUP,
+        ),
+        ("ci", "${{ github.event_name == 'pull_request' }}", NO_GROUP),
+    ],
+)
+def test_ci_06_reads_what_the_group_does(make_repo, outcome, group, cancel, problem):
+    workflow = (
+        "on: [pull_request, push]\nconcurrency:\n"
+        f"  group: {group}\n  cancel-in-progress: {cancel}\njobs: {{}}\n"
+    )
+    root = make_repo({".github/workflows/ci.yml": workflow})
+    assert outcome(root, "CI-06") == ("fail" if problem else "pass", problem)
+
+
+def test_ci_06_a_workflow_that_tests_and_releases_has_one_group(make_repo, outcome):
+    workflow = (
+        "name: CI\non:\n  pull_request:\n  push:\n    tags: [v*]\nconcurrency:\n"
+        "  group: ${{ github.workflow }}-${{ github.ref }}\n"
+        "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"
+        "jobs:\n  publish:\n    steps:\n      - run: gh release create v1\n"
+    )
+    root = make_repo({".github/workflows/all.yml": workflow})
+    assert outcome(root, "CI-06") == ("pass", "")

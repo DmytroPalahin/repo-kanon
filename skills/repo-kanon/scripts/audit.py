@@ -3047,23 +3047,43 @@ def check_ci_04(repo: Repo) -> Outcome:
     return verdict(problems, about="checkout keeps the token: ")
 
 
+# a job that reads how the jobs before it ended, and a command that can end red
+READS_RESULTS = re.compile(r"needs\.[\w*-]+\.result|tojson\(\s*needs\s*\)")
+ENDS_RED = re.compile(
+    r"alls-green|\bexit [1-9$]|\bsetFailed\b|\bjq (?:-\w+ )*-e|^\s*(?:false|test)\b|\[\[? ",
+    re.MULTILINE,
+)
+
+
+def gathers(job: Data) -> bool:
+    """Whether a job is there to fail when one before it did, whatever its name."""
+    steps = dicts(job.get("steps"))
+    does = "\n".join(said(step, key) for step in steps for key in ("uses", "run"))
+    return bool(READS_RESULTS.search(searchable(job).lower()) and ENDS_RED.search(does))
+
+
 def gate_problems(repo: Repo) -> list[str]:
     """What the last job of CI lacks to gather the others."""
     jobs = jobs_of(repo.yaml(repo.ci_workflow))
-    gate = next(
-        (job_id for job_id, job in jobs.items() if job_name(job_id, job) == "CI"), None
-    )
-    if gate is None:
-        return ["no job named CI gathers the others"]
+    gates = [job_id for job_id, job in jobs.items() if job_name(job_id, job) == "CI"]
+    if not gates and repo.profile != "strict":
+        gates = [job_id for job_id, job in jobs.items() if gathers(job)]
+    if not gates:
+        named = " named CI" if repo.profile == "strict" else ""
+        return [f"no job{named} gathers the others"]
+    gate = max(gates, key=lambda job_id: len(texts(jobs[job_id].get("needs"))))
     job: Data = jobs[gate]
+    name = plain(job_name(gate, job), LONGEST_VERSION)
     problems: list[str] = []
     missing = sorted(set(jobs) - {gate} - set(texts(job.get("needs"))))
     if missing:
-        problems.append(f"the job CI does not need {', '.join(missing)}")
+        problems.append(f"the job {name} does not need {', '.join(missing)}")
     if "always()" not in said(job, "if"):
-        problems.append("the job CI does not run with if: always()")
-    if "result" not in json.dumps(job):
-        problems.append("the job CI does not read needs.*.result")
+        problems.append(f"the job {name} does not run with if: always()")
+    if "result" not in json.dumps(job) and not READS_RESULTS.search(
+        searchable(job).lower()
+    ):
+        problems.append(f"the job {name} does not read needs.*.result")
     return problems
 
 
@@ -3071,6 +3091,11 @@ def gate_problems(repo: Repo) -> list[str]:
 def check_ci_05(repo: Repo) -> Outcome:
     if repo.ci_workflow is None:
         return failed("no CI workflow")
+    jobs = list(jobs_of(repo.yaml(repo.ci_workflow)).values())
+    # a matrix and a called workflow are several checks
+    alone = len(jobs) == 1 and not {"strategy", "uses"} & jobs[0].keys()
+    if alone and repo.profile != "strict":
+        return skipped("CI has one job: there is nothing to gather")
     return verdict(gate_problems(repo))
 
 
@@ -3082,18 +3107,50 @@ def concurrency_of(workflow: Data) -> tuple[str, object]:
     return said(value, "group"), as_dict(value).get("cancel-in-progress")
 
 
+# what is the same for two pushes to a pull request, and what no two runs share
+OF_A_PULL_REQUEST = re.compile(
+    r"github\.(?:ref\b|ref_name\b|head_ref\b|event\.number\b|event\.pull_request\.(?:number|head\.ref)\b)"
+)
+OF_ONE_RUN = re.compile(r"\|\|\s*github\.(?:sha|run_id|run_number)\b")
+# a condition that keeps the runs of the default branch: github.ref != 'refs/heads/main'
+SPARES_THE_BRANCH = re.compile(
+    r"github\.ref(?:_name)?\s*!=|github\.event_name\s*!=\s*'push'|github\.head_ref"
+)
+
+
+def cancel_problems(repo: Repo) -> list[str]:
+    """How the concurrency of CI fails to cancel the outdated run of a pull request, and only that."""
+    group, cancel = concurrency_of(repo.yaml(repo.ci_workflow))
+    grouped = "github.workflow" in group and "github.ref" in group
+    limited = "pull_request" in text_of(cancel)
+    if repo.profile != "strict":
+        # two workflows in one group cancel each other: the group names its own in some way
+        own = "github.workflow" in group or re.search(
+            r"[a-z]", re.sub(r"\$\{\{[^}]*\}\}", "", group), re.IGNORECASE
+        )
+        grouped = bool(own and OF_A_PULL_REQUEST.search(group))
+        limited = (
+            limited
+            or bool(SPARES_THE_BRANCH.search(text_of(cancel)))
+            or (cancel is True and bool(OF_ONE_RUN.search(group)))
+        )
+    problems: list[str] = []
+    if not grouped:
+        problems.append("CI has no concurrency group of github.workflow and github.ref")
+    if not limited:
+        problems.append("cancel-in-progress is not limited to pull requests")
+    return problems
+
+
 @check("CI-06")
 def check_ci_06(repo: Repo) -> Outcome:
     """CI cancels an outdated run of a pull request; the release has its own group and never cancels."""
     if repo.ci_workflow is None:
         return failed("no CI workflow")
-    group, cancel = concurrency_of(repo.yaml(repo.ci_workflow))
-    problems: list[str] = []
-    if "github.workflow" not in group or "github.ref" not in group:
-        problems.append("CI has no concurrency group of github.workflow and github.ref")
-    if "pull_request" not in text_of(cancel):
-        problems.append("cancel-in-progress is not limited to pull requests")
-    if repo.release_workflow:
+    group, _ = concurrency_of(repo.yaml(repo.ci_workflow))
+    problems = cancel_problems(repo)
+    # a workflow that tests and releases has one group, and a tag is no pull request
+    if repo.release_workflow and repo.release_workflow != repo.ci_workflow:
         release_group, release_cancel = concurrency_of(repo.yaml(repo.release_workflow))
         if release_group and release_group == group:
             problems.append("the release shares the concurrency group of CI")

@@ -298,7 +298,7 @@ SELDOM = {
         "DOC-16",
         "DOC-18",
     ),
-    *("FLOW-04", "FLOW-08", "FLOW-09", "FLOW-13", "CI-05", "CI-06", "CI-07"),
+    *("FLOW-04", "FLOW-08", "FLOW-09", "FLOW-13", "CI-06", "CI-07"),
     *("SEC-02", "SEC-04", "SEC-08", "GH-04"),
 }
 RELEASES = {"FLOW-11", "FLOW-12", "CI-11", "GH-05"}  # it has releases, made by hand
