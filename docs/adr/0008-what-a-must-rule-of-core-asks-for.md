@@ -49,3 +49,7 @@ Not chosen:
   promise, and `make rulesets` would send it.
 - 1, 3 and 10 are numbers of this project or of GitHub, kept as constants in `audit.py`. When GitHub changes
   what Dependabot waits by itself, `DEFAULT_COOLDOWN` changes with it.
+- Since 0.6.2 the `should` rules beside GH-04 follow points 1 and 3 as well: FLOW-09 (the required checks), GH-05 and
+  FLOW-12 (the release tags). They judged files that none of the 16 repositories has, while GitHub requires checks in
+  five of them and locks the release tags of four. One report said "look at GitHub" about a branch and "fail"
+  about its checks.
