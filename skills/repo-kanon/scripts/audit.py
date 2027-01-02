@@ -852,9 +852,19 @@ def check_lay_06(repo: Repo) -> Outcome:
 @check("LAY-07")
 def check_lay_07(repo: Repo) -> Outcome:
     names = repo.env_names
+    usual = sorted(repo.env_read - names)
     if not names and not repo.reads_environment:
-        return skipped("the code reads no environment variable")
+        return skipped(
+            f"the code reads only what the system sets: {listing(usual)}"
+            if usual
+            else "the code reads no environment variable"
+        )
     example = repo.has(".env.example", ".env.sample", ".env.template")
+    if not names and usual and not example:
+        return manual(
+            f"by name the code reads only what the system sets ({listing(usual)}): see by hand "
+            "whether what it reads through a mapping is a setting of the project"
+        )
     examples = repo.read(example) + "".join(
         repo.read(name) for name in repo.files if name.startswith("conf/example/")
     )

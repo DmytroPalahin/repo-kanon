@@ -267,3 +267,61 @@ def test_qa_14_an_example_in_a_document_switches_nothing_off(make_repo, outcome)
         make_repo({"docs/conf.py": line}, message="docs: x"), "QA-14"
     )
     assert (status, detail) == ("fail", f"blanket ignores: docs/conf.py:1:{line[:-1]}")
+
+
+# --------------------------------------------------------------------------- LAY-07: the system
+
+READS = "import os\n"
+MAPPED = (
+    "by name the code reads only what the system sets (TERM): see by hand whether "
+    "what it reads through a mapping is a setting of the project"
+)
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        pytest.param(
+            'os.getenv("PAGER")\nos.environ.get("XDG_CONFIG_HOME")\n',
+            (
+                "skip",
+                "the code reads only what the system sets: PAGER; XDG_CONFIG_HOME",
+            ),
+            id="only the system",
+        ),
+        pytest.param(
+            'os.getenv("GITHUB_STEP_SUMMARY")\nos.getenv("GITHUB_TOKEN")\n',
+            ("fail", "no .env.example"),
+            id="a token is a setting",
+        ),
+        pytest.param(
+            'os.getenv("PATH")\nos.getenv("PATH_TO_DATA")\n',
+            ("fail", "no .env.example"),
+            id="a longer name",
+        ),
+        pytest.param(
+            'os.getenv("TERM")\ndef read(name):\n    return os.environ.get(name)\n',
+            (
+                "manual",
+                MAPPED,
+            ),
+            id="the system, and names of others",
+        ),
+    ],
+)
+def test_lay_07_asks_for_the_settings_of_the_project(
+    make_repo, outcome, code, expected
+):
+    root = make_repo({"src/app/main.py": READS + code, ".gitignore": ".env\n"})
+    assert outcome(root, "LAY-07") == expected
+
+
+def test_lay_07_the_example_need_not_name_what_the_system_sets(make_repo, outcome):
+    root = make_repo(
+        {
+            "src/index.ts": "const a = process.env.NODE_ENV;\nconst b = process.env.PORT;\n",
+            ".env.example": "PORT=3000\n",
+            ".gitignore": ".env\n",
+        }
+    )
+    assert outcome(root, "LAY-07") == ("pass", "")
