@@ -116,8 +116,8 @@ of development, not something that is published.
 | Part | Changes when |
 | --- | --- |
 | major | a rule ID or an option of a script that people rely on changes or goes away |
-| minor | a new rule, check, template, stack or mode |
-| patch | a fix, or a clearer text |
+| minor | a new rule, template, stack or mode of the skill |
+| patch | a fix, a clearer text, or an improvement of what is there: a check, the report, a template |
 
 A release is `repo-kanon.zip`, the skill folder packed from the tagged commit, with a provenance
 attestation. Claude Code and `npx skills` install from the repository itself.

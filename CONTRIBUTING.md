@@ -270,8 +270,8 @@ versions follow [Semantic Versioning](https://semver.org/):
 | Part | Changes when |
 | --- | --- |
 | major | a rule ID or an option of a script that people rely on changes or goes away |
-| minor | a new rule, check, template, stack or mode |
-| patch | a fix, or a clearer text |
+| minor | a new rule, template, stack or mode of the skill |
+| patch | a fix, a clearer text, or an improvement of what is there: a check, the report, a template |
 
 The version is written in `.claude-plugin/plugin.json`, in `plugin.json`, in the `metadata.version` of
 `SKILL.md` and in `VERSION` of `audit.py` (which prints it in its report); a test keeps the four equal. The
