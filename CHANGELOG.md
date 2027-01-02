@@ -25,6 +25,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   either, and the audit says so on stderr and at the top of the report (GH-07, GH-20, SEC-07, SEC-12).
 - `--github .` took the path for the name of the repository and read nothing. The audit now stops with exit 2 and says
   that the option takes `OWNER/REPO` and that the path goes before it.
+- CI-10 (a must) finds a privileged workflow that fetches the code of a pull request in a script of several lines. The
+  audit missed `gh pr checkout` and `git fetch` at the start of a line and left the workflow to a person. CI-11 missed
+  a release made this way, and the commands of Task and tox were read the same.
+- CI-12 (a must) lets a job ask for what its own work needs: `id-token: write` in a workflow that uploads no package,
+  or to sign in to crates.io, RubyGems or NuGet, and `contents: write` when the job commits, opens a pull request or
+  makes a release.
+- CI-01 (a must) no longer asks for pushes to `main` in a checkout where git does not tell the default branch and the
+  project has `master`.
+- LAY-06 (a must) reads a tracked `.env`: one that sets no value named or written like a secret is listed for a person
+  to look at, and does not fail.
 
 ## [0.6.0] - 2027-01-02
 
