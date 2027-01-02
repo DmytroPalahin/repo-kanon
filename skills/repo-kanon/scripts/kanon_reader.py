@@ -1256,6 +1256,11 @@ class GitHub:
         return self.run("api", "--method", "GET", path)
 
 
+def is_repository_name(name: str) -> bool:
+    """Whether this is OWNER/REPO, and not a path or an address."""
+    return bool(re.fullmatch(r"[\w-]+/(?!\.{1,2}$)[\w.-]+", name))
+
+
 def detect_repository(root: Path) -> str | None:
     """OWNER/REPO of the repository gh sees in this folder."""
     status, name = GitHub("", root).run(

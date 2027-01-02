@@ -412,6 +412,22 @@ def test_github_auto_without_gh_warns_and_reads_no_setting(capsys, model_root):
     assert "GitHub not read (add --github)" in out
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        *(".", "..", "./app", "../app", "/work/app", "app", "owner/", "owner/.."),
+        *("a/b/c", "https://github.com/owner/demo", "owner/demo --json"),
+    ],
+)
+def test_a_path_after_github_is_not_taken_for_a_repository(capsys, model_root, name):
+    code, out, err = run(capsys, str(model_root), "--github", name)
+    assert (code, out) == (2, "")
+    assert err == (
+        f"error: --github takes OWNER/REPO, not {name}; the path of a folder goes before it: "
+        "audit.py FOLDER --github\n"
+    )
+
+
 def test_github_named_without_gh_reports_what_gh_did_not_answer(capsys, model_root):
     code, out, _ = run(
         capsys,

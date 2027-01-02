@@ -89,6 +89,7 @@ try:
         git_output,
         glob_matches,
         headings,
+        is_repository_name,
         job_name,
         jobs_of,
         links,
@@ -5090,6 +5091,12 @@ def main(argv: list[str] | None = None) -> int:
     github: GitHub | None = None
     if options.github:
         name = detect_repository(root) if options.github == "auto" else options.github
+        if name is not None and not is_repository_name(name):
+            err(
+                f"error: --github takes OWNER/REPO, not {name}; the path of a folder goes "
+                "before it: audit.py FOLDER --github"
+            )
+            return 2
         if name is None:
             err("warning: gh does not see a GitHub repository here; GitHub is not read")
         else:
