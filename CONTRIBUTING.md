@@ -158,7 +158,7 @@ What an agent may do in this repository, and what it asks first, is in [AGENTS.m
 | --- | --- | --- |
 | Before a commit and a push | the hooks above | [`.pre-commit-config.yaml`](.pre-commit-config.yaml) |
 | On every pull request and on `main` | **Lint** (with the audit of this repository by its own skill), **Test** on Python 3.9 to 3.15 and on macOS, **Package**, **Dependency review**, then **CI**: one result, required to merge | [`ci.yml`](.github/workflows/ci.yml) |
-| On a version tag `vX.Y.Z` | the jobs of CI, then the release: `repo-kanon.zip`, attested and published | [`release.yml`](.github/workflows/release.yml) |
+| On a version tag `vX.Y.Z` | the jobs of CI, then the release: `repo-kanon.zip` and `repo-kanon.pyz`, attested and published | [`release.yml`](.github/workflows/release.yml) |
 | On a change of a Markdown file, and every Monday | the links of the documents | [`links.yml`](.github/workflows/links.yml) |
 | Every week, and on `main` | OpenSSF Scorecard | [`scorecard.yml`](.github/workflows/scorecard.yml) |
 | On every pull request and on `main` | the audit of this repository by the last release of the action, as a user gets it; not required to merge | [`repo-kanon.yml`](.github/workflows/repo-kanon.yml) |
@@ -292,8 +292,8 @@ and a test keeps them with it. A release is a pull request, then a tag on its me
    ```
 
 The *Release* workflow runs the checks of CI on the tag, then packs, attests and publishes
-`repo-kanon.zip`. A release tag is never moved: a release that went wrong is fixed by the next patch
-version.
+`repo-kanon.zip`, the skill, and `repo-kanon.pyz`, the audit in one file. A release tag is never moved: a
+release that went wrong is fixed by the next patch version.
 
 ## 🩹 Troubleshooting
 

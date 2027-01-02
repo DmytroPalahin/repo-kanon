@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A release also ships `repo-kanon.pyz`, the audit in one file: `python3 repo-kanon.pyz path/to/your/repository` gives
+  the report of the script, with the reason and the fix of each rule, and nothing has to be installed or cloned. It
+  needs Python 3.9 and git. It is attested like `repo-kanon.zip`, and the same commit gives the same bytes on every
+  machine, so you can build it yourself and compare.
+
 ### Changed
 
 - FLOW-09, GH-05 and FLOW-12 ask GitHub, as GH-04 does since 0.6.1, when the files of the rulesets are missing. With

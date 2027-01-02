@@ -29,12 +29,21 @@ the changelog, unless you prefer otherwise.
 
 ## Verifying a release
 
-`repo-kanon.zip` is packed by the *Release* workflow from the tagged commit, and carries a signed
-build-provenance attestation. For a downloaded copy:
+`repo-kanon.zip` (the skill) and, in the releases after 0.6.1, `repo-kanon.pyz` (the audit in one file) are
+packed by the *Release* workflow from the tagged commit, and carry a signed build-provenance attestation. For
+a downloaded copy:
 
 ```bash
-gh attestation verify repo-kanon.zip --repo DmytroPalahin/repo-kanon
+gh attestation verify repo-kanon.pyz --repo DmytroPalahin/repo-kanon
 ```
+
+`repo-kanon.pyz` is the same bytes on every machine. To build it yourself and compare, in a clone at the tag:
+
+```bash
+python3 tools/one_file.py
+```
+
+It prints the SHA-256 that the page of the release shows for the file.
 
 ## How the repository is protected
 

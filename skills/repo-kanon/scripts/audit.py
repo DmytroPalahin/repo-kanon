@@ -42,6 +42,7 @@ import sys
 import textwrap
 from typing import TYPE_CHECKING
 import urllib.parse
+import zipfile
 
 # The other half of the audit is the file next to this one. Python is told where: with -I it
 # does not look in the folder of a script. The folder goes last, after the standard library.
@@ -5114,12 +5115,22 @@ def by_weight(result: Result) -> tuple[int, int]:
     )
 
 
+def reference(section: str) -> str:
+    """The texts of a section, or nothing beside a copy of this script in a project."""
+    skill = Path(__file__).resolve().parent.parent
+    name = f"references/{section}.md"
+    if skill.is_file():  # the one file of a release is an archive, with the texts in it
+        with zipfile.ZipFile(skill) as archive:
+            return archive.read(name).decode("utf-8")
+    if (skill / "SKILL.md").is_file() and (skill / name).is_file():
+        return (skill / name).read_text(encoding="utf-8")
+    return ""
+
+
 def explained(rule: Rule, sentences: int = 2) -> list[str]:
     """Why a rule exists and how to follow it; a copy of this script in a project gives a link."""
-    skill = Path(__file__).resolve().parent.parent
-    reference = skill / "references" / f"{rule.section}.md"
-    if (skill / "SKILL.md").is_file() and reference.is_file():
-        text = reference.read_text(encoding="utf-8")
+    text = reference(rule.section)
+    if text:
         _, _, block = text.partition(f"\n## {rule.rule_id} ")
         parts = re.findall(
             r"^- \*\*((?:Why|Fix):)\*\* (.+)$",
@@ -5564,7 +5575,7 @@ def wrong_options(
     if github and github != "auto" and not is_repository_name(github):
         errors.append(
             f"--github takes OWNER/REPO, not {github}; the path of a folder goes before "
-            "it: audit.py FOLDER --github"
+            f"it: {Path(sys.argv[0]).name} FOLDER --github"
         )
     if levels - set(LEVELS):
         errors.append(

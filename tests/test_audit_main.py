@@ -419,12 +419,16 @@ def test_github_auto_without_gh_warns_and_reads_no_setting(capsys, model_root):
         *("a/b/c", "https://github.com/owner/demo", "owner/demo --json"),
     ],
 )
-def test_a_path_after_github_is_not_taken_for_a_repository(capsys, model_root, name):
+def test_a_path_after_github_is_not_taken_for_a_repository(
+    capsys, monkeypatch, model_root, name
+):
+    # the line to copy names the file that was started
+    monkeypatch.setattr("sys.argv", ["/work/repo-kanon.pyz"])
     code, out, err = run(capsys, str(model_root), "--github", name)
     assert (code, out) == (2, "")
     assert err == (
         f"error: --github takes OWNER/REPO, not {name}; the path of a folder goes before it: "
-        "audit.py FOLDER --github\n"
+        "repo-kanon.pyz FOLDER --github\n"
     )
 
 
