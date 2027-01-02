@@ -2765,3 +2765,13 @@ class Repo:
         if self.gh_repo and self.gh_repo.get("default_branch"):
             return text_of(self.gh_repo["default_branch"])
         return (self.default_ref or "main").split("/")[-1].replace("HEAD", "main")
+
+    @property
+    def main_branches(self) -> set[str]:
+        """The names the default branch may have: several where neither GitHub nor git tells it."""
+        if self.gh_repo or self.default_ref not in {None, "HEAD"}:
+            return {self.branch}
+        current = self.out("symbolic-ref", "--quiet", "--short", "HEAD").strip()
+        # before the first commit the branch of git init is the only one
+        usual = {"main", "master", "develop", "trunk"} if self.default_ref else {"main"}
+        return usual | ({current} - {""})

@@ -2924,7 +2924,7 @@ def check_ci_01(repo: Repo) -> Outcome:
         problems.append(f"{name} filters the paths of pull requests")
     push = as_dict(on.get("push"))
     branches = texts(push.get("branches"))
-    if "push" not in on or (branches and repo.branch not in branches):
+    if "push" not in on or (branches and not repo.main_branches & {*branches}):
         problems.append(f"{name} does not run on pushes to {repo.branch}")
     if "workflow_dispatch" not in on and repo.profile == "strict":
         problems.append(f"{name} cannot be started by hand (workflow_dispatch)")

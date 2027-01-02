@@ -10,7 +10,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** must · **Profile:** starter
 - **Why:** A required check that does not run leaves the pull request waiting for ever; a check that runs on some files only proves nothing about the others.
-- **Check:** `.github/workflows/ci.yml` triggers on `pull_request` and on `push` to the default branch, without `paths` or `paths-ignore`. In `strict` it can also be started by hand (`workflow_dispatch`).
+- **Check:** `.github/workflows/ci.yml` triggers on `pull_request` and on `push` to the default branch, whatever its name, without `paths` or `paths-ignore`. In `strict` it can also be started by hand (`workflow_dispatch`).
 - **Fix:** Start from `assets/github/workflows/ci.yml`. Skip work inside a job, never the whole workflow.
 - **Source:** [Troubleshooting required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 

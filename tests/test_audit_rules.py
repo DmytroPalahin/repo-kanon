@@ -1228,6 +1228,44 @@ def test_lay_06_leaves_the_secrets_of_the_tests_to_a_person(make_repo, outcome):
     assert detail == "named like a secret: .env"
 
 
+CI_ON = "on:\n  pull_request:\n  push:\n    branches: [{}]\njobs: {{}}\n"
+
+
+@pytest.mark.parametrize(
+    ("branch", "detached", "pushed", "status"),
+    [
+        ("master", False, "master", "pass"),
+        ("master", False, "main", "fail"),
+        ("main", False, "master", "fail"),
+        # no branch of a usual name: git does not tell which one is the default
+        ("stable", False, "stable", "pass"),
+        ("stable", False, "release", "fail"),
+        # a checkout of one commit, as in CI or after a shallow clone
+        ("main", True, "master", "pass"),
+        ("main", True, "release", "fail"),
+    ],
+)
+def test_ci_01_asks_for_the_branch_the_project_has(
+    make_repo, git, outcome, branch, detached, pushed, status
+):
+    files = {".github/workflows/ci.yml": CI_ON.format(pushed)}
+    root = make_repo(files, message="✨ feat: start")
+    git(root, "branch", "-m", branch)
+    if detached:
+        git(root, "switch", "-q", "--detach")
+        git(root, "branch", "-D", branch)
+    assert outcome(root, "CI-01")[0] == status
+
+
+@pytest.mark.parametrize(
+    ("pushed", "status"), [("main", "pass"), ("trunk", "pass"), ("master", "fail")]
+)
+def test_ci_01_before_the_first_commit(make_repo, git, outcome, pushed, status):
+    root = make_repo({".github/workflows/ci.yml": CI_ON.format(pushed)})
+    git(root, "symbolic-ref", "HEAD", "refs/heads/trunk")
+    assert outcome(root, "CI-01")[0] == status
+
+
 @pytest.mark.parametrize(
     ("pattern", "status"),
     [
