@@ -126,7 +126,9 @@ jobs:
   test-macos:
     name: Test (macOS)
     runs-on: macos-26-intel
-    timeout-minutes: 7 # twice the slowest run seen: a machine that died is given up soon
+    # twice the slowest run seen (7 minutes, where the fastest took under 3): a slow machine
+    # may finish, and one that died is given up
+    timeout-minutes: 14
     permissions:
       contents: read
     env:
@@ -141,7 +143,7 @@ jobs:
     needs: test-macos
     if: ${{ !cancelled() && needs.test-macos.result == 'cancelled' }}
     runs-on: macos-26-intel
-    timeout-minutes: 7
+    timeout-minutes: 14
     permissions:
       contents: read
     env:
