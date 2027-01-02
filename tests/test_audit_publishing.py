@@ -507,3 +507,87 @@ def test_commands_that_call_each_other_without_end_cost_no_time(make_repo, repo_
     assert time.perf_counter() - start < 5
     assert sum(len(item.body) for item in repo.called) <= kanon_reader.MOST_CALLED
     assert sum("/" in item.how for item in repo.called) <= kanon_reader.MANY_SCRIPTS
+
+
+HELD = """\
+on:
+  push:
+    branches: [main]
+jobs:
+  work:
+    permissions:
+      {scope}: write
+    steps:
+      - {step}
+"""
+OTHER = ".github/workflows/other.yml"
+
+
+@pytest.mark.parametrize(
+    ("scope", "step", "expected"),
+    [
+        # the identity of a job: no publisher trusts this workflow
+        ("id-token", "uses: anthropics/claude-code-action@v1", "pass"),
+        ("id-token", "run: make test", "pass"),
+        # in a workflow that publishes, the job of the tests could take it
+        (
+            "id-token",
+            "run: make test\n  publish:\n    environment: npm\n    steps:\n      - run: npm publish",
+            "fail",
+        ),
+        # a job that writes to the repository by its purpose
+        ("contents", "run: git commit -am bump && git push", "pass"),
+        ("contents", "uses: peter-evans/create-pull-request@v8", "pass"),
+        ("contents", "uses: googleapis/release-please-action@v4", "pass"),
+        ("contents", "run: gh pr create --fill", "pass"),
+        (
+            "contents",
+            "run: |\n          set -e\n          gh release create v1 --draft",
+            "pass",
+        ),
+        ("contents", "run: gh pr view 1", "fail"),
+        ("contents", "run: make test", "fail"),
+        ("attestations", "run: git push", "fail"),
+        ("artifact-metadata", "run: git push", "fail"),
+    ],
+)
+def test_ci_12_leaves_a_job_the_right_its_work_needs(
+    make_repo, outcome, scope, step, expected
+):
+    release = workflow("run: npm publish", permissions="id-token: write")
+    files = {RELEASE: release, OTHER: HELD.format(scope=scope, step=step)}
+    found = outcome(make_repo(files), "CI-12")
+    says = f"{OTHER}: work asks for {scope}: write"
+    assert found == (expected, "" if expected == "pass" else says)
+
+
+@pytest.mark.parametrize("scope", ["id-token", "contents"])
+def test_ci_12_gives_no_right_to_a_whole_workflow(make_repo, outcome, scope):
+    text = HELD.format(scope="issues", step="run: git push")
+    files = {
+        RELEASE: workflow("run: npm publish", permissions="id-token: write"),
+        OTHER: f"permissions:\n  {scope}: write\n{text}",
+    }
+    assert outcome(make_repo(files), "CI-12") == (
+        "fail",
+        f"{OTHER}: the workflow asks for {scope}: write",
+    )
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "rust-lang/crates-io-auth-action@v1",
+        "rubygems/configure-rubygems-credentials@v2",
+        "NuGet/login@v1",
+        "ossf/scorecard-action@v2",
+        "actions/deploy-pages@v4",
+    ],
+)
+def test_ci_12_knows_the_actions_that_prove_an_identity(make_repo, outcome, action):
+    step = f"uses: {action}\n  npm:\n    environment: npm\n    steps:\n      - run: npm publish"
+    files = {
+        RELEASE: workflow("run: npm publish", permissions="id-token: write"),
+        OTHER: HELD.format(scope="id-token", step=step),
+    }
+    assert outcome(make_repo(files), "CI-12") == ("pass", "")

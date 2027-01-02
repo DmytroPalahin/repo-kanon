@@ -112,6 +112,19 @@ FOLLOWED = frozenset({"make", "package.json", "just", "Taskfile", "scripts/"})
 RELEASE_STEP = re.compile(
     r"\bgh release (create|upload)\b|softprops/action-gh-release|ncipollo/release-action"
 )
+# what a job does that has to write to the repository: a commit, a pull request, a release
+WRITES_CODE = re.compile(
+    RELEASE_STEP.pattern
+    + r"|\bgit push\b|\bgh (?:pr|release) (?:create|edit|merge)\b|/create-pull-request@"
+    r"|/git-auto-commit-action@|changesets/action@|/release-please-action@|/goreleaser-action@"
+)
+# the actions that prove the identity of their job: Scorecard, GitHub Pages, and the registries
+# that take the token of the run for a stored one (crates.io, RubyGems, NuGet)
+PROVES_IDENTITY = re.compile(
+    r"ossf/scorecard-action|actions/deploy-pages|rust-lang/crates-io-auth-action"
+    r"|rubygems/(?:release-gem|configure-rubygems-credentials)|nuget/login",
+    flags=re.IGNORECASE,
+)
 
 # documents, in any case of letters, with the endings GitHub renders
 DOCUMENT_NAME = re.compile(r"^[\w-]+(?:\.(?:md|rst|txt|adoc))?$", flags=re.IGNORECASE)

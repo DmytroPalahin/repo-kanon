@@ -68,6 +68,7 @@ try:
         NOT_FOUND,
         OK,
         PASS,
+        PROVES_IDENTITY,
         RECENT_MAIN,
         RELEASE_STEP,
         SEMVER,
@@ -76,6 +77,7 @@ try:
         VENDORED,
         WORKFLOW_FILE,
         WRITE_SCOPES,
+        WRITES_CODE,
         GitHub,
         Repo,
         SettledError,
@@ -3230,27 +3232,28 @@ def check_ci_12(repo: Repo) -> Outcome:
     if not (repo.makes_releases or repo.publishes):
         return skipped("the project makes no release and publishes nothing")
     problems: list[str] = []
+    publishing = {name for name, _, _ in repo.publishes}
     for name in repo.workflow_files:
         if name == repo.release_workflow:
             continue
         workflow = repo.yaml(name)
-        holders: list[tuple[str, Data]] = [
-            ("the workflow", workflow),
-            *jobs_of(workflow).items(),
-        ]
-        for holder, data in holders:
-            # Scorecard and a deployment of GitHub Pages prove their identity with a token too
-            proves = bool(
-                re.search(
-                    r"ossf/scorecard-action|actions/deploy-pages", json.dumps(data)
-                )
-            )
+        problems.extend(
+            f"{name}: the workflow asks for {scope}: write"
+            for scope, level in permissions_of(workflow).items()
+            if scope in WRITE_SCOPES and level == "write"
+        )
+        for job_id, job in jobs_of(workflow).items():
+            text = searchable(job)
+            needed: set[str] = set()
+            # a trusted publisher names one workflow: in another one the identity publishes nothing
+            if name not in publishing or PROVES_IDENTITY.search(text):
+                needed.add("id-token")
+            if WRITES_CODE.search(text):
+                needed.add("contents")
             problems.extend(
-                f"{name}: {holder} asks for {scope}: write"
-                for scope, level in permissions_of(data).items()
-                if scope in WRITE_SCOPES
-                and level == "write"
-                and not (proves and scope == "id-token")
+                f"{name}: {job_id} asks for {scope}: write"
+                for scope, level in permissions_of(job).items()
+                if scope in WRITE_SCOPES and level == "write" and scope not in needed
             )
     problems.extend(
         f"{name}: {job_id} uploads without an environment"

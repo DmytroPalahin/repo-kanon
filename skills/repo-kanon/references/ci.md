@@ -98,7 +98,7 @@ Never copy a commit hash of an action from a template or from memory: resolve it
 
 - **Level:** must · **Profile:** starter · **Applies:** the project makes releases or publishes a package
 - **Why:** A test job with `contents: write` turns any compromised test dependency into a release.
-- **Check:** Only the release job asks for `contents: write`, `id-token: write`, `attestations: write` or `artifact-metadata: write`. Two other jobs may ask for `id-token: write`, because they prove their identity the same way: Scorecard (`security.md`, SEC-08) and the deployment of GitHub Pages (`actions/deploy-pages`). A job that uploads to a registry runs in an `environment` (`security.md`, SEC-07).
+- **Check:** Only the release job asks for `contents: write`, `id-token: write`, `attestations: write` or `artifact-metadata: write`. Another job may ask for what its own work needs: `contents: write` when it commits, opens a pull request or makes a release; `id-token: write` in a workflow that uploads no package, since a registry trusts one workflow by its name. Where a workflow uploads a package too, only the actions that prove an identity may have it: Scorecard (`security.md`, SEC-08), GitHub Pages (`actions/deploy-pages`), and the sign-in to crates.io, RubyGems or NuGet. A job that uploads to a registry runs in an `environment` (`security.md`, SEC-07).
 - **Fix:** Move the permissions to the job, and split building from publishing when the build runs code of dependencies.
 - **Source:** [Secure use of Actions](https://docs.github.com/en/actions/reference/security/secure-use), [permissions of a job](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idpermissions)
 
