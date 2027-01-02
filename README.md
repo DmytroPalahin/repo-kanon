@@ -40,6 +40,10 @@ npx skills add DmytroPalahin/repo-kanon
 ```
 
 <p align="center">
+  Only want to look? <a href="#look-first-without-installing">The audit alone</a> needs nothing but git and Python, and changes nothing.
+</p>
+
+<p align="center">
   <img src="docs/assets/before-after.png" width="880" alt="The audit of one project before and after the skill. Before: 20 rules fail, 0 pass. After one run: 4 fail, 15 pass. Fixed, among others: read-only tokens, time limits, script injection, pinned actions, Dependabot, publishing without a stored token.">
 </p>
 
@@ -78,6 +82,36 @@ What is my repository missing?
 
 You need `git` and Python 3.9 or newer; for the settings that live on GitHub, also the
 [`gh`](https://cli.github.com/) command line, signed in.
+
+### Look first, without installing
+
+The audit is a script that runs without an agent. It reads your files, sends nothing anywhere and changes nothing:
+
+```bash
+git clone --depth 1 https://github.com/DmytroPalahin/repo-kanon
+python3 repo-kanon/skills/repo-kanon/scripts/audit.py path/to/your/repository
+```
+
+One screen says what to do first. This is the project of the picture above, in the profile `starter`, shortened:
+
+```text
+repo-kanon on webhooks: 4 of 14 must rules pass, 3 more for a person to check.
+13 fail, 5 pass, 6 for a person, 2 do not apply. Profile starter. GitHub not read (add --github).
+
+✗ CI-10 (must) No privileged trigger runs code from a pull request
+  Found: .github/workflows/ci.yml runs on pull_request_target and fetches the code of a pull request
+    (test: actions/checkout@v4)
+  Why: `pull_request_target` and `workflow_run` hold the secrets and a write token.
+  Fix: Use `pull_request`.
+  https://dmytropalahin.github.io/repo-kanon/rules/CI-10/
+
+✗ CI-09 (must) No value from an event is pasted into a script
+  …
+
+Then 8 more: 5 must (CI-12, SEC-01, DOC-04, CI-01, SEC-03), 3 should. By section: ci 4, security 2,
+docs 1, structure 1.
+Every rule: --full. One section: --only ci. The settings on GitHub: --github.
+```
 
 <details>
 <summary><b>As a Claude Code plugin</b></summary>
@@ -324,8 +358,8 @@ profile, and no **must** fails there.
 The two scripts of the skill need nothing but Python 3.9 and git, and run without an agent:
 
 ```bash
-# the audit: Markdown, or --json for a program; --github also reads the settings, and changes none
-python3 skills/repo-kanon/scripts/audit.py --profile strict --github
+# the audit: every rule with --full, or --json for a program; --github also reads the settings, and changes none
+python3 skills/repo-kanon/scripts/audit.py --profile strict --github --full
 python3 skills/repo-kanon/scripts/audit.py --only CI-09 --fail-on must
 
 # pin every action of the workflows to the commit of its tag, with the version in a comment
@@ -333,25 +367,9 @@ python3 skills/repo-kanon/scripts/pin_actions.py .github/workflows
 python3 skills/repo-kanon/scripts/pin_actions.py --check .github/workflows
 ```
 
-The report starts with what matters, and the table of every rule comes below. This is the project of the
-picture above, in the profile `starter`, shortened:
-
-```text
-**4 of 14 must rules pass**, 3 more for a person to check.
-
-## Do first
-
-1. **CI-10** (must) No privileged trigger runs code from a pull request
-   - Found: .github/workflows/ci.yml runs on pull_request_target and fetches the code of a pull request …
-   - Why: `pull_request_target` and `workflow_run` hold the secrets and a write token. …
-   - Fix: Use `pull_request`. …
-2. **CI-09** (must) No value from an event is pasted into a script
-3. **SEC-09** (must) Secrets reach only the step that needs them
-4. **SEC-06** (must) Packages are published without a stored token
-5. **CI-02** (must) The token can do nothing unless a job asks
-
-Then 8 more. must: CI-12, SEC-01, DOC-04, CI-01, SEC-03. should: LAY-05, CI-03, CI-04.
-```
+In a terminal the report is [one screen](#look-first-without-installing). In a pipe, in a file and with `--full` it
+is Markdown: the same five rules first, each with its reason and its fix, then a table of every rule with what was
+found.
 
 There is no score: one number would hide which rule fails. In `core` and `strict`, one more line counts the
 requirements of level 1 of the [OpenSSF Baseline](https://baseline.openssf.org/) that the rules found met, and

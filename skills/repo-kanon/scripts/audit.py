@@ -25,17 +25,21 @@ project, the two are tools/kanon_audit.py and tools/kanon_reader.py, and run in 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import configparser
 from dataclasses import dataclass, field, replace
 import datetime as dt
 import fnmatch
 import json
 import math
+import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
+import textwrap
 from typing import TYPE_CHECKING
 import urllib.parse
 
@@ -4787,7 +4791,7 @@ def by_weight(result: Result) -> tuple[int, int]:
     )
 
 
-def explained(rule: Rule) -> list[str]:
+def explained(rule: Rule, sentences: int = 2) -> list[str]:
     """Why a rule exists and how to follow it; a copy of this script in a project gives a link."""
     skill = Path(__file__).resolve().parent.parent
     reference = skill / "references" / f"{rule.section}.md"
@@ -4799,20 +4803,26 @@ def explained(rule: Rule) -> list[str]:
             block.partition("\n## ")[0],
             re.MULTILINE,
         )
-        # two sentences are enough to start; the reference has the rest
+        # a few sentences are enough to start; the reference has the rest
         return [
-            f"{name} {' '.join(re.split(SENTENCE, words)[:2])}" for name, words in parts
+            f"{name} {' '.join(re.split(SENTENCE, words)[:sentences])}"
+            for name, words in parts
         ]
     anchor = slugify(f"{rule.rule_id} · {rule.title}")
     url = RULES_URL.format(version=VERSION)
     return [f"Why, and how to fix it: {url}/{rule.section}.md#{anchor}"]
 
 
-def first_screen(results: list[Result]) -> list[str]:
-    """What to do first, each with its reason and its fix, then the ids of the rest."""
-    failures = sorted(
+def worst_first(results: list[Result]) -> list[Result]:
+    """The failures, in the order in which they are worth fixing."""
+    return sorted(
         (result for result in results if result.status == FAIL), key=by_weight
     )
+
+
+def first_screen(results: list[Result]) -> list[str]:
+    """What to do first, each with its reason and its fix, then the ids of the rest."""
+    failures = worst_first(results)
     if not failures:
         return []
     lines = ["", "## Do first", ""]
@@ -4910,21 +4920,26 @@ def packages_line(repo: Repo) -> list[str]:
     return ["", line]
 
 
+def source_of(repo: Repo) -> str:
+    """Which repository on GitHub was read, and with which rights."""
+    if repo.github is None:
+        return "GitHub not read (add --github)"
+    source = f"GitHub `{repo.github.name}`"
+    if repo.gh_repo is None:
+        return f"{source} not read"
+    if repo.visiting:
+        return f"{source} as a visitor: it shows some settings to an admin only"
+    return source
+
+
 def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
     """The report for a person or an agent to read: what matters first, then every rule."""
     totals = counts(results)
-    source = "GitHub not read (add --github)"
-    if repo.github:
-        source = f"GitHub `{repo.github.name}`"
-        if repo.gh_repo is None:
-            source += " not read"
-        elif repo.visiting:
-            source += " as a visitor: it shows some settings to an admin only"
     lines = [
         f"# repo-kanon audit of `{repo.root.name}`",
         *must_line(results),
         "",
-        f"Profile **{repo.profile}**, {source}, audit {VERSION}.",
+        f"Profile **{repo.profile}**, {source_of(repo)}, audit {VERSION}.",
         "",
         " · ".join(
             f"{MARKS[status]} {count}"
@@ -4987,6 +5002,107 @@ def markdown_report(repo: Repo, results: list[Result], hint: str = "") -> str:
             f"| {result.rule.rule_id} {cell(result.rule.title)} | {result.rule.level} | {MARKS[result.status]} | {cell(result.detail)} |"
             for result in rows
         ]
+    return "\n".join(lines) + "\n"
+
+
+# the widest line of the report in a terminal, and how many rules it still names one by one
+WIDEST, FEW = 100, 20
+BOLD, DIM, RED, GREEN = "1", "2", "31", "32"
+STATUS_WORDS = {
+    FAIL: "fail",
+    KNOWN: "known, in the baseline",
+    PASS: "pass",
+    MANUAL: "for a person",
+    SKIP: "do not apply",
+}
+
+
+def takes_colour() -> bool:
+    """Whether this terminal shows colours, and nobody asked for none (no-color.org)."""
+    return (
+        not os.environ.get("NO_COLOR")
+        and os.environ.get("TERM") != "dumb"
+        and (os.name != "nt" or "WT_SESSION" in os.environ)
+    )
+
+
+def paint(text: str, *codes: str) -> str:
+    """Text in the colours of these codes of ANSI; as it is without one."""
+    return f"\033[{';'.join(codes)}m{text}\033[0m" if any(codes) else text
+
+
+def wrapped(text: str, width: int, first: str = "", indent: str = "") -> list[str]:
+    """Text of the repository in rows for a terminal, with nothing that could steer it."""
+    return textwrap.wrap(
+        plain(text),
+        width,
+        initial_indent=first,
+        subsequent_indent=indent,
+        break_on_hyphens=False,
+        max_lines=2 if first else None,
+        placeholder=" …",
+    )
+
+
+def the_rest(failures: list[Result]) -> str:
+    """The failures that are not explained: how many by level and section, a must by its name."""
+    musts = [item.rule.rule_id for item in failures if item.rule.level == "must"]
+    by_level = Counter(item.rule.level for item in failures)
+    by_section = Counter(item.rule.section for item in failures)
+    levels = [f"{by_level[level]} {level}" for level in LEVELS if by_level[level]]
+    if musts:
+        levels[0] += f" ({', '.join(musts)})"
+    sections = ", ".join(f"{name} {n}" for name, n in by_section.most_common())
+    return f"Then {len(failures)} more: {', '.join(levels)}. By section: {sections}."
+
+
+def terminal_report(
+    repo: Repo, results: list[Result], hint: str = "", *, colour: bool = False
+) -> str:
+    """The report for a person at a terminal: one screen, and where the rest is."""
+    width = max(40, min(shutil.get_terminal_size().columns, WIDEST))
+    bold, dim, red, green = (code if colour else "" for code in (BOLD, DIM, RED, GREEN))
+    totals = counts(results)
+    summary = ", ".join(
+        f"{totals[status]} {what}"
+        for status, what in STATUS_WORDS.items()
+        if totals[status]
+    )
+    source = source_of(repo).replace("`", "")
+    must = "".join(must_line(results)).replace("**", "")
+    title = (
+        f"repo-kanon on {plain(repo.root.name, 60)}: {must or 'no must rule judged.'}"
+    )
+    lines = [paint(row, bold) for row in wrapped(title, width)]
+    lines += wrapped(f"{summary}. Profile {repo.profile}. {source}.", width)
+    for name, why in sorted(repo.unreadable.items()):
+        lines += wrapped(f"Could not be read: {name} is {why}", width, indent="  ")
+    failures = worst_first(results)
+    for result in failures[:FIRST]:
+        rule: Rule = result.rule
+        title = f"✗ {rule.rule_id} ({rule.level}) {rule.title}"
+        rows = wrapped(title, width, indent="  ")
+        lines += ["", *(paint(row, bold, red) for row in rows)]
+        reasons = [text for text in explained(rule, sentences=1) if text[3] == ":"]
+        for text in (f"Found: {result.detail}", *reasons):
+            lines += wrapped(text, width, first="  ", indent="    ")
+        lines.append(paint(f"  {PAGES}rules/{rule.rule_id}/", dim))
+    if len(results) <= FEW:
+        colours = {FAIL: red, PASS: green}
+        lines.append("")
+        for result in results:
+            row = f"{MARKS[result.status]:<9}{result.rule.rule_id} {result.rule.title}"
+            lines.append(paint(plain(row, width), colours.get(result.status, dim)))
+    elif failures[FIRST:]:
+        lines += ["", *wrapped(the_rest(failures[FIRST:]), width)]
+    else:
+        lines.append("")
+    if hint:
+        lines += wrapped(f"{hint}: --profile starter is enough to begin with.", width)
+    lines += wrapped(
+        "Every rule: --full. One section: --only ci. The settings on GitHub: --github.",
+        width,
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -5088,6 +5204,11 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
         "--json", action="store_true", help="print JSON instead of Markdown"
     )
     parser.add_argument(
+        "--full",
+        action="store_true",
+        help="print every rule in a terminal too, as in a pipe or a file",
+    )
+    parser.add_argument(
         "--fail-on",
         default="none",
         help="levels whose failure exits with 1: none, must, must,should",
@@ -5112,6 +5233,48 @@ def names_in(values: list[str]) -> list[str]:
     return [item.strip() for item in ",".join(values).split(",") if item.strip()]
 
 
+def wrong_options(
+    github: str | None, only: list[str], skip: dict[str, str], levels: set[str]
+) -> list[str]:
+    """What the command line names and does not exist."""
+    errors: list[str] = []
+    if github and github != "auto" and not is_repository_name(github):
+        errors.append(
+            f"--github takes OWNER/REPO, not {github}; the path of a folder goes before "
+            "it: audit.py FOLDER --github"
+        )
+    if levels - set(LEVELS):
+        errors.append(
+            f"unknown level {', '.join(sorted(levels - set(LEVELS)))} in --fail-on"
+        )
+    known = {key for rule in RULES for key in rule.keys}
+    errors += [
+        f"unknown section or rule {item} in --only"
+        for item in only
+        if item not in known
+    ]
+    ids = {rule.rule_id.lower() for rule in RULES}
+    errors += [f"unknown rule {item} in --skip" for item in skip if item not in ids]
+    return errors
+
+
+def github_of(wanted: str | None, root: Path) -> GitHub | None:
+    """GitHub, for the repository that --github names, or the one that gh sees here."""
+    if not wanted:
+        return None
+    name = detect_repository(root) if wanted == "auto" else wanted
+    if name is None:
+        err("warning: gh does not see a GitHub repository here; GitHub is not read")
+        return None
+    return GitHub(name=name, root=root)
+
+
+def show(report: str) -> None:
+    """Print it; a terminal that cannot show a character gets its number, not an error."""
+    encoding = sys.stdout.encoding or "utf-8"
+    sys.stdout.write(report.encode(encoding, "backslashreplace").decode(encoding))
+
+
 def main(argv: list[str] | None = None) -> int:
     """Audit, print the report, and exit with 1 when a rule of a --fail-on level fails."""
     options = arguments(argv)
@@ -5120,19 +5283,6 @@ def main(argv: list[str] | None = None) -> int:
         err(f"error: {folder} is not a folder")
         return 2
     root = repository_root(folder)
-    github: GitHub | None = None
-    if options.github:
-        name = detect_repository(root) if options.github == "auto" else options.github
-        if name is not None and not is_repository_name(name):
-            err(
-                f"error: --github takes OWNER/REPO, not {name}; the path of a folder goes "
-                "before it: audit.py FOLDER --github"
-            )
-            return 2
-        if name is None:
-            err("warning: gh does not see a GitHub repository here; GitHub is not read")
-        else:
-            github = GitHub(name=name, root=root)
     try:
         path = root / CONFIG
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -5140,11 +5290,19 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as error:
         err(f"error: {CONFIG}: {error}")
         return 2
+    only = [item.lower() for item in names_in(options.only)]
+    skip = {**config.skip, **skip_reasons(options.skip)}
+    levels = set(names_in([options.fail_on])) - {"none"}
+    errors = wrong_options(options.github, only, skip, levels)
+    if errors:
+        for error in errors:
+            err(f"error: {error}")
+        return 2
     profile = options.profile or config.profile or "core"
     repo = Repo(
         root=root,
         profile=profile,
-        github=github,
+        github=github_of(options.github, root),
         since=options.commits_since,
         exclude=(*config.exclude, *names_in(options.exclude)),
     )
@@ -5154,34 +5312,11 @@ def main(argv: list[str] | None = None) -> int:
     if since and repo.is_git and (since[0] == "-" or repo.git(*known_commit) is None):
         err(f"error: --commits-since: {since} is no commit here; in CI, fetch-depth: 0")
         return 2
-    if github and repo.gh_repo is None:
+    if repo.github and repo.gh_repo is None:
         err(
-            f"warning: GitHub shows no repository {github.name} to this account (gh auth "
-            "status); its settings are not read"
+            f"warning: GitHub shows no repository {repo.github.name} to this account (gh "
+            "auth status); its settings are not read"
         )
-    only = [item.lower() for item in names_in(options.only)]
-    skip = {**config.skip, **skip_reasons(options.skip)}
-    levels = set(names_in([options.fail_on])) - {"none"}
-    known = {key for rule in RULES for key in rule.keys}
-    errors: list[str] = []
-    if levels - set(LEVELS):
-        errors.append(
-            f"unknown level {', '.join(sorted(levels - set(LEVELS)))} in --fail-on"
-        )
-    errors += [
-        f"unknown section or rule {item} in --only"
-        for item in only
-        if item not in known
-    ]
-    errors += [
-        f"unknown rule {item} in --skip"
-        for item in skip
-        if item not in {rule.rule_id.lower() for rule in RULES}
-    ]
-    if errors:
-        for error in errors:
-            err(f"error: {error}")
-        return 2
     rules = [rule for rule in RULES if selected(rule, only, profile)]
     for larger in PROFILES[PROFILES.index(profile) + 1 :]:
         named = [
@@ -5207,15 +5342,12 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         err(f"{CONFIG}: a baseline of {len(repo.baseline)} rule(s)")
     results = with_baseline(results, repo.baseline)
-    report = (
-        json_report(repo, results)
-        if options.json
-        else markdown_report(repo, results, hint)
-    )
-    # a terminal that cannot show a character gets its number, not an error
-    encoding = sys.stdout.encoding or "utf-8"
-    report = report.encode(encoding, "backslashreplace").decode(encoding)
-    sys.stdout.write(report if report.endswith("\n") else report + "\n")
+    if options.json:
+        show(json_report(repo, results) + "\n")
+    elif options.full or not sys.stdout.isatty():
+        show(markdown_report(repo, results, hint))
+    else:
+        show(terminal_report(repo, results, hint, colour=takes_colour()))
     return int(
         any(result.status == FAIL and result.rule.level in levels for result in results)
     )

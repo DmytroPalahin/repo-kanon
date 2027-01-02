@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- In a terminal the audit prints one screen for a person: how many must rules pass, the five failures to fix first,
+  each with its reason, its fix and the address of its page, and how many more there are in which section. Before, the
+  Markdown for an agent went by, seven screens of it. `--full` prints every rule there. In a pipe, in a file and in CI
+  the report is the same as before. An agent whose shell is a terminal needs `--full`: `SKILL.md` asks for it.
+- The README says how to run the audit without installing anything, with git and Python.
+
 ### Fixed
 
 - The audit no longer takes what GitHub hides for what is off. GitHub shows most settings to an admin of the

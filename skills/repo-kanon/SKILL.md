@@ -97,7 +97,7 @@ Find out:
 ### 2. Audit
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --profile core --github
+python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --profile core --github --full
 ```
 
 `${CLAUDE_SKILL_DIR}` is the folder of this file; in an agent that does not set it, use that
@@ -105,7 +105,8 @@ folder's path. Leave out `--github` when gh is missing, not signed in, or the re
 not on GitHub: the settings then show as `manual`. `--github` only reads. To name the repository,
 write `--github OWNER/REPO`; the path of a folder goes before the option.
 
-Leave out `--profile` when the repository has a `.kanon.toml`: the option would win over it.
+Leave out `--profile` when the repository has a `.kanon.toml`: the option would win over it. Keep
+`--full`: where your shell is a terminal, the script prints one screen for a person without it.
 
 Useful options: `--only ci,security` or `--only CI-11`, `--skip 'GH-13: reason'` (a rule the
 user declined: the report keeps it as skipped, with their reason; to keep it for good, write it
