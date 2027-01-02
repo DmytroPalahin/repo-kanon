@@ -304,6 +304,7 @@ SMALL_HISTORY = 3
 SMALL_PROJECT = 20
 LARGE_FILE = 10 * MAX_FILE
 COOLDOWN_DAYS = 7
+DEFAULT_COOLDOWN = 3  # what Dependabot waits when nothing is set
 MIN_TOPICS, MAX_TOPICS = 3, 20
 MAX_DESCRIPTION = 350
 FULL_HEALTH = 100
@@ -3498,6 +3499,18 @@ NO_SEMVER_COOLDOWN = frozenset(
 )
 
 
+def waits(cooldown: Data, *, strict: bool) -> bool:
+    """Whether an entry of Dependabot waits before it takes a release: a week, or the days of GitHub."""
+    days: object = cooldown.get("default-days", DEFAULT_COOLDOWN)
+    if isinstance(days, int) and days >= COOLDOWN_DAYS:
+        return True
+    if strict or "*" in texts(cooldown.get("exclude")):
+        return False
+    # less than a week is enough as long as no kind of version waits less than GitHub does
+    given = [days, *(cooldown[key] for key in cooldown if key.startswith("semver-"))]
+    return all(isinstance(each, int) and each >= DEFAULT_COOLDOWN for each in given)
+
+
 def renovate_outcome(repo: Repo) -> Outcome | None:
     """How long Renovate waits before it offers a new release; None without Renovate."""
     name = repo.has(*RENOVATE_FILES)
@@ -3509,12 +3522,14 @@ def renovate_outcome(repo: Repo) -> Outcome | None:
         text = json.dumps(repo.package_json["renovate"])
     text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
     ages = [in_days(age) for age in RENOVATE_AGE.findall(text)]
-    if ages and max(ages) >= COOLDOWN_DAYS:
+    asked = COOLDOWN_DAYS if repo.profile == "strict" else DEFAULT_COOLDOWN
+    if ages and max(ages) >= asked:
         return passed(f"Renovate waits {max(ages):g} days ({name})")
-    wanted = f'minimumReleaseAge: "{COOLDOWN_DAYS} days"'
+    wanted = f'minimumReleaseAge: "{asked} days"'
     if ages:
-        waits = f"{max(ages):g} of {COOLDOWN_DAYS} days"
-        return failed(f"Renovate waits {waits}: set {wanted} in {name}")
+        return failed(
+            f"Renovate waits {max(ages):g} of {asked} days: set {wanted} in {name}"
+        )
     preset = RENOVATE_PRESET.search(text)
     if preset:
         return manual(
@@ -3587,12 +3602,18 @@ def unread_folders(repo: Repo, updates: list[Data]) -> list[str]:
 
 @check("SEC-03")
 def check_sec_03(repo: Repo) -> Outcome:
-    """Dependabot updates every ecosystem, grouped, after a cooldown of a week; or Renovate does."""
+    """Dependabot updates every ecosystem after a cooldown, or Renovate does; in groups in strict."""
     name = repo.has(".github/dependabot.yml", ".github/dependabot.yaml")
     if name is None:
         return renovate_outcome(repo) or failed(
             "no .github/dependabot.yml and no Renovate"
         )
+    strict = repo.profile == "strict"
+    short = (
+        f"has no cooldown.default-days of {COOLDOWN_DAYS} or more"
+        if strict
+        else f"waits less than {DEFAULT_COOLDOWN} days before it takes a release (cooldown)"
+    )
     updates = [as_dict(item) for item in as_list(repo.yaml(name).get("updates"))]
     entries: dict[str, int] = {}
     for update in updates:
@@ -3613,18 +3634,15 @@ def check_sec_03(repo: Repo) -> Outcome:
             )
             label = plain(f"{ecosystem} of {where or '/'}", LONGEST_GLOB)
         cooldown = as_dict(update.get("cooldown"))
-        days: object = cooldown.get("default-days")
         if not update.get("schedule"):
             problems.append(f"{label} has no schedule")
-        if not isinstance(days, int) or days < COOLDOWN_DAYS:
-            problems.append(
-                f"{label} has no cooldown.default-days of {COOLDOWN_DAYS} or more"
-            )
+        if not waits(cooldown, strict=strict):
+            problems.append(f"{label} {short}")
         if ecosystem in NO_SEMVER_COOLDOWN and any(
             key.startswith("semver-") for key in cooldown
         ):
             problems.append(f"{label} sets semver-*-days, which it does not support")
-        if not update.get("groups"):
+        if strict and not update.get("groups"):
             problems.append(f"{label} has no group")
     return verdict(problems, f"{', '.join(sorted(entries))}")
 

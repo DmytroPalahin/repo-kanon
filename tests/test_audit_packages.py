@@ -988,15 +988,15 @@ def test_lay_05_names_a_few_lock_files_and_counts_the_others(make_repo, outcome)
 
 def test_sec_03_judges_every_entry_of_an_ecosystem(make_repo, outcome):
     files = {"package.json": WEB, "admin/package.json": WEB}
-    both = dependabot(entry("npm", days=3), entry("npm", "directory: /admin"))
+    both = dependabot(entry("npm", days=1), entry("npm", "directory: /admin"))
     assert outcome(make_repo({**files, **both}), "SEC-03") == (
         "fail",
-        "npm of / has no cooldown.default-days of 7 or more",
+        "npm of / waits less than 3 days before it takes a release (cooldown)",
     )
-    both = dependabot(entry("npm"), entry("npm", "directory: /admin", days=3))
+    both = dependabot(entry("npm"), entry("npm", "directory: /admin", days=1))
     assert outcome(make_repo({**files, **both}), "SEC-03") == (
         "fail",
-        "npm of /admin has no cooldown.default-days of 7 or more",
+        "npm of /admin waits less than 3 days before it takes a release (cooldown)",
     )
     both = dependabot(entry("npm"), entry("npm", "directory: /admin"))
     assert outcome(make_repo({**files, **both}), "SEC-03") == ("pass", "npm")
@@ -1102,8 +1102,45 @@ def test_sec_03_names_the_entry_and_keeps_what_its_ecosystem_supports(
     )
     assert outcome(make_repo({**files, **entries}), "SEC-03") == (
         "fail",
-        "docker of /api, /web has no cooldown.default-days of 7 or more",
+        "docker of /api, /web waits less than 3 days before it takes a release (cooldown)",
     )
+
+
+@pytest.mark.parametrize(
+    ("cooldown", "enough"),
+    [
+        pytest.param("", True, id="the three days of GitHub"),
+        pytest.param("default-days: 3", True, id="three days"),
+        pytest.param("default-days: 2", False, id="two days"),
+        pytest.param("default-days: 0", False, id="no day"),
+        pytest.param("default-days: soon", False, id="no number"),
+        pytest.param("semver-major-days: 30", True, id="longer for a major version"),
+        pytest.param("semver-patch-days: 0", False, id="a patch at once"),
+        pytest.param("default-days: 5, semver-minor-days: 1", False, id="a minor"),
+        pytest.param("default-days: 7, semver-patch-days: 1", True, id="as before"),
+        pytest.param("exclude: [our-own]", True, id="without one package"),
+        pytest.param("exclude: ['*']", False, id="without every package"),
+    ],
+)
+def test_sec_03_takes_the_days_of_github_that_nothing_makes_fewer(
+    make_repo, outcome, cooldown, enough
+):
+    update = (
+        "version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n"
+        "    schedule:\n      interval: weekly\n"
+    )
+    if cooldown:
+        update += f"    cooldown: {{{cooldown}}}\n"
+    root = make_repo({"package.json": WEB, ".github/dependabot.yml": update})
+    short = "npm waits less than 3 days before it takes a release (cooldown)"
+    expected = ("pass", "npm") if enough else ("fail", short)
+    assert outcome(root, "SEC-03") == expected
+    assert outcome(root, "SEC-03", profile="starter") == expected
+    week = "" if "default-days: 7" in cooldown else "npm has no cooldown.default-days"
+    status, detail = outcome(root, "SEC-03", profile="strict")
+    assert status == "fail"
+    assert detail.startswith(week)
+    assert detail.endswith("npm has no group")
 
 
 def test_sec_03_takes_the_ecosystem_of_a_project_from_its_lock_file(make_repo, outcome):
