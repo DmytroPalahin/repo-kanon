@@ -134,7 +134,7 @@ FAILING = [
     pytest.param("LAY-05", {"uv.lock": None}, "no lock file", id="LAY-05 lock"),
     pytest.param(
         "LAY-06",
-        {"deploy/.env.production": "X=1\n"},
+        {"deploy/.env.production": "SITE_PASSWORD=hunter2\n"},
         "named like a secret: deploy/.env.production",
         id="LAY-06 name",
     ),
@@ -1221,11 +1221,33 @@ def test_lay_06_leaves_the_secrets_of_the_tests_to_a_person(make_repo, outcome):
     status, detail = outcome(make_repo(samples), "LAY-06")
     assert status == "pass"
     assert detail.startswith(
-        "look once that these belong to the tests only: src/__tests__/env/.env; tests/certs/server.key"
+        "look once that these open nothing real: src/__tests__/env/.env; tests/certs/server.key"
     )
-    status, detail = outcome(make_repo({**samples, ".env": "X=1\n"}), "LAY-06")
+    status, detail = outcome(make_repo({**samples, ".env": "TOKEN=x1\n"}), "LAY-06")
     assert status == "fail"
     assert detail == "named like a secret: .env"
+
+
+@pytest.mark.parametrize(
+    ("text", "status"),
+    [
+        ("# for the tests\nTERMINAL_WIDTH=3000\n", "pass"),
+        ("API_TOKEN=\nDB_PASSWORD=''\nexport AUTH_KEY= # fill in\n", "pass"),
+        ("# TOKEN=old\nURL=https://example.com/a@b\n", "pass"),
+        ("PYTHON=python3.13\nIMAGE=ghcr.io/acme/app-server:1.20.3\n", "pass"),
+        ("API_TOKEN=abc\n", "fail"),
+        ("STRIPE='a1b2c3d4e5f6a7b8c9d0'\n", "fail"),
+        ("WIDTH=1\nexport client_secret = 'abc'\n", "fail"),
+        ("DB=postgres://app:hunter2@db.example.com/app\n", "fail"),
+        ("\0binary", "fail"),
+    ],
+)
+def test_lay_06_reads_what_a_tracked_env_file_sets(make_repo, outcome, text, status):
+    found, detail = outcome(make_repo({".env": text}), "LAY-06")
+    assert found == status
+    sentence = "named like a secret" if status == "fail" else "look once that these"
+    assert detail.startswith(sentence)
+    assert ".env" in detail
 
 
 CI_ON = "on:\n  pull_request:\n  push:\n    branches: [{}]\njobs: {{}}\n"

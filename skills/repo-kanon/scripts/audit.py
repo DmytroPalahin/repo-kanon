@@ -331,6 +331,14 @@ SECRET_NAME = re.compile(
     r"(^|/)(\.env|\.env\.(?!example$|sample$|template$|dist$)[\w.-]+|id_(rsa|dsa|ecdsa|ed25519)"
     r"|[\w.-]+\.(pem|key|p12|pfx|jks|keystore)|credentials\.json|service[-_]account[\w.-]*\.json)$"
 )
+# a line of a .env that gives something away: a name that says so with a value, a value of letters
+# and digits as long as a key, or an address with a password in it
+ENV_SECRET = re.compile(
+    r"^[^#\n=]*(?:secret|token|passw|pwd|private|credential|key|auth|dsn)\w*[ \t]*="
+    r"[ \t]*['\"]?[^\s'\"#]|^[^#\n=]*=[ \t]*['\"]?(?=[\w+-]*\d)(?=[\w+-]*[a-z])[\w+-]{16,}"
+    r"|://[^/\s:@]*:[^/\s@]+@",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
 # assembled so that this file does not look like a key to the hooks that search for one
 PRIVATE_KEY = re.compile("-----BEGIN " + r"[A-Z ]*" + "PRIVATE KEY-----")
 EXTERNAL_LINK = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)")
@@ -763,6 +771,15 @@ def check_lay_05(repo: Repo) -> Outcome:
     )
 
 
+def holds_no_secret(repo: Repo, name: str) -> bool:
+    """Whether a tracked .env can be read, and sets nothing that is named or written like a secret."""
+    return (
+        posixpath.basename(name).startswith(".env")
+        and name in repo.text_files
+        and not ENV_SECRET.search(repo.read(name))
+    )
+
+
 @check("LAY-06")
 def check_lay_06(repo: Repo) -> Outcome:
     """No large file, no file named like a secret, no private key; gitleaks when installed."""
@@ -777,7 +794,10 @@ def check_lay_06(repo: Repo) -> Outcome:
     named = [name for name in repo.files if SECRET_NAME.search(name)]
     keys = [name for name in repo.text_files if PRIVATE_KEY.search(repo.read(name))]
     # a test suite holds certificates and .env files of its own: a person looks once
-    samples = sorted({name for name in named + keys if TEST_FOLDER.search(name)})
+    samples = sorted(
+        {name for name in named + keys if TEST_FOLDER.search(name)}
+        | {name for name in named if holds_no_secret(repo, name)}
+    )
     secretish = [name for name in named if name not in samples]
     if secretish:
         problems.append(f"named like a secret: {listing(secretish)}")
@@ -817,9 +837,7 @@ def check_lay_06(repo: Repo) -> Outcome:
             elif result.returncode != 0:
                 note = "gitleaks could not run: gitleaks git --no-banner"
     if samples:
-        note = (
-            f"look once that these belong to the tests only: {listing(samples)}; {note}"
-        )
+        note = f"look once that these open nothing real: {listing(samples)}; {note}"
     return verdict(problems, note)
 
 
