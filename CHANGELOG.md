@@ -7,6 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- FLOW-09, GH-05 and FLOW-12 ask GitHub, as GH-04 does since 0.6.1, when the files of the rulesets are missing. With
+  `--github` they read the required checks of the default branch, a merge queue, the rulesets of tags and immutable
+  releases; without it they are for a person to look at. Before, they failed for the missing file, also where GitHub
+  guards the branch and the tags. `strict` still asks for the files, and a file that exists is judged as before.
+
+### Fixed
+
+- The audit blamed projects for what they have in another form:
+  - DOC-15 knows the badge of a workflow from shields.io and by the older address with the name of the workflow,
+    pictures whose address is defined elsewhere in the README, and a title that is underlined.
+  - CI-05 finds the job that gathers the others by what it does, whatever its name, and asks nothing of a CI with one
+    job. CI-06 reads what the concurrency group does: a group by the number of the pull request, a condition on the
+    branch, one workflow that tests and releases. `strict` keeps the form of the templates.
+  - LAY-07 no longer asks for an example of variables that the system, the shell or CI sets, such as `PATH`, `TERM`,
+    `NODE_ENV` or `GITHUB_SHA`.
+  - TST-06 reads tox in `pyproject.toml`, and a `skip_install` in an environment that tests nothing no longer hides the
+    others. A source archive that CI builds, unpacks and installs counts as well.
+  - QA-10 leaves out samples in folders of test data, and QA-14 examples in documents.
+
 ## [0.6.1] - 2027-01-02
 
 ### Added
